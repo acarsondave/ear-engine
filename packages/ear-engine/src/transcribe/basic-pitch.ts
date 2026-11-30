@@ -4,6 +4,7 @@ import {
   type DecodeParams, type ModelOutput,
 } from './decode.js';
 import { resample } from '../audio/resample.js';
+import { refineNotes, refinedContour, type ContourOptions, type RefineOptions } from './refine.js';
 import {
   EVENT_SCHEMA, type AbstainEvent, type EngineEvent, type ModelProvenance, type PitchClassFrame,
   type PitchedNoteEvent, type TranscriptionResult,
@@ -24,7 +25,26 @@ export interface BasicPitchRuntime {
   readonly description: string;
 }
 
+/**
+ * Parameter bundles. `upstream` = Basic Pitch's own decoder defaults (parity-tested against the Python code).
+ * `guitar` = values chosen on the GuitarSet dev players (player-disjoint from the held-out players that confirm them):
+ * no melodia trick, higher onset threshold, shorter min note, tight end-of-note tolerance, octave-partial suppression,
+ * and a sub-bin contour with the fitted -27.4 cent bias correction. Numbers: README / docs/DECISIONS.md.
+ */
+export type Profile = 'upstream' | 'guitar';
+export const GUITAR_PROFILE: { decode: Partial<DecodeParams>; refine: RefineOptions; contour: ContourOptions } = {
+  decode: { onsetThreshold: 0.6, frameThreshold: 0.3, minNoteLen: 7, energyTol: 3, melodiaTrick: false },
+  refine: { harmonics: { intervals: [12, 24], ratio: 0.8, onsetTolFrames: 6, minOverlap: 0.3 } },
+  contour: { biasCents: -27.4, interpolate: true },
+};
+
 export interface TranscribeOptions extends Partial<DecodeParams> {
+  /** Parameter bundle; explicit options below override it. Default 'upstream'. */
+  profile?: Profile;
+  /** Extra post-processing steps (merged over the profile's). */
+  refine?: RefineOptions;
+  /** Sub-bin contour + fitted bias (replaces `contourOffsetBins` when set). */
+  contour?: ContourOptions;
   /** Drop notes whose confidence is below this. Default 0 (keep everything; filter downstream). */
   minConfidence?: number;
   /**
@@ -73,7 +93,7 @@ export async function runBasicPitch(audio22k: Float32Array, runtime: BasicPitchR
   };
 }
 
-export function notesToEvents(raw: ReturnType<typeof decodeNotes>, nFrames: number, opts: TranscribeOptions = {}): PitchedNoteEvent[] {
+export function notesToEvents(raw: ReturnType<typeof decodeNotes>, nFrames: number, opts: TranscribeOptions = {}, out?: ModelOutput): PitchedNoteEvent[] {
   const t = modelFramesToTime(nFrames);
   const offsetBins = opts.contourOffsetBins ?? 0;
   const minConf = opts.minConfidence ?? 0;
@@ -83,6 +103,7 @@ export function notesToEvents(raw: ReturnType<typeof decodeNotes>, nFrames: numb
     const onset = t[n.startFrame]!;
     const offset = t[Math.min(n.endFrame, nFrames - 1)]!;
     const len = n.endFrame - n.startFrame;
+    const fine = opts.contour && out ? refinedContour(out, n, opts.contour) : null;
     events.push({
       kind: 'note',
       onset,
@@ -91,8 +112,8 @@ export function notesToEvents(raw: ReturnType<typeof decodeNotes>, nFrames: numb
       contour: {
         startTime: onset,
         hopSec: len > 1 ? (offset - onset) / len : FFT_HOP / SAMPLE_RATE,
-        cents: Array.from(n.bends, (b) => ((b + offsetBins) * 100) / CONTOUR_BINS_PER_SEMITONE),
-        quantisationCents: 100 / CONTOUR_BINS_PER_SEMITONE,
+        cents: fine ? Array.from(fine) : Array.from(n.bends, (b) => ((b + offsetBins) * 100) / CONTOUR_BINS_PER_SEMITONE),
+        quantisationCents: fine ? null : 100 / CONTOUR_BINS_PER_SEMITONE,
       },
       confidence: n.amplitude,
       confidenceKind: 'model-activation',
@@ -164,7 +185,10 @@ export async function transcribe(
   const notesLog: string[] = [];
   const duration = mono.length / sampleRate;
   const model = opts.model ?? BASIC_PITCH_MODEL;
-  const params: DecodeParams = { ...DEFAULT_DECODE_PARAMS };
+  const prof = opts.profile === 'guitar' ? GUITAR_PROFILE : null;
+  const params: DecodeParams = { ...DEFAULT_DECODE_PARAMS, ...prof?.decode };
+  const refine: RefineOptions = { ...prof?.refine, ...opts.refine };
+  const contour = opts.contour ?? prof?.contour;
   for (const k of ['onsetThreshold', 'frameThreshold', 'minNoteLen', 'inferOnsets', 'melodiaTrick', 'energyTol', 'minFreqHz', 'maxFreqHz'] as const)
     if (opts[k] !== undefined) (params as unknown as Record<string, unknown>)[k] = opts[k];
 
@@ -175,10 +199,14 @@ export async function transcribe(
     analysisSampleRate: SAMPLE_RATE,
     events,
     provenance: {
-      engine: 'ear-engine M0',
+      engine: 'ear-engine M1',
       model,
       runtime: runtime.description,
-      params: { ...params, contourOffsetBins: opts.contourOffsetBins ?? 0, minConfidence: opts.minConfidence ?? 0 } as Record<string, number | boolean | string>,
+      params: {
+        ...params, profile: opts.profile ?? 'upstream', contourOffsetBins: opts.contourOffsetBins ?? 0, minConfidence: opts.minConfidence ?? 0,
+        ...(contour ? { contourBiasCents: contour.biasCents, contourInterpolate: contour.interpolate } : {}),
+        ...(refine.harmonics ? { harmonicRatio: refine.harmonics.ratio } : {}),
+      } as Record<string, number | boolean | string>,
       notes: notesLog,
     },
   });
@@ -191,7 +219,8 @@ export async function transcribe(
   if (sampleRate !== SAMPLE_RATE)
     notesLog.push(`resampled ${sampleRate} -> ${SAMPLE_RATE} Hz with ear-engine windowed-sinc (not librosa/soxr)`);
   const out = await runBasicPitch(x, runtime);
-  const events: EngineEvent[] = notesToEvents(decodeNotes(out, params), out.nFrames, opts);
+  const raw = refineNotes(decodeNotes(out, params), out, null, refine);
+  const events: EngineEvent[] = notesToEvents(raw, out.nFrames, { ...opts, contour }, out);
   if ((opts.silenceMinSec ?? 0.5) > 0) events.push(...silenceEvents(x, SAMPLE_RATE, opts.silenceMinSec ?? 0.5, opts.silenceRms ?? 1e-4));
   if ((opts.chromaStepSec ?? 0) > 0) events.push(...chromaFrames(out, opts.chromaStepSec!));
   const start = (e: EngineEvent) => (e.kind === 'abstain' ? e.start : e.kind === 'note' ? e.onset : e.time);

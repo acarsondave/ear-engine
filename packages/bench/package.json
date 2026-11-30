@@ -5,8 +5,11 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "bench": "node dist/src/bench.js",
-    "test": "node --test dist/test/"
+    "bench": "node dist/src/bench.js && node dist/src/guitarset.js",
+    "test": "node --test dist/test/",
+    "bench:guitarset": "node dist/src/guitarset.js"
   },
-  "dependencies": { "ear-engine": "*" }
+  "dependencies": {
+    "ear-engine": "*"
+  }
 }

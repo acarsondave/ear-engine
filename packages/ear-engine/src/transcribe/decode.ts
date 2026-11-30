@@ -56,6 +56,8 @@ export interface RawNote {
   endFrame: number;
   midi: number;
   amplitude: number;
+  /** Onset-head value (after inferred-onset fusion) at the start frame; 0 for notes found by the melodia trick (no onset peak). */
+  onsetStrength: number;
   /** Per-frame pitch bend in contour bins (1/3 semitone) relative to the note's own bin. */
   bends: Int32Array;
 }
@@ -103,7 +105,7 @@ export function decodeNotes(out: ModelOutput, p: DecodeParams = DEFAULT_DECODE_P
   onsetList.reverse(); // upstream walks backwards in time (row-major order reversed)
 
   const remaining = Float32Array.from(frames);
-  const notes: Array<{ s: number; e: number; f: number; amp: number }> = [];
+  const notes: Array<{ s: number; e: number; f: number; amp: number; on: number }> = [];
   const zeroNeighbours = (t: number, f: number) => {
     remaining[t * F + f] = 0;
     if (f < F - 1) remaining[t * F + f + 1] = 0;
@@ -124,7 +126,7 @@ export function decodeNotes(out: ModelOutput, p: DecodeParams = DEFAULT_DECODE_P
     for (let t = start; t < i; t++) zeroNeighbours(t, f);
     let sum = 0;
     for (let t = start; t < i; t++) sum += frames[t * F + f]!;
-    notes.push({ s: start, e: i, f, amp: sum / (i - start) });
+    notes.push({ s: start, e: i, f, amp: sum / (i - start), on: onsets[start * F + f]! });
   }
 
   if (p.melodiaTrick) {
@@ -162,7 +164,7 @@ export function decodeNotes(out: ModelOutput, p: DecodeParams = DEFAULT_DECODE_P
       if (iEnd - iStart <= p.minNoteLen) continue;
       let sum = 0;
       for (let t = iStart; t < iEnd; t++) sum += frames[t * F + f]!;
-      notes.push({ s: iStart, e: iEnd, f, amp: sum / (iEnd - iStart) });
+      notes.push({ s: iStart, e: iEnd, f, amp: sum / (iEnd - iStart), on: 0 });
     }
   }
 
@@ -172,6 +174,7 @@ export function decodeNotes(out: ModelOutput, p: DecodeParams = DEFAULT_DECODE_P
       endFrame: n.e,
       midi: n.f + MIDI_OFFSET,
       amplitude: n.amp,
+      onsetStrength: n.on,
       bends: pitchBends(out.contour, n.s, n.e, n.f + MIDI_OFFSET),
     }))
     .sort((a, b) => a.startFrame - b.startFrame || a.midi - b.midi);
