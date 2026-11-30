@@ -127,7 +127,9 @@ export function stableNoteStatus(frames: PitchFrame[], opts: StableNoteOptions =
 export class StableNoteDetector {
   private frames: PitchFrame[] = [];
   private readonly windowSec: number;
-  constructor(private readonly opts: StableNoteOptions = {}) {
+  private readonly opts: StableNoteOptions;
+  constructor(opts: StableNoteOptions = {}) {
+    this.opts = opts;
     this.windowSec = opts.windowSec ?? 0.3;
   }
   push(frame: PitchFrame): StableNoteStatus {
@@ -165,7 +167,11 @@ export class TargetHoldTracker {
   private holdStart: number | null = null;
   private lastMatch = -Infinity;
   private done = false;
-  constructor(private readonly target: PitchTarget, private readonly opts: HoldOptions = {}) {
+  private readonly target: PitchTarget;
+  private readonly opts: HoldOptions;
+  constructor(target: PitchTarget, opts: HoldOptions = {}) {
+    this.target = target;
+    this.opts = opts;
     this.stableDet = new StableNoteDetector({ windowSec: opts.windowSec ?? 0.2, ...opts });
   }
   push(frame: PitchFrame): HoldState {

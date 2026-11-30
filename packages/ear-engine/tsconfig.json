@@ -1,7 +1,8 @@
 {
   "compilerOptions": {
     "target": "ES2022", "module": "NodeNext", "moduleResolution": "NodeNext",
-    "strict": true, "noUncheckedIndexedAccess": false, "declaration": true, "sourceMap": true,
+    "strict": true,
+    "erasableSyntaxOnly": true, "noUncheckedIndexedAccess": false, "declaration": true, "sourceMap": true,
     "outDir": "dist", "rootDir": "src", "skipLibCheck": true, "types": ["node"]
   },
   "include": ["src"]
