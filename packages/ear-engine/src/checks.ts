@@ -222,8 +222,13 @@ export interface SungIntervalInput {
 export interface SungIntervalOptions {
   /** Default 50 (use CHECK_PROFILES.voice.toleranceCents for singers). */
   toleranceCents?: number;
-  /** 'exact': the right note in the right octave (verifies octave and direction). 'register-free': the right pitch class in ANY octave (a singer outside their range); direction and octave are then not verified and only reported via octaveShift. Default 'exact'. */
-  octave?: 'exact' | 'register-free';
+  /**
+   * 'exact': the right note in the right octave (verifies octave and direction).
+   * 'direction': the right pitch class in any octave, but on the correct side of the root (sing "a fifth up" an octave higher than the target and it passes; sing the same note below the root and it fails as wrong-direction). Octave is only reported via octaveShift. This is how a singer outside the guitar's register is judged while "up" and "down" still mean something.
+   * 'register-free': the right pitch class in ANY octave and either side of the root; neither direction nor octave is verified.
+   * Default 'exact'.
+   */
+  octave?: 'exact' | 'direction' | 'register-free';
 }
 
 export interface SungIntervalCheck {
@@ -256,6 +261,11 @@ export function checkSungInterval(input: SungIntervalInput, opts: SungIntervalOp
   const dir = Math.sign(input.semitones);
   const moved = Math.abs(sungSemitones) * 100 > tol; // a sung note within tolerance of the root has no direction
   const directionOk = dir === 0 ? null : moved ? Math.sign(sungSemitones) === dir : false;
+  if (opts.octave === 'direction') {
+    const classOk = Math.abs(wrapped) <= tol;
+    if (classOk && directionOk !== false) return { verdict: 'match', centsOff: wrapped, sungSemitones, octaveShift, directionOk, reason: null };
+    return { verdict: 'miss', centsOff: wrapped, sungSemitones, octaveShift, directionOk, reason: classOk ? 'wrong-direction' : 'off-pitch' };
+  }
   if (Math.abs(raw) <= tol) return { verdict: 'match', centsOff: raw, sungSemitones, octaveShift: 0, directionOk, reason: null };
   let reason: SungIntervalCheck['reason'] = 'off-pitch';
   if (octaveShift !== 0 && Math.abs(wrapped) <= tol) reason = 'wrong-octave'; // right note, wrong octave: the most useful thing to tell a singer

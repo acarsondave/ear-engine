@@ -104,6 +104,20 @@ test('checkSungInterval: register-free accepts any octave but reports it; tolera
   assert.equal(checkSungInterval({ rootMidi: 60, semitones: 7, sungMidiFloat: 67.4 }, { toleranceCents: CHECK_PROFILES.voice.toleranceCents }).verdict, 'match');
 });
 
+test("checkSungInterval: 'direction' mode accepts the target in another octave only on the correct side of the root", () => {
+  const d = (semitones: number, sung: number) => checkSungInterval({ rootMidi: 60, semitones, sungMidiFloat: sung }, { octave: 'direction' });
+  assert.equal(d(7, 67.1).verdict, 'match'); // the target itself
+  const up = d(7, 79.1); // a fifth up, an octave higher
+  assert.deepEqual([up.verdict, up.octaveShift], ['match', 1]);
+  const below = d(7, 55); // the same note name BELOW the root: that is a fourth down
+  assert.deepEqual([below.verdict, below.reason, below.directionOk], ['miss', 'wrong-direction', false]);
+  assert.equal(d(-5, 55).verdict, 'match');
+  assert.equal(d(-5, 43.2).verdict, 'match'); // an octave lower still descends
+  assert.equal(d(-5, 67).reason, 'wrong-direction');
+  assert.equal(d(7, 68.2).reason, 'off-pitch');
+  assert.equal(d(0, 72.1).verdict, 'match'); // unison in any octave
+});
+
 test('voice profile: +-60c vibrato around the target is achieved; guitar profile rejects it; grace forgives a short dropout but not a wrong note', () => {
   const vib = (t: number) => 62 + 0.6 * Math.sin(2 * Math.PI * 5.5 * t);
   const v = new TargetHoldTracker({ midi: 62 }, CHECK_PROFILES.voice);
