@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "bench": "node dist/bench.js"
+    "bench": "node dist/src/bench.js",
+    "test": "node --test dist/test/"
   },
   "dependencies": { "ear-engine": "*" }
 }
