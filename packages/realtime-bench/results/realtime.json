@@ -1,0 +1,1480 @@
+{
+ "generated": "2026-11-30T21:18:53.929Z",
+ "node": "v26.12.1",
+ "note": "synthetic signals are generated in synth.mjs; real-recording sets are labelled",
+ "backends": [
+  "yin-2048/512",
+  "mpm-2048/512",
+  "mpm-2048/512 no-guard",
+  "yin-2048/512 no-guard",
+  "yin-1024/256 voice(min90)",
+  "mpm-1024/256 voice(min90)",
+  "daily-fret-current"
+ ],
+ "synthPluck": {
+  "clean": {
+   "yin-2048/512": {
+    "frames": 728,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 0.05,
+    "p95AbsCents": 0.18
+   },
+   "mpm-2048/512": {
+    "frames": 728,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 0.02,
+    "p95AbsCents": 0.14
+   },
+   "mpm-2048/512 no-guard": {
+    "frames": 728,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 0.02,
+    "p95AbsCents": 0.14
+   },
+   "yin-2048/512 no-guard": {
+    "frames": 728,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 0.05,
+    "p95AbsCents": 0.18
+   },
+   "yin-1024/256 voice(min90)": {
+    "frames": 1448,
+    "voicedPct": 100,
+    "correctWithin50cPct": 87.5,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 12.5,
+    "medianAbsCents": 0.07,
+    "p95AbsCents": 0.25
+   },
+   "mpm-1024/256 voice(min90)": {
+    "frames": 1448,
+    "voicedPct": 100,
+    "correctWithin50cPct": 87.5,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 12.5,
+    "medianAbsCents": 0.02,
+    "p95AbsCents": 0.25
+   },
+   "daily-fret-current": {
+    "frames": 176,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 0.04,
+    "p95AbsCents": 0.18
+   }
+  },
+  "weakFundamental": {
+   "yin-2048/512": {
+    "frames": 728,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 0.04,
+    "p95AbsCents": 0.17
+   },
+   "mpm-2048/512": {
+    "frames": 728,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 0.01,
+    "p95AbsCents": 0.08
+   },
+   "mpm-2048/512 no-guard": {
+    "frames": 728,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 0.01,
+    "p95AbsCents": 0.08
+   },
+   "yin-2048/512 no-guard": {
+    "frames": 728,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 0.04,
+    "p95AbsCents": 0.17
+   },
+   "yin-1024/256 voice(min90)": {
+    "frames": 1448,
+    "voicedPct": 87.5,
+    "correctWithin50cPct": 87.5,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 0.04,
+    "p95AbsCents": 0.17
+   },
+   "mpm-1024/256 voice(min90)": {
+    "frames": 1448,
+    "voicedPct": 87.5,
+    "correctWithin50cPct": 87.5,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 0.01,
+    "p95AbsCents": 0.13
+   },
+   "daily-fret-current": {
+    "frames": 176,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 0.02,
+    "p95AbsCents": 0.17
+   }
+  },
+  "inharmonic": {
+   "yin-2048/512": {
+    "frames": 728,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 3.1,
+    "p95AbsCents": 8.67
+   },
+   "mpm-2048/512": {
+    "frames": 728,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 3.06,
+    "p95AbsCents": 8.64
+   },
+   "mpm-2048/512 no-guard": {
+    "frames": 728,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 3.06,
+    "p95AbsCents": 8.64
+   },
+   "yin-2048/512 no-guard": {
+    "frames": 728,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 3.1,
+    "p95AbsCents": 8.67
+   },
+   "yin-1024/256 voice(min90)": {
+    "frames": 1448,
+    "voicedPct": 100,
+    "correctWithin50cPct": 87.5,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 12.5,
+    "medianAbsCents": 3.04,
+    "p95AbsCents": 8.62
+   },
+   "mpm-1024/256 voice(min90)": {
+    "frames": 1448,
+    "voicedPct": 100,
+    "correctWithin50cPct": 87.5,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 12.5,
+    "medianAbsCents": 3,
+    "p95AbsCents": 8.57
+   },
+   "daily-fret-current": {
+    "frames": 176,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 3.13,
+    "p95AbsCents": 7.96
+   }
+  },
+  "noisy": {
+   "yin-2048/512": {
+    "frames": 728,
+    "voicedPct": 100,
+    "correctWithin50cPct": 89,
+    "octaveErrPctOfVoiced": 1.65,
+    "grossErrPctOfVoiced": 9.34,
+    "medianAbsCents": 2.62,
+    "p95AbsCents": 33.05
+   },
+   "mpm-2048/512": {
+    "frames": 728,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 2.29,
+    "p95AbsCents": 15.91
+   },
+   "mpm-2048/512 no-guard": {
+    "frames": 728,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 2.29,
+    "p95AbsCents": 15.91
+   },
+   "yin-2048/512 no-guard": {
+    "frames": 728,
+    "voicedPct": 100,
+    "correctWithin50cPct": 89,
+    "octaveErrPctOfVoiced": 1.65,
+    "grossErrPctOfVoiced": 9.34,
+    "medianAbsCents": 2.62,
+    "p95AbsCents": 33.05
+   },
+   "yin-1024/256 voice(min90)": {
+    "frames": 1448,
+    "voicedPct": 100,
+    "correctWithin50cPct": 76.2,
+    "octaveErrPctOfVoiced": 1.17,
+    "grossErrPctOfVoiced": 22.58,
+    "medianAbsCents": 3.47,
+    "p95AbsCents": 36.84
+   },
+   "mpm-1024/256 voice(min90)": {
+    "frames": 1448,
+    "voicedPct": 99.6,
+    "correctWithin50cPct": 87.5,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 12.14,
+    "medianAbsCents": 3,
+    "p95AbsCents": 20.29
+   },
+   "daily-fret-current": {
+    "frames": 176,
+    "voicedPct": 100,
+    "correctWithin50cPct": 92,
+    "octaveErrPctOfVoiced": 2.84,
+    "grossErrPctOfVoiced": 5.11,
+    "medianAbsCents": 1.78,
+    "p95AbsCents": 28.82
+   }
+  }
+ },
+ "synthVoice": {
+  "steady": {
+   "yin-2048/512": {
+    "frames": 539,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 0.41,
+    "p95AbsCents": 1.24
+   },
+   "mpm-2048/512": {
+    "frames": 539,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 0.41,
+    "p95AbsCents": 1.19
+   },
+   "mpm-2048/512 no-guard": {
+    "frames": 539,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 0.41,
+    "p95AbsCents": 1.19
+   },
+   "yin-2048/512 no-guard": {
+    "frames": 539,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 0.41,
+    "p95AbsCents": 1.24
+   },
+   "yin-1024/256 voice(min90)": {
+    "frames": 1085,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 0.37,
+    "p95AbsCents": 1.14
+   },
+   "mpm-1024/256 voice(min90)": {
+    "frames": 1085,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 0.37,
+    "p95AbsCents": 1.1
+   },
+   "daily-fret-current": {
+    "frames": 133,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 0.08,
+    "p95AbsCents": 0.32
+   }
+  },
+  "vibrato50": {
+   "yin-2048/512": {
+    "frames": 539,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 6.21,
+    "p95AbsCents": 11.85
+   },
+   "mpm-2048/512": {
+    "frames": 539,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 6.15,
+    "p95AbsCents": 11.77
+   },
+   "mpm-2048/512 no-guard": {
+    "frames": 539,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 6.15,
+    "p95AbsCents": 11.77
+   },
+   "yin-2048/512 no-guard": {
+    "frames": 539,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 6.21,
+    "p95AbsCents": 11.85
+   },
+   "yin-1024/256 voice(min90)": {
+    "frames": 1085,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 3.41,
+    "p95AbsCents": 7.53
+   },
+   "mpm-1024/256 voice(min90)": {
+    "frames": 1085,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 3.38,
+    "p95AbsCents": 7.51
+   },
+   "daily-fret-current": {
+    "frames": 133,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 2.14,
+    "p95AbsCents": 6.38
+   }
+  },
+  "vibrato100": {
+   "yin-2048/512": {
+    "frames": 539,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 12.31,
+    "p95AbsCents": 23.29
+   },
+   "mpm-2048/512": {
+    "frames": 539,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 12.28,
+    "p95AbsCents": 23.25
+   },
+   "mpm-2048/512 no-guard": {
+    "frames": 539,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 12.28,
+    "p95AbsCents": 23.25
+   },
+   "yin-2048/512 no-guard": {
+    "frames": 539,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 12.31,
+    "p95AbsCents": 23.29
+   },
+   "yin-1024/256 voice(min90)": {
+    "frames": 1085,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 6.3,
+    "p95AbsCents": 14.65
+   },
+   "mpm-1024/256 voice(min90)": {
+    "frames": 1085,
+    "voicedPct": 100,
+    "correctWithin50cPct": 100,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 6.35,
+    "p95AbsCents": 14.66
+   },
+   "daily-fret-current": {
+    "frames": 133,
+    "voicedPct": 99.2,
+    "correctWithin50cPct": 99.2,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 8.74,
+    "p95AbsCents": 26.56
+   }
+  }
+ },
+ "latencyMs": {
+  "yin-2048/512": {
+   "windowMs": 46.4,
+   "hopMs": 11.6,
+   "firstCorrectFrame": {
+    "median": 29.6,
+    "max": 41.2,
+    "failed": 0,
+    "n": 11
+   },
+   "threeConsecutiveCorrect": {
+    "median": 52.8,
+    "max": 64.4,
+    "failed": 0,
+    "n": 11
+   },
+   "pluck": {
+    "first": {
+     "median": 29.6,
+     "max": 41.2,
+     "failed": 0,
+     "n": 7
+    },
+    "three": {
+     "median": 52.8,
+     "max": 64.4,
+     "failed": 0,
+     "n": 7
+    }
+   },
+   "voice": {
+    "first": {
+     "median": 29.6,
+     "max": 41.2,
+     "failed": 0,
+     "n": 4
+    },
+    "three": {
+     "median": 52.8,
+     "max": 64.4,
+     "failed": 0,
+     "n": 4
+    }
+   }
+  },
+  "mpm-2048/512": {
+   "windowMs": 46.4,
+   "hopMs": 11.6,
+   "firstCorrectFrame": {
+    "median": 29.6,
+    "max": 41.2,
+    "failed": 0,
+    "n": 11
+   },
+   "threeConsecutiveCorrect": {
+    "median": 52.8,
+    "max": 64.4,
+    "failed": 0,
+    "n": 11
+   },
+   "pluck": {
+    "first": {
+     "median": 29.6,
+     "max": 41.2,
+     "failed": 0,
+     "n": 7
+    },
+    "three": {
+     "median": 52.8,
+     "max": 64.4,
+     "failed": 0,
+     "n": 7
+    }
+   },
+   "voice": {
+    "first": {
+     "median": 29.6,
+     "max": 41.2,
+     "failed": 0,
+     "n": 4
+    },
+    "three": {
+     "median": 52.8,
+     "max": 64.4,
+     "failed": 0,
+     "n": 4
+    }
+   }
+  },
+  "mpm-2048/512 no-guard": {
+   "windowMs": 46.4,
+   "hopMs": 11.6,
+   "firstCorrectFrame": {
+    "median": 29.6,
+    "max": 41.2,
+    "failed": 0,
+    "n": 11
+   },
+   "threeConsecutiveCorrect": {
+    "median": 52.8,
+    "max": 64.4,
+    "failed": 0,
+    "n": 11
+   },
+   "pluck": {
+    "first": {
+     "median": 29.6,
+     "max": 41.2,
+     "failed": 0,
+     "n": 7
+    },
+    "three": {
+     "median": 52.8,
+     "max": 64.4,
+     "failed": 0,
+     "n": 7
+    }
+   },
+   "voice": {
+    "first": {
+     "median": 29.6,
+     "max": 41.2,
+     "failed": 0,
+     "n": 4
+    },
+    "three": {
+     "median": 52.8,
+     "max": 64.4,
+     "failed": 0,
+     "n": 4
+    }
+   }
+  },
+  "yin-2048/512 no-guard": {
+   "windowMs": 46.4,
+   "hopMs": 11.6,
+   "firstCorrectFrame": {
+    "median": 29.6,
+    "max": 41.2,
+    "failed": 0,
+    "n": 11
+   },
+   "threeConsecutiveCorrect": {
+    "median": 52.8,
+    "max": 64.4,
+    "failed": 0,
+    "n": 11
+   },
+   "pluck": {
+    "first": {
+     "median": 29.6,
+     "max": 41.2,
+     "failed": 0,
+     "n": 7
+    },
+    "three": {
+     "median": 52.8,
+     "max": 64.4,
+     "failed": 0,
+     "n": 7
+    }
+   },
+   "voice": {
+    "first": {
+     "median": 29.6,
+     "max": 41.2,
+     "failed": 0,
+     "n": 4
+    },
+    "three": {
+     "median": 52.8,
+     "max": 64.4,
+     "failed": 0,
+     "n": 4
+    }
+   }
+  },
+  "yin-1024/256 voice(min90)": {
+   "windowMs": 23.2,
+   "hopMs": 5.8,
+   "firstCorrectFrame": {
+    "median": 23.8,
+    "max": 23.8,
+    "failed": 1,
+    "n": 11
+   },
+   "threeConsecutiveCorrect": {
+    "median": 35.4,
+    "max": 35.4,
+    "failed": 1,
+    "n": 11
+   },
+   "pluck": {
+    "first": {
+     "median": 23.8,
+     "max": 23.8,
+     "failed": 1,
+     "n": 7
+    },
+    "three": {
+     "median": 35.4,
+     "max": 35.4,
+     "failed": 1,
+     "n": 7
+    }
+   },
+   "voice": {
+    "first": {
+     "median": 23.8,
+     "max": 23.8,
+     "failed": 0,
+     "n": 4
+    },
+    "three": {
+     "median": 35.4,
+     "max": 35.4,
+     "failed": 0,
+     "n": 4
+    }
+   }
+  },
+  "mpm-1024/256 voice(min90)": {
+   "windowMs": 23.2,
+   "hopMs": 5.8,
+   "firstCorrectFrame": {
+    "median": 23.8,
+    "max": 23.8,
+    "failed": 1,
+    "n": 11
+   },
+   "threeConsecutiveCorrect": {
+    "median": 35.4,
+    "max": 35.4,
+    "failed": 1,
+    "n": 11
+   },
+   "pluck": {
+    "first": {
+     "median": 23.8,
+     "max": 23.8,
+     "failed": 1,
+     "n": 7
+    },
+    "three": {
+     "median": 35.4,
+     "max": 35.4,
+     "failed": 1,
+     "n": 7
+    }
+   },
+   "voice": {
+    "first": {
+     "median": 23.8,
+     "max": 23.8,
+     "failed": 0,
+     "n": 4
+    },
+    "three": {
+     "median": 35.4,
+     "max": 35.4,
+     "failed": 0,
+     "n": 4
+    }
+   }
+  },
+  "daily-fret-current": {
+   "windowMs": 92.9,
+   "hopMs": 46.4,
+   "firstCorrectFrame": {
+    "median": 18,
+    "max": 64.4,
+    "failed": 0,
+    "n": 11
+   },
+   "threeConsecutiveCorrect": {
+    "median": 110.8,
+    "max": 157.3,
+    "failed": 0,
+    "n": 11
+   },
+   "pluck": {
+    "first": {
+     "median": 18,
+     "max": 64.4,
+     "failed": 0,
+     "n": 7
+    },
+    "three": {
+     "median": 110.8,
+     "max": 157.3,
+     "failed": 0,
+     "n": 7
+    }
+   },
+   "voice": {
+    "first": {
+     "median": 18,
+     "max": 64.4,
+     "failed": 0,
+     "n": 4
+    },
+    "three": {
+     "median": 110.8,
+     "max": 157.3,
+     "failed": 0,
+     "n": 4
+    }
+   }
+  }
+ },
+ "cpuMsPerFrame": {
+  "yin-2048/512": 0.062,
+  "mpm-2048/512": 0.062,
+  "mpm-2048/512 no-guard": 0.061,
+  "yin-2048/512 no-guard": 0.061,
+  "yin-1024/256 voice(min90)": 0.028,
+  "mpm-1024/256 voice(min90)": 0.034,
+  "daily-fret-current": 0.244
+ },
+ "realGuitar": {
+  "yin-2048/512": {
+   "total": {
+    "frames": 520,
+    "voicedPct": 79.8,
+    "correctWithin50cPct": 79.8,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 5.87,
+    "p95AbsCents": 10.92
+   },
+   "files": [
+    {
+     "id": "guitar-p1-e-f02-directinput",
+     "nominalMidi": 42,
+     "sustainFrames": 65,
+     "voiced": 24,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": 10.4
+    },
+    {
+     "id": "guitar-p1-a-f07-directinput",
+     "nominalMidi": 52,
+     "sustainFrames": 65,
+     "voiced": 61,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": 2.8
+    },
+    {
+     "id": "guitar-p1-d-f14-directinput",
+     "nominalMidi": 64,
+     "sustainFrames": 65,
+     "voiced": 53,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -5.5
+    },
+    {
+     "id": "guitar-p1-g-f07-directinput",
+     "nominalMidi": 62,
+     "sustainFrames": 65,
+     "voiced": 50,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -1.2
+    },
+    {
+     "id": "guitar-p1-e-f14-directinput",
+     "nominalMidi": 78,
+     "sustainFrames": 65,
+     "voiced": 52,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -6.8
+    },
+    {
+     "id": "guitar-p2-a-f02-directinput",
+     "nominalMidi": 47,
+     "sustainFrames": 65,
+     "voiced": 65,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -6.1
+    },
+    {
+     "id": "guitar-p2-d-f21-directinput",
+     "nominalMidi": 71,
+     "sustainFrames": 65,
+     "voiced": 45,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": 9.8
+    },
+    {
+     "id": "guitar-p2-a-f02-micamp",
+     "nominalMidi": 47,
+     "sustainFrames": 65,
+     "voiced": 65,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -6.2
+    }
+   ]
+  },
+  "mpm-2048/512": {
+   "total": {
+    "frames": 520,
+    "voicedPct": 79.8,
+    "correctWithin50cPct": 79.8,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 6,
+    "p95AbsCents": 10.67
+   },
+   "files": [
+    {
+     "id": "guitar-p1-e-f02-directinput",
+     "nominalMidi": 42,
+     "sustainFrames": 65,
+     "voiced": 24,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": 10.4
+    },
+    {
+     "id": "guitar-p1-a-f07-directinput",
+     "nominalMidi": 52,
+     "sustainFrames": 65,
+     "voiced": 61,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": 2.7
+    },
+    {
+     "id": "guitar-p1-d-f14-directinput",
+     "nominalMidi": 64,
+     "sustainFrames": 65,
+     "voiced": 53,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -5.7
+    },
+    {
+     "id": "guitar-p1-g-f07-directinput",
+     "nominalMidi": 62,
+     "sustainFrames": 65,
+     "voiced": 50,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -1.3
+    },
+    {
+     "id": "guitar-p1-e-f14-directinput",
+     "nominalMidi": 78,
+     "sustainFrames": 65,
+     "voiced": 52,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -7.7
+    },
+    {
+     "id": "guitar-p2-a-f02-directinput",
+     "nominalMidi": 47,
+     "sustainFrames": 65,
+     "voiced": 65,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -6.2
+    },
+    {
+     "id": "guitar-p2-d-f21-directinput",
+     "nominalMidi": 71,
+     "sustainFrames": 65,
+     "voiced": 45,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": 9.5
+    },
+    {
+     "id": "guitar-p2-a-f02-micamp",
+     "nominalMidi": 47,
+     "sustainFrames": 65,
+     "voiced": 65,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -6.2
+    }
+   ]
+  },
+  "mpm-2048/512 no-guard": {
+   "total": {
+    "frames": 520,
+    "voicedPct": 79.8,
+    "correctWithin50cPct": 79.8,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 6,
+    "p95AbsCents": 10.67
+   },
+   "files": [
+    {
+     "id": "guitar-p1-e-f02-directinput",
+     "nominalMidi": 42,
+     "sustainFrames": 65,
+     "voiced": 24,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": 10.4
+    },
+    {
+     "id": "guitar-p1-a-f07-directinput",
+     "nominalMidi": 52,
+     "sustainFrames": 65,
+     "voiced": 61,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": 2.7
+    },
+    {
+     "id": "guitar-p1-d-f14-directinput",
+     "nominalMidi": 64,
+     "sustainFrames": 65,
+     "voiced": 53,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -5.7
+    },
+    {
+     "id": "guitar-p1-g-f07-directinput",
+     "nominalMidi": 62,
+     "sustainFrames": 65,
+     "voiced": 50,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -1.3
+    },
+    {
+     "id": "guitar-p1-e-f14-directinput",
+     "nominalMidi": 78,
+     "sustainFrames": 65,
+     "voiced": 52,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -7.7
+    },
+    {
+     "id": "guitar-p2-a-f02-directinput",
+     "nominalMidi": 47,
+     "sustainFrames": 65,
+     "voiced": 65,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -6.2
+    },
+    {
+     "id": "guitar-p2-d-f21-directinput",
+     "nominalMidi": 71,
+     "sustainFrames": 65,
+     "voiced": 45,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": 9.5
+    },
+    {
+     "id": "guitar-p2-a-f02-micamp",
+     "nominalMidi": 47,
+     "sustainFrames": 65,
+     "voiced": 65,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -6.2
+    }
+   ]
+  },
+  "yin-2048/512 no-guard": {
+   "total": {
+    "frames": 520,
+    "voicedPct": 79.8,
+    "correctWithin50cPct": 79.8,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 5.87,
+    "p95AbsCents": 10.92
+   },
+   "files": [
+    {
+     "id": "guitar-p1-e-f02-directinput",
+     "nominalMidi": 42,
+     "sustainFrames": 65,
+     "voiced": 24,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": 10.4
+    },
+    {
+     "id": "guitar-p1-a-f07-directinput",
+     "nominalMidi": 52,
+     "sustainFrames": 65,
+     "voiced": 61,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": 2.8
+    },
+    {
+     "id": "guitar-p1-d-f14-directinput",
+     "nominalMidi": 64,
+     "sustainFrames": 65,
+     "voiced": 53,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -5.5
+    },
+    {
+     "id": "guitar-p1-g-f07-directinput",
+     "nominalMidi": 62,
+     "sustainFrames": 65,
+     "voiced": 50,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -1.2
+    },
+    {
+     "id": "guitar-p1-e-f14-directinput",
+     "nominalMidi": 78,
+     "sustainFrames": 65,
+     "voiced": 52,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -6.8
+    },
+    {
+     "id": "guitar-p2-a-f02-directinput",
+     "nominalMidi": 47,
+     "sustainFrames": 65,
+     "voiced": 65,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -6.1
+    },
+    {
+     "id": "guitar-p2-d-f21-directinput",
+     "nominalMidi": 71,
+     "sustainFrames": 65,
+     "voiced": 45,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": 9.8
+    },
+    {
+     "id": "guitar-p2-a-f02-micamp",
+     "nominalMidi": 47,
+     "sustainFrames": 65,
+     "voiced": 65,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -6.2
+    }
+   ]
+  },
+  "yin-1024/256 voice(min90)": {
+   "total": {
+    "frames": 1040,
+    "voicedPct": 79.7,
+    "correctWithin50cPct": 79.7,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 5.85,
+    "p95AbsCents": 10.8
+   },
+   "files": [
+    {
+     "id": "guitar-p1-e-f02-directinput",
+     "nominalMidi": 42,
+     "sustainFrames": 130,
+     "voiced": 47,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": 10.3
+    },
+    {
+     "id": "guitar-p1-a-f07-directinput",
+     "nominalMidi": 52,
+     "sustainFrames": 130,
+     "voiced": 122,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": 2.8
+    },
+    {
+     "id": "guitar-p1-d-f14-directinput",
+     "nominalMidi": 64,
+     "sustainFrames": 130,
+     "voiced": 106,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -5.5
+    },
+    {
+     "id": "guitar-p1-g-f07-directinput",
+     "nominalMidi": 62,
+     "sustainFrames": 130,
+     "voiced": 100,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -1.2
+    },
+    {
+     "id": "guitar-p1-e-f14-directinput",
+     "nominalMidi": 78,
+     "sustainFrames": 130,
+     "voiced": 104,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -6.8
+    },
+    {
+     "id": "guitar-p2-a-f02-directinput",
+     "nominalMidi": 47,
+     "sustainFrames": 130,
+     "voiced": 130,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -6
+    },
+    {
+     "id": "guitar-p2-d-f21-directinput",
+     "nominalMidi": 71,
+     "sustainFrames": 130,
+     "voiced": 90,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": 9.9
+    },
+    {
+     "id": "guitar-p2-a-f02-micamp",
+     "nominalMidi": 47,
+     "sustainFrames": 130,
+     "voiced": 130,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -6.1
+    }
+   ]
+  },
+  "mpm-1024/256 voice(min90)": {
+   "total": {
+    "frames": 1040,
+    "voicedPct": 79.7,
+    "correctWithin50cPct": 79.7,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 5.95,
+    "p95AbsCents": 10.47
+   },
+   "files": [
+    {
+     "id": "guitar-p1-e-f02-directinput",
+     "nominalMidi": 42,
+     "sustainFrames": 130,
+     "voiced": 47,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": 10.3
+    },
+    {
+     "id": "guitar-p1-a-f07-directinput",
+     "nominalMidi": 52,
+     "sustainFrames": 130,
+     "voiced": 122,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": 2.8
+    },
+    {
+     "id": "guitar-p1-d-f14-directinput",
+     "nominalMidi": 64,
+     "sustainFrames": 130,
+     "voiced": 106,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -5.7
+    },
+    {
+     "id": "guitar-p1-g-f07-directinput",
+     "nominalMidi": 62,
+     "sustainFrames": 130,
+     "voiced": 100,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -1.4
+    },
+    {
+     "id": "guitar-p1-e-f14-directinput",
+     "nominalMidi": 78,
+     "sustainFrames": 130,
+     "voiced": 104,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -7.7
+    },
+    {
+     "id": "guitar-p2-a-f02-directinput",
+     "nominalMidi": 47,
+     "sustainFrames": 130,
+     "voiced": 130,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -6
+    },
+    {
+     "id": "guitar-p2-d-f21-directinput",
+     "nominalMidi": 71,
+     "sustainFrames": 130,
+     "voiced": 90,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": 9.6
+    },
+    {
+     "id": "guitar-p2-a-f02-micamp",
+     "nominalMidi": 47,
+     "sustainFrames": 130,
+     "voiced": 130,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -6.2
+    }
+   ]
+  },
+  "daily-fret-current": {
+   "total": {
+    "frames": 256,
+    "voicedPct": 69.9,
+    "correctWithin50cPct": 69.9,
+    "octaveErrPctOfVoiced": 0,
+    "grossErrPctOfVoiced": 0,
+    "medianAbsCents": 5.96,
+    "p95AbsCents": 10.45
+   },
+   "files": [
+    {
+     "id": "guitar-p1-e-f02-directinput",
+     "nominalMidi": 42,
+     "sustainFrames": 32,
+     "voiced": 8,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": 10.8
+    },
+    {
+     "id": "guitar-p1-a-f07-directinput",
+     "nominalMidi": 52,
+     "sustainFrames": 32,
+     "voiced": 24,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": 3.2
+    },
+    {
+     "id": "guitar-p1-d-f14-directinput",
+     "nominalMidi": 64,
+     "sustainFrames": 32,
+     "voiced": 22,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -5.5
+    },
+    {
+     "id": "guitar-p1-g-f07-directinput",
+     "nominalMidi": 62,
+     "sustainFrames": 32,
+     "voiced": 21,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -1.3
+    },
+    {
+     "id": "guitar-p1-e-f14-directinput",
+     "nominalMidi": 78,
+     "sustainFrames": 32,
+     "voiced": 22,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -6.7
+    },
+    {
+     "id": "guitar-p2-a-f02-directinput",
+     "nominalMidi": 47,
+     "sustainFrames": 32,
+     "voiced": 32,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -6.1
+    },
+    {
+     "id": "guitar-p2-d-f21-directinput",
+     "nominalMidi": 71,
+     "sustainFrames": 32,
+     "voiced": 18,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": 9.8
+    },
+    {
+     "id": "guitar-p2-a-f02-micamp",
+     "nominalMidi": 47,
+     "sustainFrames": 32,
+     "voiced": 32,
+     "octaveErr": 0,
+     "grossErr": 0,
+     "medianCentsVsNominal": -6.1
+    }
+   ]
+  }
+ },
+ "realVoice": {
+  "yin-2048/512": {
+   "frames": 1304,
+   "voicedPct": 96.6,
+   "correctWithin50cPct": 94.9,
+   "octaveErrPctOfVoiced": 0.08,
+   "grossErrPctOfVoiced": 1.75,
+   "medianAbsCents": 7.98,
+   "p95AbsCents": 32.25,
+   "note": "frames = reference-voiced frames only",
+   "falseVoicedPctOfRefUnvoiced": 29.1
+  },
+  "mpm-2048/512": {
+   "frames": 1304,
+   "voicedPct": 97,
+   "correctWithin50cPct": 95.2,
+   "octaveErrPctOfVoiced": 0,
+   "grossErrPctOfVoiced": 1.9,
+   "medianAbsCents": 7.89,
+   "p95AbsCents": 32.49,
+   "note": "frames = reference-voiced frames only",
+   "falseVoicedPctOfRefUnvoiced": 28.7
+  },
+  "mpm-2048/512 no-guard": {
+   "frames": 1304,
+   "voicedPct": 97,
+   "correctWithin50cPct": 95.2,
+   "octaveErrPctOfVoiced": 0,
+   "grossErrPctOfVoiced": 1.9,
+   "medianAbsCents": 7.89,
+   "p95AbsCents": 32.49,
+   "note": "frames = reference-voiced frames only",
+   "falseVoicedPctOfRefUnvoiced": 28.7
+  },
+  "yin-2048/512 no-guard": {
+   "frames": 1304,
+   "voicedPct": 96.6,
+   "correctWithin50cPct": 94.7,
+   "octaveErrPctOfVoiced": 0.24,
+   "grossErrPctOfVoiced": 1.75,
+   "medianAbsCents": 7.96,
+   "p95AbsCents": 32.25,
+   "note": "frames = reference-voiced frames only",
+   "falseVoicedPctOfRefUnvoiced": 29.1
+  },
+  "yin-1024/256 voice(min90)": {
+   "frames": 2608,
+   "voicedPct": 96.7,
+   "correctWithin50cPct": 95,
+   "octaveErrPctOfVoiced": 0.08,
+   "grossErrPctOfVoiced": 1.7,
+   "medianAbsCents": 5.55,
+   "p95AbsCents": 26.24,
+   "note": "frames = reference-voiced frames only",
+   "falseVoicedPctOfRefUnvoiced": 27
+  },
+  "mpm-1024/256 voice(min90)": {
+   "frames": 2608,
+   "voicedPct": 96.9,
+   "correctWithin50cPct": 95,
+   "octaveErrPctOfVoiced": 0,
+   "grossErrPctOfVoiced": 1.9,
+   "medianAbsCents": 5.56,
+   "p95AbsCents": 25.94,
+   "note": "frames = reference-voiced frames only",
+   "falseVoicedPctOfRefUnvoiced": 27.2
+  },
+  "daily-fret-current": {
+   "frames": 323,
+   "voicedPct": 94.7,
+   "correctWithin50cPct": 87.9,
+   "octaveErrPctOfVoiced": 0,
+   "grossErrPctOfVoiced": 7.19,
+   "medianAbsCents": 8.49,
+   "p95AbsCents": 38.37,
+   "note": "frames = reference-voiced frames only",
+   "falseVoicedPctOfRefUnvoiced": 33.3
+  }
+ },
+ "realVoiceHold": {
+  "notes": 6,
+  "correctAchieved": 3,
+  "falseAccept": {
+   "m+1": 0,
+   "m-1": 0,
+   "m+12": 0,
+   "m-12": 0
+  },
+  "recallPct": 50,
+  "medianAchieveSec": 0.508
+ }
+}

@@ -144,6 +144,8 @@ export class StableNoteDetector {
 export interface HoldOptions extends StableNoteOptions, PitchCheckOptions {
   /** How long the target must be held (stable AND matching), seconds. Default 0.5. */
   holdSec?: number;
+  /** Tolerate non-matching/abstaining frames for up to this long without resetting the hold (breaths, consonants, a pluck's noisy attack). Default 0 = any bad frame resets. */
+  graceSec?: number;
 }
 
 export interface HoldState {
@@ -161,6 +163,7 @@ export interface HoldState {
 export class TargetHoldTracker {
   private readonly stableDet: StableNoteDetector;
   private holdStart: number | null = null;
+  private lastMatch = -Infinity;
   private done = false;
   constructor(private readonly target: PitchTarget, private readonly opts: HoldOptions = {}) {
     this.stableDet = new StableNoteDetector({ windowSec: opts.windowSec ?? 0.2, ...opts });
@@ -172,6 +175,9 @@ export class TargetHoldTracker {
       : null;
     if (check?.verdict === 'match') {
       if (this.holdStart === null) this.holdStart = frame.time;
+      this.lastMatch = frame.time;
+    } else if (this.holdStart !== null && frame.time - this.lastMatch <= (this.opts.graceSec ?? 0) + 1e-9 && check?.verdict !== 'miss') {
+      // within grace: an abstain/unstable window does not break the hold (a confident wrong note always does)
     } else {
       this.holdStart = null;
       this.done = false;
@@ -183,6 +189,70 @@ export class TargetHoldTracker {
   reset(): void {
     this.stableDet.reset();
     this.holdStart = null;
+    this.lastMatch = -Infinity;
     this.done = false;
   }
+}
+
+/**
+ * Starting points, not laws. Singing: wider tolerance, a spread limit that lets +-70 c vibrato pass
+ * (the window median is the sung note), shorter-lived dropouts forgiven. Guitar: tighter, no grace.
+ * Voice values are checked against synthetic vibrato only; on the 6 real sung notes >= 0.5 s we have (Vocadito) the voice profile accepted 3 (the others glide >100 c inside the note), see packages/realtime-bench. Not tuned on real singers yet: override freely.
+ */
+export const CHECK_PROFILES = {
+  voice: { toleranceCents: 60, maxSpreadCents: 80, windowSec: 0.25, minVoicedFraction: 0.7, minConfidence: 0.6, holdSec: 0.5, graceSec: 0.08 },
+  guitar: { toleranceCents: 40, maxSpreadCents: 30, windowSec: 0.15, minVoicedFraction: 0.8, minConfidence: 0.7, holdSec: 0.3, graceSec: 0 },
+} as const satisfies Record<string, HoldOptions>;
+
+export interface SungIntervalInput {
+  /** The note that was played/sung first, MIDI (integer in practice). */
+  rootMidi: number;
+  /** Signed semitones from the root to the target: +7 = a fifth up, -12 = an octave down, 0 = unison. */
+  semitones: number;
+  /** The sung pitch (fractional MIDI), e.g. a TargetHoldTracker's stable median. */
+  sungMidiFloat: number | null;
+}
+
+export interface SungIntervalOptions {
+  /** Default 50 (use CHECK_PROFILES.voice.toleranceCents for singers). */
+  toleranceCents?: number;
+  /** 'exact': the right note in the right octave (verifies octave and direction). 'register-free': the right pitch class in ANY octave (a singer outside their range); direction and octave are then not verified and only reported via octaveShift. Default 'exact'. */
+  octave?: 'exact' | 'register-free';
+}
+
+export interface SungIntervalCheck {
+  verdict: PitchVerdict;
+  /** Deviation from the target note (nearest octave of it for register-free), cents; null on abstain. */
+  centsOff: number | null;
+  /** Sung interval from the root, semitones (fractional); null on abstain. */
+  sungSemitones: number | null;
+  /** Octaves from the target (sung - target, rounded). 0 when in the right octave. */
+  octaveShift: number | null;
+  /** Whether the sung note moved from the root in the expected direction (null for unison targets and register-free mode). */
+  directionOk: boolean | null;
+  /** On a miss: 'wrong-direction' | 'wrong-octave' | 'off-pitch'. On abstain: 'no-pitch'. */
+  reason: 'wrong-direction' | 'wrong-octave' | 'off-pitch' | 'no-pitch' | null;
+}
+
+/** Did the singer produce `root + semitones`, in the right direction and octave? Miss reasons are ordered: right note in the wrong octave, then wrong direction, then plain intonation. */
+export function checkSungInterval(input: SungIntervalInput, opts: SungIntervalOptions = {}): SungIntervalCheck {
+  const tol = opts.toleranceCents ?? 50;
+  const target = input.rootMidi + input.semitones;
+  if (input.sungMidiFloat === null) return { verdict: 'abstain', centsOff: null, sungSemitones: null, octaveShift: null, directionOk: null, reason: 'no-pitch' };
+  const sungSemitones = input.sungMidiFloat - input.rootMidi;
+  const raw = (input.sungMidiFloat - target) * 100;
+  const wrapped = wrapCentsToPitchClass(raw);
+  const octaveShift = Math.round((raw - wrapped) / 1200);
+  if (opts.octave === 'register-free') {
+    const ok = Math.abs(wrapped) <= tol;
+    return { verdict: ok ? 'match' : 'miss', centsOff: wrapped, sungSemitones, octaveShift, directionOk: null, reason: ok ? null : 'off-pitch' };
+  }
+  const dir = Math.sign(input.semitones);
+  const moved = Math.abs(sungSemitones) * 100 > tol; // a sung note within tolerance of the root has no direction
+  const directionOk = dir === 0 ? null : moved ? Math.sign(sungSemitones) === dir : false;
+  if (Math.abs(raw) <= tol) return { verdict: 'match', centsOff: raw, sungSemitones, octaveShift: 0, directionOk, reason: null };
+  let reason: SungIntervalCheck['reason'] = 'off-pitch';
+  if (octaveShift !== 0 && Math.abs(wrapped) <= tol) reason = 'wrong-octave'; // right note, wrong octave: the most useful thing to tell a singer
+  else if (dir !== 0 && directionOk === false) reason = 'wrong-direction';
+  return { verdict: 'miss', centsOff: raw, sungSemitones, octaveShift, directionOk, reason };
 }

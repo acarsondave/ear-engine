@@ -3,6 +3,8 @@ export * from './music.js';
 export { YinPitchTracker, type YinOptions } from './pitch/yin.js';
 export { NoteSegmenter, type SegmenterOptions } from './pitch/segmenter.js';
 export { EnergyOnsetDetector, type OnsetOptions } from './pitch/onset.js';
+export { PitchTracker, TRACKER_PRESETS, type PitchTrackerOptions, type PitchAlgorithm } from './pitch/tracker.js';
+export { FFT } from './pitch/fft.js';
 export { MonophonicStream, type MonophonicStreamOptions } from './pitch/stream.js';
 export * from './checks.js';
 export { decodeWav, toMono, encodeWav16, type DecodedAudio } from './audio/wav.js';

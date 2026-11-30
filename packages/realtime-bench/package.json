@@ -1,0 +1,8 @@
+{
+  "name": "ear-engine-realtime-bench",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Measurements for the real-time pitch tracker (accuracy, octave errors, latency, CPU). Not part of the published package.",
+  "scripts": { "measure": "node measure.mjs" }
+}

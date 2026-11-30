@@ -1,23 +1,44 @@
 {
   "name": "ear-engine",
   "version": "0.0.1",
-  "description": "Open music-detection engine: pitch, notes, onsets and pitch-class frames with explicit uncertainty. Milestone M0.",
+  "description": "Open music-detection engine: pitch, notes, onsets and pitch-class frames with explicit uncertainty. Milestone M0 + real-time tracker.",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
-    "./node": { "types": "./dist/node.d.ts", "default": "./dist/node.js" }
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "default": "./dist/node.js"
+    }
   },
-  "bin": { "ear-engine": "./dist/cli.js" },
-  "files": ["dist", "models", "README.md"],
+  "bin": {
+    "ear-engine": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "models",
+    "README.md"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "build:test": "tsc -p tsconfig.test.json",
-    "test": "tsc -p tsconfig.test.json && node --test --test-reporter=spec dist-test/test/"
+    "test": "tsc -p tsconfig.test.json && node --test --test-reporter=spec dist-test/test/",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit"
   },
-  "peerDependencies": { "onnxruntime-node": "1.20.1" },
-  "peerDependenciesMeta": { "onnxruntime-node": { "optional": true } },
-  "engines": { "node": ">=20" }
+  "peerDependencies": {
+    "onnxruntime-node": "1.20.1"
+  },
+  "peerDependenciesMeta": {
+    "onnxruntime-node": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": ">=20"
+  }
 }

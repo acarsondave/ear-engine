@@ -70,3 +70,55 @@ test('TargetHoldTracker: achieved after holdSec on target; wrong note or one dro
   const drop = [...run(0, 0.8, () => 62), ...run(0.81, 1.1, () => null)].map((f) => t3.push(f));
   assert.equal(drop[drop.length - 1]!.state, 'idle');
 });
+
+import { checkSungInterval, CHECK_PROFILES } from '../src/index.js';
+
+test('checkSungInterval: octave and direction are verified in exact mode', () => {
+  // root C4 (60), target a fifth up = G4 (67)
+  const ok = checkSungInterval({ rootMidi: 60, semitones: 7, sungMidiFloat: 67.2 });
+  assert.deepEqual([ok.verdict, ok.directionOk, ok.octaveShift, ok.reason], ['match', true, 0, null]);
+  // right note, an octave low: wrong-octave (this is the case a pitch-class-only check accepts)
+  const low = checkSungInterval({ rootMidi: 60, semitones: 7, sungMidiFloat: 55.1 });
+  assert.deepEqual([low.verdict, low.reason, low.octaveShift], ['miss', 'wrong-octave', -1]);
+  // a fifth DOWN instead of up (F3 5 semitones... G3 = 55 is also 5 below C4): wrong direction
+  const down = checkSungInterval({ rootMidi: 60, semitones: 7, sungMidiFloat: 53 });
+  assert.equal(down.reason, 'wrong-direction');
+  // descending target
+  assert.equal(checkSungInterval({ rootMidi: 60, semitones: -5, sungMidiFloat: 55 }).verdict, 'match');
+  assert.equal(checkSungInterval({ rootMidi: 60, semitones: -5, sungMidiFloat: 65 }).reason, 'wrong-direction');
+  // P8 up but the singer repeated the root: right note, an octave low
+  assert.equal(checkSungInterval({ rootMidi: 57, semitones: 12, sungMidiFloat: 57.1 }).reason, 'wrong-octave');
+  assert.equal(checkSungInterval({ rootMidi: 57, semitones: 12, sungMidiFloat: 69.3 }).verdict, 'match');
+  // plain intonation miss and abstain
+  assert.equal(checkSungInterval({ rootMidi: 60, semitones: 7, sungMidiFloat: 67.8 }).reason, 'off-pitch');
+  assert.equal(checkSungInterval({ rootMidi: 60, semitones: 7, sungMidiFloat: null }).verdict, 'abstain');
+  // unison: no direction
+  const u = checkSungInterval({ rootMidi: 60, semitones: 0, sungMidiFloat: 60.1 });
+  assert.deepEqual([u.verdict, u.directionOk], ['match', null]);
+});
+
+test('checkSungInterval: register-free accepts any octave but reports it; tolerance is respected', () => {
+  const r = checkSungInterval({ rootMidi: 60, semitones: 7, sungMidiFloat: 79.1 }, { octave: 'register-free' });
+  assert.deepEqual([r.verdict, r.octaveShift, r.directionOk], ['match', 1, null]);
+  assert.equal(checkSungInterval({ rootMidi: 60, semitones: 7, sungMidiFloat: 67.4 }, { toleranceCents: 30 }).verdict, 'miss');
+  assert.equal(checkSungInterval({ rootMidi: 60, semitones: 7, sungMidiFloat: 67.4 }, { toleranceCents: CHECK_PROFILES.voice.toleranceCents }).verdict, 'match');
+});
+
+test('voice profile: +-60c vibrato around the target is achieved; guitar profile rejects it; grace forgives a short dropout but not a wrong note', () => {
+  const vib = (t: number) => 62 + 0.6 * Math.sin(2 * Math.PI * 5.5 * t);
+  const v = new TargetHoldTracker({ midi: 62 }, CHECK_PROFILES.voice);
+  assert.ok(run(0, 1.5, vib).map((f) => v.push(f)).some((s) => s.state === 'achieved'));
+  const g = new TargetHoldTracker({ midi: 62 }, CHECK_PROFILES.guitar);
+  assert.ok(run(0, 1.5, vib).map((f) => g.push(f)).every((s) => s.state !== 'achieved'));
+  const opts = { ...CHECK_PROFILES.voice, holdSec: 0.6 };
+  const withDrop = (bad: number | null) => {
+    const t = new TargetHoldTracker({ midi: 62 }, opts);
+    const fr = [...run(0, 0.5, () => 62), ...run(0.51, 0.55, () => bad), ...run(0.56, 1.4, () => 62)];
+    return fr.map((f) => t.push(f));
+  };
+  assert.equal(withDrop(null).at(-1)!.state, 'achieved');
+  assert.ok(withDrop(null).some((s) => s.state === 'holding' && s.heldSec > 0.5), 'dropout did not reset heldSec');
+  const t = new TargetHoldTracker({ midi: 62 }, opts);
+  const states = [...run(0, 0.5, () => 62), ...run(0.51, 0.7, () => 65), ...run(0.71, 0.95, () => 62)].map((f) => t.push(f));
+  assert.notEqual(states.at(-1)!.state, 'achieved', 'a confident wrong note resets the hold');
+});
