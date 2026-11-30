@@ -1,0 +1,371 @@
+{
+ "schema": "ear-engine/fixtures@0",
+ "fixtures": [
+  {
+   "id": "guitar-p1-e-f02-directinput",
+   "file": "guitar-p1-e-f02-directinput.wav",
+   "kind": "guitar-single-note",
+   "instrument": "electric guitar",
+   "view": "directinput",
+   "source": "Guitar-TECHS single notes (Zenodo 14963133, CC BY 4.0), player P1",
+   "truth": {
+    "type": "notes",
+    "onsetOnlyReliable": true,
+    "offsetReliable": false,
+    "notes": [
+     {
+      "onset": 0.026,
+      "offset": 2.2,
+      "midi": 42
+     }
+    ],
+    "caveat": "Label onset from MIDI; dataset release warns of up to 100 ms misalignment; offset is crop end, not a label."
+   },
+   "sha256": "93d7c9626e4531a2ed1c01a054d80a373c399189195a0c000d7e284793e9e1e7",
+   "bytes": 97064
+  },
+  {
+   "id": "guitar-p1-a-f07-directinput",
+   "file": "guitar-p1-a-f07-directinput.wav",
+   "kind": "guitar-single-note",
+   "instrument": "electric guitar",
+   "view": "directinput",
+   "source": "Guitar-TECHS single notes (Zenodo 14963133, CC BY 4.0), player P1",
+   "truth": {
+    "type": "notes",
+    "onsetOnlyReliable": true,
+    "offsetReliable": false,
+    "notes": [
+     {
+      "onset": 0.0333,
+      "offset": 2.2,
+      "midi": 52
+     }
+    ],
+    "caveat": "Label onset from MIDI; dataset release warns of up to 100 ms misalignment; offset is crop end, not a label."
+   },
+   "sha256": "c9083863bddff3b5a7b6ed2186fc2cbba42f8b7e2cbd4b21693e22284b756719",
+   "bytes": 97064
+  },
+  {
+   "id": "guitar-p1-d-f14-directinput",
+   "file": "guitar-p1-d-f14-directinput.wav",
+   "kind": "guitar-single-note",
+   "instrument": "electric guitar",
+   "view": "directinput",
+   "source": "Guitar-TECHS single notes (Zenodo 14963133, CC BY 4.0), player P1",
+   "truth": {
+    "type": "notes",
+    "onsetOnlyReliable": true,
+    "offsetReliable": false,
+    "notes": [
+     {
+      "onset": 0.001,
+      "offset": 2.2,
+      "midi": 64
+     }
+    ],
+    "caveat": "Label onset from MIDI; dataset release warns of up to 100 ms misalignment; offset is crop end, not a label."
+   },
+   "sha256": "a297c24a1037ace73104fcf1c7f3a4808908ed5a9e1583056371804ee63d8e7b",
+   "bytes": 97064
+  },
+  {
+   "id": "guitar-p1-g-f07-directinput",
+   "file": "guitar-p1-g-f07-directinput.wav",
+   "kind": "guitar-single-note",
+   "instrument": "electric guitar",
+   "view": "directinput",
+   "source": "Guitar-TECHS single notes (Zenodo 14963133, CC BY 4.0), player P1",
+   "truth": {
+    "type": "notes",
+    "onsetOnlyReliable": true,
+    "offsetReliable": false,
+    "notes": [
+     {
+      "onset": 0.0198,
+      "offset": 2.2,
+      "midi": 62
+     }
+    ],
+    "caveat": "Label onset from MIDI; dataset release warns of up to 100 ms misalignment; offset is crop end, not a label."
+   },
+   "sha256": "5c8f1044fc6487a07dccfbedec018ed5333f7c93942beb5e3790f3b3ff393a0f",
+   "bytes": 97064
+  },
+  {
+   "id": "guitar-p1-e-f14-directinput",
+   "file": "guitar-p1-e-f14-directinput.wav",
+   "kind": "guitar-single-note",
+   "instrument": "electric guitar",
+   "view": "directinput",
+   "source": "Guitar-TECHS single notes (Zenodo 14963133, CC BY 4.0), player P1",
+   "truth": {
+    "type": "notes",
+    "onsetOnlyReliable": true,
+    "offsetReliable": false,
+    "notes": [
+     {
+      "onset": 0.0042,
+      "offset": 2.2,
+      "midi": 78
+     }
+    ],
+    "caveat": "Label onset from MIDI; dataset release warns of up to 100 ms misalignment; offset is crop end, not a label."
+   },
+   "sha256": "8cdf962746f19e1b40f9717b8c2873777092621d7536ebe94df38f74289c2f55",
+   "bytes": 97064
+  },
+  {
+   "id": "guitar-p2-a-f02-directinput",
+   "file": "guitar-p2-a-f02-directinput.wav",
+   "kind": "guitar-single-note",
+   "instrument": "electric guitar",
+   "view": "directinput",
+   "source": "Guitar-TECHS single notes (Zenodo 14963133, CC BY 4.0), player P2",
+   "truth": {
+    "type": "notes",
+    "onsetOnlyReliable": true,
+    "offsetReliable": false,
+    "notes": [
+     {
+      "onset": 0.0083,
+      "offset": 2.2,
+      "midi": 47
+     }
+    ],
+    "caveat": "Label onset from MIDI; dataset release warns of up to 100 ms misalignment; offset is crop end, not a label."
+   },
+   "sha256": "0a836ffe8b0b1e01b5abbf0eb1849c4721ebeac03c0a5c80fc6c209e68c43ad6",
+   "bytes": 97064
+  },
+  {
+   "id": "guitar-p2-d-f21-directinput",
+   "file": "guitar-p2-d-f21-directinput.wav",
+   "kind": "guitar-single-note",
+   "instrument": "electric guitar",
+   "view": "directinput",
+   "source": "Guitar-TECHS single notes (Zenodo 14963133, CC BY 4.0), player P2",
+   "truth": {
+    "type": "notes",
+    "onsetOnlyReliable": true,
+    "offsetReliable": false,
+    "notes": [
+     {
+      "onset": 0.0,
+      "offset": 2.2,
+      "midi": 71
+     }
+    ],
+    "caveat": "Label onset from MIDI; dataset release warns of up to 100 ms misalignment; offset is crop end, not a label."
+   },
+   "sha256": "857538dac2e244f0627d95655e9436d6c1abb5dbfd8b71764dc0945f57a38657",
+   "bytes": 97064
+  },
+  {
+   "id": "guitar-p2-a-f02-micamp",
+   "file": "guitar-p2-a-f02-micamp.wav",
+   "kind": "guitar-single-note",
+   "instrument": "electric guitar",
+   "view": "micamp",
+   "source": "Guitar-TECHS single notes (Zenodo 14963133, CC BY 4.0), player P2",
+   "truth": {
+    "type": "notes",
+    "onsetOnlyReliable": true,
+    "offsetReliable": false,
+    "notes": [
+     {
+      "onset": 0.0083,
+      "offset": 2.2,
+      "midi": 47
+     }
+    ],
+    "caveat": "Label onset from MIDI; dataset release warns of up to 100 ms misalignment; offset is crop end, not a label."
+   },
+   "sha256": "ee0a0107324b032abfa971176a699d9a681a6826634294b946e46c3be831b07d",
+   "bytes": 97064
+  },
+  {
+   "id": "vocal-vocadito10-0-8s",
+   "file": "vocal-vocadito10-0-8s.wav",
+   "kind": "vocal-melody",
+   "instrument": "voice",
+   "source": "Vocadito track 10, first 8 s (Zenodo 5578807, CC BY 4.0), annotator A1",
+   "truth": {
+    "type": "notes",
+    "onsetOnlyReliable": true,
+    "offsetReliable": true,
+    "notes": [
+     {
+      "onset": 0.4528,
+      "offset": 0.5341,
+      "midi": 44.126
+     },
+     {
+      "onset": 0.5399,
+      "offset": 0.6972,
+      "midi": 47.408
+     },
+     {
+      "onset": 0.6972,
+      "offset": 0.9404,
+      "midi": 47.139
+     },
+     {
+      "onset": 0.9636,
+      "offset": 1.341,
+      "midi": 46.364
+     },
+     {
+      "onset": 1.37,
+      "offset": 1.4512,
+      "midi": 46.588
+     },
+     {
+      "onset": 1.5035,
+      "offset": 1.6602,
+      "midi": 51.196
+     },
+     {
+      "onset": 1.7937,
+      "offset": 1.9853,
+      "midi": 53.9
+     },
+     {
+      "onset": 2.0027,
+      "offset": 2.3859,
+      "midi": 54.187
+     },
+     {
+      "onset": 2.4091,
+      "offset": 2.4845,
+      "midi": 53.974
+     },
+     {
+      "onset": 2.5078,
+      "offset": 2.6935,
+      "midi": 55.991
+     },
+     {
+      "onset": 2.769,
+      "offset": 2.9431,
+      "midi": 51.403
+     },
+     {
+      "onset": 2.9489,
+      "offset": 3.1463,
+      "midi": 48.912
+     },
+     {
+      "onset": 3.1521,
+      "offset": 3.1985,
+      "midi": 45.783
+     },
+     {
+      "onset": 3.2276,
+      "offset": 3.3495,
+      "midi": 45.422
+     },
+     {
+      "onset": 3.3553,
+      "offset": 3.4482,
+      "midi": 41.849
+     },
+     {
+      "onset": 3.4888,
+      "offset": 3.7268,
+      "midi": 44.941
+     },
+     {
+      "onset": 3.7326,
+      "offset": 3.9784,
+      "midi": 46.85
+     },
+     {
+      "onset": 3.9784,
+      "offset": 4.5163,
+      "midi": 46.933
+     },
+     {
+      "onset": 4.7078,
+      "offset": 4.8017,
+      "midi": 42.903
+     },
+     {
+      "onset": 4.8017,
+      "offset": 5.2477,
+      "midi": 46.245
+     },
+     {
+      "onset": 5.2825,
+      "offset": 5.6483,
+      "midi": 46.514
+     },
+     {
+      "onset": 5.6773,
+      "offset": 5.7353,
+      "midi": 45.044
+     },
+     {
+      "onset": 5.805,
+      "offset": 5.9617,
+      "midi": 49.922
+     },
+     {
+      "onset": 6.0952,
+      "offset": 6.6699,
+      "midi": 54.169
+     },
+     {
+      "onset": 6.7106,
+      "offset": 6.8209,
+      "midi": 54.371
+     },
+     {
+      "onset": 6.8325,
+      "offset": 6.995,
+      "midi": 55.608
+     },
+     {
+      "onset": 7.0008,
+      "offset": 7.0531,
+      "midi": 51.0
+     },
+     {
+      "onset": 7.0763,
+      "offset": 7.2737,
+      "midi": 51.513
+     },
+     {
+      "onset": 7.2795,
+      "offset": 7.471,
+      "midi": 48.339
+     },
+     {
+      "onset": 7.4768,
+      "offset": 7.5639,
+      "midi": 46.005
+     },
+     {
+      "onset": 7.5755,
+      "offset": 7.7032,
+      "midi": 46.331
+     },
+     {
+      "onset": 7.709,
+      "offset": 7.8193,
+      "midi": 42.397
+     },
+     {
+      "onset": 7.8425,
+      "offset": 7.9127,
+      "midi": 44.783
+     }
+    ],
+    "caveat": "Human-corrected Tony/pYIN annotation, subjective segmentation; not algorithm-neutral."
+   },
+   "sha256": "235d3a56dddf69668a32c8bcb69571d63545e39cbdd62ba68c76aebf47ca9850",
+   "bytes": 352844
+  }
+ ]
+}

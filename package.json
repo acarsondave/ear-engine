@@ -1,0 +1,17 @@
+{
+  "name": "ear-engine-workspace",
+  "private": true,
+  "version": "0.0.0",
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm run build && npm test --workspace ear-engine",
+    "bench": "npm run build && npm run bench --workspace ear-engine-bench"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "typescript": "^5.5.0",
+    "onnxruntime-node": "1.20.1"
+  },
+  "engines": { "node": ">=20" }
+}
