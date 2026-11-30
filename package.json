@@ -9,7 +9,7 @@
     "build": "npm run build --workspaces --if-present",
     "test": "npm run build && npm test --workspace ear-engine",
     "bench": "npm run build && npm run bench --workspace ear-engine-bench",
-    "ci": "npm run build && npm run typecheck --workspaces --if-present && npm test --workspace ear-engine"
+    "ci": "npm run build && npm run typecheck --workspaces --if-present && npm test --workspace ear-engine && npm test --workspace ear-engine-bench && npm run bench --workspace ear-engine-bench"
   },
   "devDependencies": {
     "@types/node": "^20.14.0",

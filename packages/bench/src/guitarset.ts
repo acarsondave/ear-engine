@@ -17,7 +17,7 @@ import { addChord, emptyChord, scoreChords, summariseChord } from './chord-eval.
 import { addCounts, clusterTimes, matchTimes, prf, zeroCounts } from './metrics.js';
 import { refOnsets } from './gs-eval.js';
 
-const root = fileURLToPath(new URL('../../../', import.meta.url));
+const root = fileURLToPath(new URL('../../../../', import.meta.url));
 const git = (c: string) => { try { return execSync(c, { cwd: root }).toString().trim(); } catch { return 'unknown'; } };
 
 async function main() {

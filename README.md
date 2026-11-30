@@ -4,8 +4,7 @@ An open music-detection engine, built one measured step at a time. Goal: a reusa
 what a person sings or plays — starting from [Spotify's Basic Pitch](https://github.com/spotify/basic-pitch) (Apache-2.0) and
 adding what real-instrument research shows is missing.
 
-**Status: M0 (v0.0.1). It is a foundation, not a finished recogniser.** It does not recognise "any instrument", and nothing
-here has been validated beyond the small fixture set in `fixtures/`.
+**Status: M1 accuracy track (branch `m1-accuracy`, on top of M0 + the realtime track).** A foundation with a real held-out guitar measurement, not a finished recogniser. It does not recognise "any instrument"; every number below is GuitarSet (acoustic guitar, 6 players, mic recordings) and says nothing about other instruments or voices.
 
 ## Principles
 - **Uncertainty is data.** Every event has `confidence` and `confidenceKind` (what that number actually is — none is a calibrated probability yet). The engine can **abstain** ("silence", "aperiodic", "too-short"…) which is different from "nothing there".
@@ -21,6 +20,23 @@ here has been validated beyond the small fixture set in `fixtures/`.
 | 2 Polyphonic | Basic Pitch ONNX via `onnxruntime-node` + TS port of the decoder; matches the pinned Python decoder on all fixtures (notes, times, amplitudes, bends). `ear-engine transcribe file.wav --json` | offline / by-chunks; Node only in M0 (no browser runtime yet) |
 | 3 Pitch checks | `checkPitch`, `checkInterval`, `stableNoteStatus`/`StableNoteDetector`, `TargetHoldTracker` | unit-tested on synthetic frame sequences |
 | Bench | `npm run bench` → note F1, onset error, real-time factor, versions → `packages/bench/results/latest.json` | 9 fixtures; regression tripwire only |
+
+## Measured on GuitarSet (M1)
+Data: GuitarSet (CC BY 4.0, Zenodo 3371780), 72 mic excerpts, 12 per player. **Dev = players 00-02 (parameters were chosen here); held-out = players 03-05 (scored only).** Fetch + checksums: `python3 scripts/fetch-guitarset.py`, then `npm run bench` (prints both splits; writes `packages/bench/results/guitarset.json`). Scoring: onset ±50 ms and pitch ±50 cents, one-to-one matching, all strings merged.
+
+| | dev upstream | dev guitar | **held-out upstream** | **held-out guitar** |
+|---|---|---|---|---|
+| note F1 (onset) | 0.726 | 0.784 | **0.730** | **0.755** |
+| note F1 (onset+offset) | 0.469 | 0.570 | 0.475 | 0.548 |
+| note precision / recall | 0.708 / 0.746 | 0.833 / 0.741 | 0.748 / 0.712 | 0.834 / 0.690 |
+| onset F1 (strums merged) | 0.832 | 0.882 | 0.839 | 0.872 |
+| median pitch-contour error | +25.1 c | -0.6 c | +25.3 c | -0.9 c |
+
+`upstream` = Basic Pitch decoder defaults; `guitar` = `transcribe(..., { profile: 'guitar' })`: no melodia trick, onset threshold 0.6, min note 7 frames, end tolerance 3, octave-partial suppression, sub-bin contour with a fitted -27.4 c correction. Gains are real but modest on held-out (+0.025 note F1); precision gains come with a recall loss.
+
+Chords (`ear-engine chords`, maj/min/7 x 12 roots + N.C., abstain): frame accuracy vs instructed chords on comping excerpts. **Dev 0.751 -> held-out 0.538 without abstaining**: the dev number is optimistic; trust the held-out one. With the default abstain threshold (0.4) held-out answers 77% of frames at 59% accuracy (root-only accuracy 0.81 of answered). Confidence is not calibrated across players (dev ECE 0.19, held-out 0.05). Works best for open major/minor/dominant-7 voicings; sus/power templates exist but have no real-data evidence.
+
+Spectral-flux onsets (`detectOnsetsFlux`) are standalone-usable but did **not beat** Basic Pitch's own onsets: F1 0.830 dev / 0.784 held-out vs 0.832 / 0.839. Latency-free of the model, so useful where the model is absent.
 
 ## Quick start
 ```
@@ -43,16 +59,17 @@ const result = await transcribe(mono, sampleRate, await createNodeRuntime());
 ```
 
 ## Known limits (honest list)
-- Basic Pitch on single guitar notes emits extra octave/harmonic notes (see bench: guitar precision is low, recall high; a synthetic triad test also yields upper-octave notes). No fix yet.
-- Basic Pitch contour is quantised to 33.3-cent bins and reads **one bin (~33 c) high** in earlier research measurements (known upstream behaviour, issue 87). `contourOffsetBins: -1` applies a correction, but it is **experimental** and not validated as a general fix; default is upstream behaviour.
-- Basic Pitch drops notes shorter than ~128 ms; quiet re-attacks and tremolo are unreliable (earlier research).
-- YIN tracks **one** pitch; with chords it abstains or locks onto one partial. It cannot split same-pitch re-attacks. The onset detector is a crude energy-rise placeholder.
-- Resampling to 22.05 kHz is our own windowed-sinc, not librosa/soxr: non-22.05 kHz input may differ slightly from the Python reference.
-- WAV input only. No browser/mobile runtime for Basic Pitch yet. No chord recognition (pitch-class frames only; `label` is null).
-- Guitar fixture labels may be up to ~100 ms off; all fixtures together are 9 clips from 2 recordings sets. Numbers from the bench are a tripwire, not accuracy claims.
+- Evidence is one dataset: GuitarSet acoustic guitar, 6 players, 36 held-out excerpts. No electric/distorted, bass, voice or other instruments. Excerpt-level, not song-level, split by player (players do share the dataset's progressions).
+- Chord recognition is the weakest piece: held-out frame accuracy 0.54 (0.59 on answered frames at 77% coverage). Frame-level only (no beat alignment), vocabulary maj/min/7 evaluated; hdim7/dim/aug/extensions are not recognised. Voicing-dependent confidences are not calibrated.
+- Basic Pitch still misses about 30% of notes on held-out guitar (recall 0.69) and note-offsets are weak (F1 0.55): decays/ringing notes end too early or late.
+- Quiet same-pitch re-attacks are not fixed: the flux detector finds them in a synthetic test but they are not wired into note creation (no real-data evidence either way).
+- Contour: bias removed on average (median error ~-1 c), but the fitted constant comes from GuitarSet nominal pitches; individual notes still have ~3-4 c median absolute error (p90 ~9-11 c).
+- YIN tracks **one** pitch; with chords it abstains or locks onto one partial. Resampling to 22.05 kHz is our own windowed-sinc, not librosa/soxr.
+- WAV input only for the polyphonic module (no onnxruntime-web yet). GuitarSet labels are strongly aligned but are still human/hexaphonic derived: scores near ceiling are not meaningful.
+- Subset audio/annotations are not in git (download with the fetch script). CI runs locally (`npm run ci`); GitHub Actions is intentionally not used.
 
 ## Roadmap
-- **M1** Chord recognition on pitch-class frames (with abstain + confidence); proper spectral-flux onsets; held-out fixture split; browser runtime (onnxruntime-web) for the polyphonic module; Daily Fret adopts Module 3 and then YIN.
+- **M1** (done here: held-out split, guitar profile, flux onsets, chords+abstain; still open: onnxruntime-web browser runtime, chord quality on held-out, reattack wiring; Daily Fret adopts Module 3 and then YIN).
 - **M2** Strum direction/timing from onset/note spread; latency measurements on real devices.
 - **M3** Technique/expressive layer (bends, slides, vibrato) on the cents contour; reattack handling.
 - **M4** More instruments (voice, bass, keys, drums), with per-instrument evidence — never one pooled claim.

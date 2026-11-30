@@ -7,7 +7,7 @@
  * (pitch/onset.ts) is a placeholder. Flux on a log-spaced, log-compressed spectrum reacts to *any* new
  * spectral energy (also at pitches already sounding), and the max-filter suppresses vibrato/bend ripples.
  */
-import { FFT } from '../audio/fft.js';
+import { FFT } from '../pitch/fft.js';
 
 export interface FluxOptions {
   /** Analysis hop, seconds. Default 0.005. */

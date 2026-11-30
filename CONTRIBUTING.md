@@ -9,6 +9,14 @@ Welcome. This project exists so that more people can make music detection better
 4. **Keep the core small.** `ear-engine` core has zero runtime dependencies and no DOM/Node APIs outside `src/node.ts` and `src/cli.ts`. Heavy things (ONNX runtimes) are optional peers.
 5. **Licences.** Only add code/models/data you may redistribute under a compatible licence; record source, commit/version and SHA256 in NOTICE / fixtures/PROVENANCE.md. No private recordings. No large files (fixtures should stay a few hundred KB).
 
+## CI runs locally
+GitHub Actions is intentionally **not** used for now (billing-locked, and we avoid costly GitHub features). Run the full gate yourself before pushing:
+```
+npm run ci      # build + typecheck + unit tests + bench (M0 fixtures; GuitarSet rows if the data is fetched)
+```
+Plain `git push` is fine. Do not add workflows. For the GuitarSet rows run `python3 scripts/fetch-guitarset.py` once (~180 MB, outside git, checksummed, CC BY 4.0).
+Tuning rule: choose parameters on the dev split (players 00-02) only; look at the held-out split (03-05) once per frozen candidate and report it even if worse.
+
 ## Setup
 ```
 nvm use 20      # Node >= 20

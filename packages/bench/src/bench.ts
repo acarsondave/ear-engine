@@ -27,7 +27,7 @@ interface Fx {
   id: string; file: string; kind: string; sha256: string;
   truth: { notes: TruthNote[]; offsetReliable: boolean };
 }
-const root = fileURLToPath(new URL('../../../', import.meta.url));
+const root = fileURLToPath(new URL('../../../../', import.meta.url));
 const fixtures = JSON.parse(readFileSync(root + 'fixtures/manifest.json', 'utf8')).fixtures as Fx[];
 
 export interface Counts { tp: number; fp: number; fn: number; onsetErrMs: number[] }

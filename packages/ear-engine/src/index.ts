@@ -18,7 +18,6 @@ export {
   type DecodeParams, type ModelOutput, type RawNote,
 } from './transcribe/decode.js';
 export { detectOnsetsFlux, spectralFluxOdf, type FluxOptions, type FluxOnset, type FluxResult } from './onset/spectral-flux.js';
-export { FFT } from './audio/fft.js';
 export {
   refineNotes, gateByOnsets, suppressPartials, refinedContour, type RefineOptions, type RefinedNote, type ContourOptions,
 } from './transcribe/refine.js';

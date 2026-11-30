@@ -18,3 +18,7 @@ Caveats that travel with the labels:
 
 `golden-basic-pitch.json` is the output of Spotify's Python Basic Pitch (commit fa5997af…, ONNX Runtime 1.20.1) on these
 fixtures, used as the parity target for the TypeScript decoder. Regenerate with `scripts/make-golden.py`.
+
+## GuitarSet subset (not in git)
+Source: https://zenodo.org/records/3371780 (Xi, Bittner, Pauwels, Ye, Bello, "GuitarSet: a dataset for guitar transcription", ISMIR 2018). Licence CC BY 4.0, no registration. 
+Fetched by `scripts/fetch-guitarset.py` with HTTP Range reads of `audio_mono-mic.zip` (md5 275966d6610ac34999b58426beb119c3) and `annotation.zip` (md5 b39b78e63d3446f2e54ddb7a54df9b10); 12 excerpts per player (players 00-05; dev = 00-02, held-out = 03-05), stored under `~/.cache/ear-engine-data/guitarset` (override `EAR_ENGINE_DATA`), per-file sha256 in `subset.json`. Annotations compacted to notes (all strings) + instructed/performed chords. Reference notes come from the hexaphonic pickup annotation; chord truth used in the bench is the *instructed* annotation.
