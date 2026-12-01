@@ -315,7 +315,7 @@ export interface Judgement {
 const midiIdx = (m: number): number => m - SAL_MIDI_MIN;
 const sigmoid = (z: number): number => 1 / (1 + Math.exp(-z));
 
-export const STRING_MISSING_BELOW = 0.2;
+export const STRING_MISSING_BELOW = 0.1;
 export const STRING_WEAK_BELOW = 0.45;
 
 /** Features of a note-activation vector against a target. Exposed for the bench's model fitting. */
@@ -441,6 +441,8 @@ export interface StrumVerdict {
   reason: 'ok' | 'wrong-chord' | 'strings-missing' | 'too-quiet' | 'too-short' | 'ambiguous';
   /** 'strike': a detected strum; 'sustain': a chord sounding with no detected strike (see StrumListenerOptions.sustainSec). */
   source: 'strike' | 'sustain';
+  /** Stream time (s) at which the player changed to / struck this chord: the detected strike time. null for 'sustain' verdicts (no strike was seen). */
+  changeAt: number | null;
 }
 
 /** Per-strum decision over successive checkpoints; stops at the first confident one. */
@@ -455,7 +457,7 @@ export class StrumDecider {
 
   private mk(ev: StrumEvidence, j: Judgement | null, verdict: Verdict, confidence: number, reason: StrumVerdict['reason']): StrumVerdict {
     const strings = j?.strings ?? [];
-    return { verdict, confidence, onsetTime: ev.onsetTime, time: ev.time, latencySec: ev.time - ev.onsetTime, strings, missing: strings.filter((s) => s.status === 'missing').map((s) => s.midi), checkpoint: ev.checkpoint, reason, source: ev.sustain ? 'sustain' : 'strike' };
+    return { verdict, confidence, onsetTime: ev.onsetTime, time: ev.time, latencySec: ev.time - ev.onsetTime, strings, missing: strings.filter((s) => s.status === 'missing').map((s) => s.midi), checkpoint: ev.checkpoint, reason, source: ev.sustain ? 'sustain' : 'strike', changeAt: ev.sustain ? null : ev.onsetTime };
   }
 
   /** Feed the next evidence. Returns the verdict the first time one is reached. */

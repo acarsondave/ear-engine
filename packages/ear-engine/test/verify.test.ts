@@ -70,6 +70,8 @@ test('verify: a chord change is reported as a new strum with its own verdict', (
   const a = v.find((e) => e.verdict === 'accept');
   assert.ok(a, `verdicts ${v.map((e) => e.verdict)}`);
   assert.ok(Math.abs(a.onsetTime - 1.3) < 0.2, `change at ${a.onsetTime}`);
+  assert.equal(a.source, 'strike');
+  assert.ok(a.changeAt !== null && Math.abs(a.changeAt - 1.3) < 0.06, `changeAt ${a.changeAt}`);
 });
 
 test('verify: a pool lets a drill accept on weaker evidence without accepting a rival', () => {
