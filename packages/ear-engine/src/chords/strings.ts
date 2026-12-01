@@ -33,6 +33,8 @@ export interface SuspectString {
   /** The pitch the target expects on this string (for 'extra': the open pitch of the string that should be silent). */
   midi: number;
   kind: SuspectKind;
+  /** 'wrong-note' only: the neighbouring pitch (p +- 1) that fits the spectrum better than `midi`. A caller can tell a note still ringing from the previous chord from a real wrong fret. */
+  altMidi?: number;
   /** P(this string is wrong) from the fitted per-string model, 0..1. */
   confidence: number;
 }
@@ -294,7 +296,7 @@ export class StringVeto {
     }
     const suspects: SuspectString[] = [];
     let score = 0;
-    for (const s of strings) { score = Math.max(score, s.wrong); suspects.push({ string: s.string, midi: s.midi, kind: 'wrong-note', confidence: s.wrong }); }
+    for (const s of strings) { score = Math.max(score, s.wrong); suspects.push({ string: s.string, midi: s.midi, kind: 'wrong-note', ...(s.side !== 0 ? { altMidi: s.midi + s.side } : {}), confidence: s.wrong }); }
     for (const e of extras) { score = Math.max(score, e.extra); suspects.push({ string: e.string, midi: e.midi, kind: 'extra', confidence: e.extra }); }
     suspects.sort((a, b) => b.confidence - a.confidence);
     return { tuningCents: TUNE_GRID_CENTS[ti]!, strings, extras, score, suspects };
