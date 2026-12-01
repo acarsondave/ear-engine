@@ -1,0 +1,40 @@
+# Proposed Daily Fret adapter patch (NOT applied to daily-fret). Diagnosis:
+# The verifier alone counts 320/320 fast changes. The loss is in EngineChordDetector.deliver(): every verifier
+# *strike* accept is parked until the built-in ChordDetector flags a strum within STRIKE_SLACK_SEC. At 0.6 s per change the
+# built-in flag is missed for ~1 strum in 5 (seen in df-m3/tr6.mjs: strikes at 3.39/5.79/6.99/9.39 s accepted by the verifier,
+# no [builtin strum]); the accept then expires (PARK_SEC) or is re-issued late as a 'sustain' accept ~0.5 s later.
+# The gate exists for lift swells inside a ringing chord, which can only re-accept the chord ALREADY accepted. So a strike
+# accept for a chord different from the last accepted one is a real change and is not parked.
+# Harness (scratch DF copy, /root/.hermes/cache/scratch/df-m3, exp1.mjs, engine = m4 vendored): OMC changes counted,
+#   rep 0.6 s: 379/400 -> 387/400; rep 1.0 s: 400/400 -> 400/400; restrum phantoms 0 -> 0; out-of-pool false transitions 8 -> 8.
+#   Regression: lift=true D<->G rep 0.6: 19 -> 14 (not understood yet; needs a look before shipping).
+--- a/src/audio/engineChords.ts
++++ b/src/audio/engineChords.ts
+@@ -83,6 +83,7 @@
+   private held: string | null = null; // chord label carried on level frames
+   private streamSec = 0;
+   private heldOnset = -Infinity; // strike onset (stream s) of the verdict that set `held`
++  private lastAccepted: string | null = null; // the chord of the last accept; survives setTarget
+   private parked: Extract<VerifyEvent, { type: 'verdict' }> | null = null; // strike accept waiting for a built-in strum
+   private retargetAt = -Infinity;
+   private legacyChordName: string | null = null; // newest chord label the built-in detector emitted, and when (stream s)
+@@ -195,7 +196,10 @@
+     this.handlers.onVerdict?.(e);
+     const current = e.source === 'sustain' || e.onsetTime >= this.lastStrumAt - STRIKE_SLACK_SEC;
+     if (e.verdict === 'accept') {
+-      if (e.source === 'strike' && !this.builtInAgrees(e)) {
++      // A strike that accepts a DIFFERENT chord than the last one accepted is a chord change, not a swell inside the ringing chord
++      // (a swell can only re-accept the chord already sounding), so it needs no built-in strum: the built-in detector misses
++      // ~1 in 5 strums of a fast change, and each miss used to park the accept until it expired.
++      if (e.source === 'strike' && !this.builtInAgrees(e) && !(this.lastAccepted !== null && this.lastAccepted !== e.target)) {
+         // No built-in strum or chord change at this strike (yet): one may still arrive (the flag and its chord lag the strike);
+         // otherwise it is a phantom.
+         this.parked = e;
+@@ -217,6 +221,7 @@
+ 
+   private accept(e: Extract<VerifyEvent, { type: 'verdict' }>): void {
+     this.held = e.target;
++    this.lastAccepted = e.target;
+     this.heldOnset = e.onsetTime;
+     this.handlers.onChord?.({ chord: e.target, confidence: e.confidence });
+   }
