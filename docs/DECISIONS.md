@@ -54,3 +54,9 @@ All numbers: `node packages/bench/dist/src/lopo.js` (leave-one-player-out over t
 - Costs: drill-of / drill-omc accept -6 / -5 pts (false vetoes on fast strums), p90 latency 185 -> 264 ms, CPU 13.3 -> 16.8 ms/s.
 - Not done: rival-voicing pool scoring (m4 contra/nbr cover it, superseded by the string fit); GBDT; cross-checkpoint score averaging.
 
+
+## M6 (branch m6, tag chords-3): fixes from the Daily Fret pre-release review
+- **Tuning search in the note-salience fit** (`salience.ts`): a global offset (grid, cents) is estimated and the fit/chroma follow it, so a whole guitar a few tens of cents off still lands on the right notes. Review case: Em with shapes passed 0/8 at +15 c (+12 c 7/8); now all open chords pass at +-30 c.
+- **Alternative grips** (`ALTERNATE_SHAPES`, opt in with `targetFromName(.., {alternates: true})`): a displayed shape also accepts the listed grips (chord tones only, correct bass). G 320003/3x0003/320033/3x0033, C x32010/332010, D xx0232/200232, A x02220/002220, Am x02210/002210. The decider scores every voicing and takes the best. An open string the shape mutes that is NOT in the list (C with low E open) is still a named fault.
+- **Suspects carry the competing pitch** (`altMidi`): lets an adapter tell "this is a note the previous chord left ringing" from a real fault.
+- Not changed: models, thresholds, LOPO path (see HANDOFF-m6 for numbers).
