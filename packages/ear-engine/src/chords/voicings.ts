@@ -37,6 +37,26 @@ export const GUITAR_SHAPES: Readonly<Record<string, ShapeFrets>> = {
   C5: [-1, 3, 5, 5, -1, -1],
 };
 
+/**
+ * Accepted alternative grips of the drill chords (low E first, -1 = muted). A drill that shows one shape must not fail a player who
+ * fingers the same chord another standard way. Rule: every sounding string is a tone of the chord, the bass is the root or the fifth
+ * of the open-position shape's bass family, and the grip is one a teacher shows for that chord. Not included on purpose: an open
+ * string that the displayed shape mutes and that merely rings (C with the low E, D with the open A): that is a fault to name, not a grip.
+ *   G  : 320003 (full), 3x0003 (two-finger), 320033 (high-string D), 3x0033 (rock G: root + fifth + octave, no third)
+ *   C  : x32010, 332010 (C/G: low G is the fifth)
+ *   D  : xx0232, 200232 (D/F#: low F# is the third, thumb over the neck)
+ *   A  : x02220, 002220 (A/E: low open E is the fifth)
+ *   Am : x02210, 002210 (Am/E: low open E is the fifth)
+ * E, Em, Dm, F have no second standard grip here. Chords not listed accept only the displayed shape.
+ */
+export const ALTERNATE_SHAPES: Readonly<Record<string, readonly ShapeFrets[]>> = {
+  G: [[3, 2, 0, 0, 0, 3], [3, -1, 0, 0, 0, 3], [3, 2, 0, 0, 3, 3], [3, -1, 0, 0, 3, 3]],
+  C: [[-1, 3, 2, 0, 1, 0], [3, 3, 2, 0, 1, 0]],
+  D: [[-1, -1, 0, 2, 3, 2], [2, 0, 0, 2, 3, 2]],
+  A: [[-1, 0, 2, 2, 2, 0], [0, 0, 2, 2, 2, 0]],
+  Am: [[-1, 0, 2, 2, 1, 0], [0, 0, 2, 2, 1, 0]],
+};
+
 const ROOTS: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const QUALITIES: Record<string, number[]> = {
   '': [0, 4, 7], m: [0, 3, 7], '7': [0, 4, 7, 10], m7: [0, 3, 7, 10], maj7: [0, 4, 7, 11],
@@ -75,10 +95,12 @@ export interface ChordTarget {
   capo?: number;
   /** Pitch classes the player may legitimately omit (e.g. the fifth). */
   optionalPcs?: number[];
+  /** Other grips of the same chord that also count (voicing + string map, same capo). The verifier accepts if any variant does. */
+  alternatives?: Array<{ voicing: number[]; strings: number[] }>;
 }
 
 /** Target for a chord symbol; uses the built-in open shape for the voicing unless `opts.anyVoicing`. */
-export function targetFromName(name: string, opts: { capo?: number; anyVoicing?: boolean; frets?: ShapeFrets } = {}): ChordTarget {
+export function targetFromName(name: string, opts: { capo?: number; anyVoicing?: boolean; frets?: ShapeFrets; alternates?: boolean } = {}): ChordTarget {
   const sp = spellChord(name);
   const frets = opts.frets ?? GUITAR_SHAPES[name];
   const capo = opts.capo ?? 0;
@@ -87,6 +109,18 @@ export function targetFromName(name: string, opts: { capo?: number; anyVoicing?:
     t.voicing = voicingFromFrets(frets, capo);
     t.strings = frets.map((f, i) => (f >= 0 ? i : -1)).filter((i) => i >= 0);
     t.capo = capo;
+    const alts = opts.alternates ? ALTERNATE_SHAPES[name] : undefined;
+    if (alts) {
+      const seen = new Set([t.voicing.join(',')]);
+      const list: NonNullable<ChordTarget['alternatives']> = [];
+      for (const a of alts) {
+        const v = voicingFromFrets(a, capo);
+        if (seen.has(v.join(','))) continue;
+        seen.add(v.join(','));
+        list.push({ voicing: v, strings: a.map((f, i) => (f >= 0 ? i : -1)).filter((i) => i >= 0) });
+      }
+      if (list.length) t.alternatives = list;
+    }
   }
   return t;
 }

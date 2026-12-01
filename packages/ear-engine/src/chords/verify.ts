@@ -210,8 +210,8 @@ export interface StrumVerdict {
   changeAt: number | null;
 }
 
-/** Per-strum decision over successive checkpoints; stops at the first confident one. */
-export class StrumDecider {
+/** Per-strum decision for ONE voicing over successive checkpoints; stops at the first confident one. */
+class VoicingDecider {
   private last: { ev: StrumEvidence; j: Judgement | null } | null = null;
   private result: StrumVerdict | null = null;
   readonly target: ChordTarget;
@@ -283,6 +283,44 @@ export class StrumDecider {
     if (!l) throw new Error('finish() before any evidence');
     const reason = l.j === null ? (l.ev.snrDb < DEFAULT_LISTENER.minSnrDb && l.ev.windowSec >= DEFAULT_LISTENER.minWindowSec ? 'too-quiet' : 'too-short') : 'ambiguous';
     return (this.result = this.mk(l.ev, l.j, 'unclear', 0, reason));
+  }
+}
+
+/**
+ * Per-strum decision. A target with `alternatives` (other accepted grips) is judged once per grip: the strum is accepted as soon as any
+ * grip accepts it. Otherwise the verdict waits until every grip has decided, then: any 'partial' (the most identity-confident one, so
+ * the hint names the strings of the grip the player is closest to), else 'reject' only if every grip rejects, else 'unclear'.
+ */
+export class StrumDecider {
+  readonly target: ChordTarget;
+  private readonly variants: VoicingDecider[];
+  private result: StrumVerdict | null = null;
+  constructor(target: ChordTarget, o: VerifyOptions = {}, veto: StringVeto | null = null) {
+    this.target = target;
+    const alts = target.alternatives ?? [];
+    const { alternatives: _a, ...base } = target;
+    this.variants = [new VoicingDecider(base, o, veto), ...alts.map((a) => new VoicingDecider({ ...base, voicing: a.voicing, strings: a.strings }, o, veto))];
+  }
+  get decided(): StrumVerdict | null { return this.result; }
+  add(ev: StrumEvidence): StrumVerdict | null {
+    if (this.result) return null;
+    const rs = this.variants.map((d) => d.add(ev));
+    if (this.variants.length === 1) return (this.result = rs[0] ?? null);
+    const acc = rs.find((r) => r?.verdict === 'accept');
+    if (acc) return (this.result = acc);
+    return this.variants.every((d) => d.decided) ? (this.result = this.pick()) : null;
+  }
+  finish(): StrumVerdict {
+    if (this.result) return this.result;
+    for (const d of this.variants) if (!d.decided) d.finish();
+    return (this.result = this.pick());
+  }
+  private pick(): StrumVerdict {
+    const all = this.variants.map((d) => d.decided!);
+    const partials = all.filter((r) => r.verdict === 'partial').sort((a, b) => b.confidence - a.confidence);
+    if (partials.length) return partials[0]!;
+    if (all.every((r) => r.verdict === 'reject')) return all.sort((a, b) => b.confidence - a.confidence)[0]!;
+    return all.find((r) => r.verdict === 'unclear') ?? all[0]!;
   }
 }
 
