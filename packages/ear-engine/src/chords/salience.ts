@@ -37,9 +37,18 @@ export interface SalienceParams {
   tolRel: number;
   /** Ring-over subtraction: fraction of the magnitude spectrum of the audio just before the strike removed from the post-strike spectrum (0 = off). */
   ringGamma: number;
+  /**
+   * Automatic tuning search: besides `tuningCents` the fit tries instrument offsets in steps of `tuneStepCents` up to +-tuneSearchCents
+   * (hill-climbing outward from 0) and keeps the one that leaves the least unexplained energy, if it beats the nominal tuning by
+   * `tuneMinGain` (relative residual drop; keeps in-tune audio on the nominal dictionary). 0 = off.
+   */
+  tuneSearchCents: number;
+  tuneStepCents: number;
+  tuneMinGain: number;
 }
 export const DEFAULT_SALIENCE: SalienceParams = {
   alpha: 0.6, beta: 0.6, power: 0.6, lambda: 0.02, partials: 10, bandLoHz: 70, bandHiHz: 3500, nfft: 4096, tuningCents: 0, tolRel: 0.003, ringGamma: 0,
+  tuneSearchCents: 30, tuneStepCents: 10, tuneMinGain: 0.04,
 };
 
 export interface SalienceResult {
@@ -53,6 +62,8 @@ export interface SalienceResult {
   spec: Float32Array;
   /** Window length (samples) the spectrum came from. */
   winLen: number;
+  /** Instrument tuning offset (cents, relative to `tuningCents`) of the dictionary the fit used; 0 when in tune or the search is off. */
+  tuneCents: number;
 }
 
 interface Dict {
@@ -100,7 +111,7 @@ export class NoteSalience {
   private readonly im: Float64Array;
   private readonly kLo: number;
   private readonly kHi: number;
-  private readonly dicts = new Map<number, Dict>();
+  private readonly dicts = new Map<string, Dict>();
   private readonly NA = SAL_NOTES + 2;
   private readonly b: Float64Array;
   private readonly c: Float64Array;
@@ -137,14 +148,15 @@ export class NoteSalience {
     return w;
   }
 
-  private dict(L: number): Dict {
-    let d = this.dicts.get(L);
+  private dict(L: number, offCents = 0): Dict {
+    const key = `${L}:${offCents}`;
+    let d = this.dicts.get(key);
     if (d) return d;
     const p = this.params, n = p.nfft, fs = this.fs;
     const nb = this.kHi - this.kLo + 1;
     const binHz = fs / n;
     const bins: Int32Array[] = [], vals: Float64Array[] = [];
-    const tune = Math.pow(2, p.tuningCents / 1200);
+    const tune = Math.pow(2, (p.tuningCents + offCents) / 1200);
     for (let i = 0; i < SAL_NOTES; i++) {
       const a = noteAtom(p, fs, L, this.kLo, this.kHi, 440 * tune * Math.pow(2, (SAL_MIDI_MIN + i - 69) / 12));
       bins.push(a.bins); vals.push(a.vals);
@@ -167,7 +179,7 @@ export class NoteSalience {
     const diag = new Float64Array(NA);
     for (let a = 0; a < NA; a++) diag[a] = gram[a * NA + a]! + 1e-9;
     d = { bins, vals, gram, diag };
-    this.dicts.set(L, d);
+    this.dicts.set(key, d);
     return d;
   }
 
@@ -202,7 +214,27 @@ export class NoteSalience {
       this.b[k] = v; bb += v * v;
     }
     void n;
-    const d = this.dict(L);
+    const nominal = this.solve(this.dict(L), bb);
+    let best = nominal, bestOff = 0;
+    const R = this.params.tuneSearchCents, step = this.params.tuneStepCents;
+    if (R > 0 && step > 0 && bb > 0) {
+      // hill-climb outward from the nominal tuning, each direction while the residual keeps falling
+      for (const dir of [1, -1]) {
+        let prev = nominal.res;
+        for (let off = dir * step; Math.abs(off) <= R; off += dir * step) {
+          const r = this.solve(this.dict(L, off), bb);
+          if (r.res >= prev - 1e-9) break;
+          prev = r.res;
+          if (r.res < best.res - 1e-9) { best = r; bestOff = off; }
+        }
+      }
+      if (best.res > nominal.res * (1 - this.params.tuneMinGain)) { best = nominal; bestOff = 0; }
+    }
+    return { act: best.act, residual: best.res, noiseShare: best.noiseShare, spec: Float32Array.from(this.b), winLen: L, tuneCents: bestOff };
+  }
+
+  /** NNLS of the current spectrum `this.b` on one dictionary. */
+  private solve(d: Dict, bb: number): { act: Float64Array; res: number; noiseShare: number } {
     const NA = this.NA;
     let cmax = 0;
     for (let a = 0; a < NA; a++) {
@@ -239,6 +271,6 @@ export class NoteSalience {
     }
     for (let a = 0; a < NA; a++) { const e = x[a]! * Math.sqrt(d.diag[a]!); tot += e; if (a >= SAL_NOTES) noise += e; }
     const res = bb > 0 ? Math.max(0, bb - 2 * xc + xgx) / bb : 1;
-    return { act: Float64Array.from(x.subarray(0, SAL_NOTES)), residual: res, noiseShare: tot > 0 ? noise / tot : 1, spec: Float32Array.from(this.b), winLen: L };
+    return { act: Float64Array.from(x.subarray(0, SAL_NOTES)), res, noiseShare: tot > 0 ? noise / tot : 1 };
   }
 }
