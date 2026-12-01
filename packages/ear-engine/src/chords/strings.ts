@@ -37,7 +37,7 @@ export interface SuspectString {
   confidence: number;
 }
 
-export const STRING_FEATURE_NAMES = ['bias', 'own', 'swap', 'swapLoss', 'nbr', 'nbrRel', 'uniq', 'ownRel', 'tuneAbs'] as const;
+export const STRING_FEATURE_NAMES = ['bias', 'own', 'swap', 'swapLoss', 'nbr', 'nbrRel', 'uniq', 'ownRel', 'tuneAbs', 'ownU', 'nbrU', 'fracU', 'gainU', 'nU', 'nbrUamp2'] as const;
 export const EXTRA_FEATURE_NAMES = ['bias', 'gain', 'amp', 'gainU', 'ampU', 'residU', 'nU', 'wU', 'low', 'tuneAbs'] as const;
 
 export interface StringModel { wrong: number[]; extra: number[] }
@@ -162,6 +162,21 @@ export class StringVeto {
     return Math.max(0, bb - 2 * xc + xgx);
   }
 
+  /** Atom of note `midi` restricted to partials that no voiced partial in `others` (Hz list) lies within a lobe width of. */
+  private uniqueAtom(winLen: number, cents: number, midi: number, others: number[]): { atom: Atom; n: number } {
+    const sep = (1.6 * this.fs) / winLen;
+    let n = 0;
+    const keep = (_h: number, f: number): boolean => {
+      for (let i = 0; i < others.length; i++) if (Math.abs(others[i]! - f) <= sep + 0.004 * f) return false;
+      n++;
+      return true;
+    };
+    const r = noteAtom(this.params, this.fs, winLen, this.kLo, this.kHi, 440 * Math.pow(2, (midi - 69) / 12 + cents / 1200), keep);
+    let s = 0;
+    for (let j = 0; j < r.vals.length; j++) s += r.vals[j]! * r.vals[j]!;
+    return { atom: { bins: r.bins, vals: r.vals, self: s }, n };
+  }
+
   /**
    * Analyse one strum window against a voiced target. `spec`/`winLen` are StrumEvidence.spec / .specL.
    * Returns null when the target has no voicing or the window carries no energy.
@@ -219,7 +234,22 @@ export class StringVeto {
       if (side === 0) bestGain = 0;
       const own = (Rdrop - R0) / bb;
       const ownAmp = amp0[k]! / ref;
-      const f = [1, own, bestGain, swapLoss, nbrAmp, nbrAmp / (ownAmp + 0.2), uniq, ownAmp, tuneAbs];
+      // unique-partial hypotheses: own note vs the better neighbour, each through the partials the other voiced strings do not carry
+      let ownU = 0, nbrU = 0, gainU = 0, nU = 0;
+      if (side !== 0) {
+        const cts = TUNE_GRID_CENTS[ti]!;
+        const oth: number[] = [];
+        for (const o of pitches) if (o !== p) for (let h = 1; h <= this.params.partials; h++) oth.push(440 * Math.pow(2, (o - 69) / 12 + cts / 1200) * h);
+        const uo = this.uniqueAtom(winLen, cts, p, oth), un = this.uniqueAtom(winLen, cts, p + side, oth);
+        nU = Math.min(uo.n, un.n);
+        if (uo.atom.bins.length && un.atom.bins.length) {
+          const R1 = this.fit([...rest, uo.atom, un.atom, ...nz], spec, bb, x);
+          ownU = x[rest.length]! / ref; nbrU = x[rest.length + 1]! / ref;
+          const R2 = this.fit([...rest, uo.atom, ...nz], spec, bb, x);
+          gainU = (R2 - R1) / bb;
+        }
+      }
+      const f = [1, own, bestGain, swapLoss, nbrAmp, nbrAmp / (ownAmp + 0.2), uniq, ownAmp, tuneAbs, ownU, nbrU, nbrU / (ownU + nbrU + 0.05), gainU, nU / 8, nbrU - ownU];
       const z = dotp(M.wrong, f);
       strings.push({ string: strIdx(p), midi: p, wrong: sigmoid(z), side, f });
     }
