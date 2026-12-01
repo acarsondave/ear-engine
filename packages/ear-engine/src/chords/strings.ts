@@ -37,7 +37,7 @@ export interface SuspectString {
   confidence: number;
 }
 
-export const STRING_FEATURE_NAMES = ['bias', 'own', 'swap', 'swapLoss', 'nbr', 'nbrRel', 'uniq', 'ownRel', 'tuneAbs', 'ownU', 'nbrU', 'fracU', 'gainU', 'nU', 'nbrUamp2'] as const;
+export const STRING_FEATURE_NAMES = ['bias', 'own', 'swap', 'swapLoss', 'nbr', 'nbrRel', 'uniq', 'ownRel', 'tuneAbs', 'ownU', 'nbrU', 'fracU', 'gainU', 'nU', 'dU', 'low', 'mid', 'dUlow', 'dUmid', 'fracLow', 'fracNU', 'noU', 'gainLow', 'swapLow', 'pitch'] as const;
 export const EXTRA_FEATURE_NAMES = ['bias', 'gain', 'amp', 'gainU', 'ampU', 'residU', 'nU', 'wU', 'low', 'tuneAbs'] as const;
 
 export interface StringModel { wrong: number[]; extra: number[] }
@@ -249,7 +249,10 @@ export class StringVeto {
           gainU = (R2 - R1) / bb;
         }
       }
-      const f = [1, own, bestGain, swapLoss, nbrAmp, nbrAmp / (ownAmp + 0.2), uniq, ownAmp, tuneAbs, ownU, nbrU, nbrU / (ownU + nbrU + 0.05), gainU, nU / 8, nbrU - ownU];
+      const fracU = nbrU / (ownU + nbrU + 0.05), dU = nbrU - ownU, nU8 = nU / 8;
+      const low = p < 52 ? 1 : 0, mid = p >= 52 && p < 60 ? 1 : 0;
+      const f = [1, own, bestGain, swapLoss, nbrAmp, nbrAmp / (ownAmp + 0.2), uniq, ownAmp, tuneAbs, ownU, nbrU, fracU, gainU, nU8, dU,
+        low, mid, dU * low, dU * mid, fracU * low, nU8 > 0.2 ? fracU : 0, nU8 < 0.05 ? 1 : 0, gainU * low, swapLoss * low, (p - 60) / 12];
       const z = dotp(M.wrong, f);
       strings.push({ string: strIdx(p), midi: p, wrong: sigmoid(z), side, f });
     }

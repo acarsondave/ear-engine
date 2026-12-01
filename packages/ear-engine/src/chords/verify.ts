@@ -176,9 +176,9 @@ export interface VerifyOptions {
    * note (one fret off) and every silent low string for an unwanted extra ring. A flagged strum becomes 'partial' (reason 'wrong-string',
    * `suspectStrings` says which) instead of 'accept'. false = off. Default: on.
    */
-  stringVeto?: false | { model?: StringModel; wrongAt?: number; extraAt?: number };
+  stringVeto?: false | { model?: StringModel; wrongAt?: number; extraAt?: number; deferWrongAt?: number; deferExtraAt?: number };
 }
-export const DEFAULT_VERIFY = { acceptAt: [0.9, 0.85, 0.8], rejectBelow: 0.15, partialAt: 0.7, poolAcceptAt: [0.5, 0.35, 0.25], poolRatio: 2, poolMinAccept: 0, vetoWrongAt: 1.1, vetoExtraAt: 1.1 };
+export const DEFAULT_VERIFY = { acceptAt: [0.9, 0.85, 0.8], rejectBelow: 0.15, partialAt: 0.7, poolAcceptAt: [0.5, 0.35, 0.25], poolRatio: 2, poolMinAccept: 0, vetoWrongAt: 0.9, vetoExtraAt: 0.6, deferFrac: 0.4 };
 
 export function judge(ev: Pick<StrumEvidence, 'act' | 'residual' | 'noiseShare' | 'chroma'>, target: ChordTarget, models: VerifyModels = VERIFY_MODELS): Judgement {
   const { f, strings, mode } = featuresFor(ev.act, ev.residual, ev.noiseShare, target, ev.chroma);
@@ -219,28 +219,6 @@ export class StrumDecider {
   private readonly veto: StringVeto | null;
   constructor(target: ChordTarget, o: VerifyOptions = {}, veto: StringVeto | null = null) { this.target = target; this.o = o; this.veto = veto; }
 
-  /** Suspects above threshold for this evidence, or null when the strum passes (or the veto is off / has no spectrum). */
-  private vetoed(ev: StrumEvidence): SuspectString[] | null {
-    const v = this.veto, cfg = this.o.stringVeto === false ? null : (this.o.stringVeto ?? {});
-    if (!v || !cfg || !this.target.voicing || !ev.spec || !ev.specL) return null;
-    const wAt = cfg.wrongAt ?? DEFAULT_VERIFY.vetoWrongAt, eAt = cfg.extraAt ?? DEFAULT_VERIFY.vetoExtraAt;
-    if (wAt > 1 && eAt > 1) return null;
-    const a = v.analyze(ev.spec, ev.specL, this.target);
-    if (!a) return null;
-    const bad = a.suspects.filter((s) => s.confidence >= (s.kind === 'extra' ? eAt : wAt));
-    return bad.length ? bad : null;
-  }
-
-  /** Accept, unless the string veto objects: then wait for a later checkpoint, or at the last one answer 'partial'. */
-  private accept(ev: StrumEvidence, j: Judgement, confidence: number): StrumVerdict | null {
-    const bad = this.vetoed(ev);
-    if (!bad) return (this.result = this.mk(ev, j, 'accept', confidence, 'ok'));
-    this.vetoedLast = bad;
-    if (ev.checkpoint >= 1 || ev.cut) { const r = this.mk(ev, j, 'partial', j.pIdentity, 'wrong-string'); r.suspectStrings = bad; return (this.result = r); }
-    return null;
-  }
-  private vetoedLast: SuspectString[] | null = null;
-
   get decided(): StrumVerdict | null { return this.result; }
 
   private mk(ev: StrumEvidence, j: Judgement | null, verdict: Verdict, confidence: number, reason: StrumVerdict['reason']): StrumVerdict {
@@ -248,21 +226,46 @@ export class StrumDecider {
     return { verdict, confidence, onsetTime: ev.onsetTime, time: ev.time, latencySec: ev.time - ev.onsetTime, strings, missing: strings.filter((s) => s.status === 'missing').map((s) => s.midi), checkpoint: ev.checkpoint, reason, source: ev.sustain ? 'sustain' : 'strike', changeAt: ev.sustain ? null : ev.onsetTime };
   }
 
+  /** String-level suspects for this evidence: `hard` are at/above the veto thresholds, `soft` only at/above the (lower) defer thresholds. */
+  private vetoed(ev: StrumEvidence): { hard: SuspectString[]; soft: boolean } | null {
+    const v = this.veto, cfg = this.o.stringVeto === false ? null : (this.o.stringVeto ?? {});
+    if (!v || !cfg || !this.target.voicing || !ev.spec || !ev.specL) return null;
+    const wAt = cfg.wrongAt ?? DEFAULT_VERIFY.vetoWrongAt, eAt = cfg.extraAt ?? DEFAULT_VERIFY.vetoExtraAt;
+    if (wAt > 1 && eAt > 1) return null;
+    const a = v.analyze(ev.spec, ev.specL, this.target);
+    if (!a) return null;
+    const dw = cfg.deferWrongAt ?? wAt * DEFAULT_VERIFY.deferFrac, de = cfg.deferExtraAt ?? eAt * DEFAULT_VERIFY.deferFrac; // defaults: 0.36 / 0.24
+    const hard = a.suspects.filter((s) => s.confidence >= (s.kind === 'extra' ? eAt : wAt));
+    const soft = a.suspects.some((s) => s.confidence >= (s.kind === 'extra' ? de : dw));
+    return { hard, soft };
+  }
+
+  private deferred = false;
+  /** Accept, unless the string veto objects. Suspicious evidence waits for a later checkpoint (a longer window); at/after the second checkpoint a hard suspect turns the accept into 'partial'. */
+  private accept(ev: StrumEvidence, j: Judgement, confidence: number): StrumVerdict | null {
+    const vt = this.vetoed(ev);
+    const last = ev.checkpoint >= DEFAULT_LISTENER.checkpoints.length - 1 || ev.cut;
+    if (vt && vt.hard.length && ev.checkpoint >= 1) { const r = this.mk(ev, j, 'partial', j.pIdentity, 'wrong-string'); r.suspectStrings = vt.hard; return (this.result = r); }
+    if (vt && (vt.hard.length || vt.soft) && !last) { this.deferred = true; return null; }
+    return (this.result = this.mk(ev, j, 'accept', confidence, 'ok'));
+  }
+
   /** Feed the next evidence. Returns the verdict the first time one is reached. */
   add(ev: StrumEvidence): StrumVerdict | null {
     if (this.result) return null;
+    this.deferred = false;
     const d = { ...DEFAULT_VERIFY, ...Object.fromEntries(Object.entries(this.o).filter(([, v]) => v !== undefined)) } as typeof DEFAULT_VERIFY;
     const j = ev.weak ? null : judge(ev, this.target, this.o.models);
     this.last = { ev, j };
     if (j) {
       const acc = d.acceptAt[Math.min(ev.checkpoint, d.acceptAt.length - 1)]!;
-      if (j.pAccept >= acc) { const r = this.accept(ev, j, j.pAccept); if (r || this.vetoedLast) return r; }
+      if (j.pAccept >= acc) { const r = this.accept(ev, j, j.pAccept); if (r || this.deferred) return r; }
       const rivals = (this.o.pool ?? []).filter((r) => r.name !== this.target.name);
       if (rivals.length) {
         let rival = 0;
         for (const r of rivals) rival = Math.max(rival, judge(ev, r, this.o.models).pIdentity);
         const pa = d.poolAcceptAt[Math.min(ev.checkpoint, d.poolAcceptAt.length - 1)]!;
-        if (j.pIdentity >= pa && j.pIdentity >= d.poolRatio * rival && (j.mode !== 'voicing' || j.pAccept >= d.poolMinAccept)) { const r = this.accept(ev, j, j.pIdentity); if (r || this.vetoedLast) return r; }
+        if (j.pIdentity >= pa && j.pIdentity >= d.poolRatio * rival && (j.mode !== 'voicing' || j.pAccept >= d.poolMinAccept)) { const r = this.accept(ev, j, j.pIdentity); if (r || this.deferred) return r; }
         if (ev.checkpoint >= 1 && rival > 0.5 && rival >= d.poolRatio * j.pIdentity) return (this.result = this.mk(ev, j, 'reject', rival, 'wrong-chord'));
       }
       if (ev.checkpoint >= 1 || ev.cut) {

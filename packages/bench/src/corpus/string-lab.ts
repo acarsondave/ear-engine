@@ -114,3 +114,40 @@ if (process.argv[1]?.endsWith('string-lab.js') && process.argv[2] === 'collect')
   }
   console.log(`\n${specs.length} cases, ${rows} rows -> ${out}`);
 }
+
+/** Per-string identification on the eval seed: for strums with a truly wrong / extra string, is the top suspect that string? */
+if (process.argv[1]?.endsWith('string-lab.js') && process.argv[2] === 'ident') {
+  const { readFileSync } = await import('node:fs');
+  const model = process.env.EAR_VETO_MODEL ? JSON.parse(readFileSync(process.env.EAR_VETO_MODEL, 'utf8')) : STRING_MODEL;
+  const wAt = Number(arg('w', '0.6')), eAt = Number(arg('e', '0.6')), seed = Number(arg('base', '1'));
+  const specs = listCases(seed, 1).filter((c) => c.family === 'learner');
+  const veto = new Map<number, StringVeto>();
+  const st = { wrongN: 0, wrongTop1: 0, wrongFlag: 0, wrongFlagAny: 0, extraN: 0, extraTop1: 0, extraFlag: 0, cleanN: 0, cleanFlag: 0 };
+  for (const spec of specs) {
+    const b = await buildCase(spec);
+    if (!b.truth.some((x) => x.strings)) continue;
+    const groups = groupByOnset(runListener(b.audio, b.fs, {}));
+    const used = new Set<number>();
+    for (const s of b.truth) {
+      if (!s.strings) continue;
+      const m = matchEvidence(groups, s.t, used, Math.min(0.25, 0.5 * s.gap));
+      const te = targetAt(b.targets, s.t);
+      if (!m || !m.ev.length || !te.name || te.name !== s.label || te.capo !== s.capo) continue;
+      const ev = [...m.ev].reverse().find((e) => !e.weak && e.spec);
+      if (!ev) continue;
+      let v = veto.get(b.fs);
+      if (!v) { v = new StringVeto(b.fs / Math.max(1, Math.round(b.fs / 11000)), model); veto.set(b.fs, v); }
+      const tg = targetFromName(te.name, { capo: te.capo });
+      const tr = truthFor(s, tg);
+      const a = v.analyze(ev.spec!, ev.specL!, tg);
+      if (!tr || !a) continue;
+      const flags = a.suspects.filter((x) => x.confidence >= (x.kind === 'extra' ? eAt : wAt));
+      const wrongStr = tg.strings!.filter((_, k) => tr.voiced[k] === 'wrong');
+      const extraStr = [...tr.extra.entries()].filter(([, on]) => on).map(([k]) => k);
+      if (wrongStr.length) { st.wrongN++; if (a.suspects.find((x) => x.kind === 'wrong-note')?.string !== undefined && wrongStr.includes(a.suspects.filter((x) => x.kind === 'wrong-note')[0]!.string)) st.wrongTop1++; if (flags.some((x) => x.kind === 'wrong-note' && wrongStr.includes(x.string))) st.wrongFlag++; if (flags.length) st.wrongFlagAny++; }
+      else if (extraStr.length) { st.extraN++; const ex = a.suspects.filter((x) => x.kind === 'extra'); if (ex.length && extraStr.includes(ex[0]!.string)) st.extraTop1++; if (flags.some((x) => x.kind === 'extra' && extraStr.includes(x.string))) st.extraFlag++; }
+      else if (tr.voiced.every((x) => x === 'ok')) { st.cleanN++; if (flags.length) st.cleanFlag++; }
+    }
+  }
+  console.log(JSON.stringify(st));
+}

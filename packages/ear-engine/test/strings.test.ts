@@ -1,0 +1,108 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DEFAULT_SALIENCE, noteAtom, ChordVerifier, GUITAR_SHAPES, StringVeto, STRING_MODEL, targetFromName, voicingFromFrets, extraCandidates, type VerifyEvent } from '../src/index.js';
+import { chunks, concat, mix, noise, pluck } from './synth.js';
+
+const SR = 44100;
+const hz = (m: number): number => 440 * 2 ** ((m - 69) / 12);
+function soften(x: Float32Array): Float32Array {
+  const y = new Float32Array(x.length);
+  let s = 0;
+  for (let i = 0; i < x.length; i++) { s += 0.35 * (x[i]! - s); y[i] = s * Math.min(1, i / (0.003 * SR)); }
+  return y;
+}
+/** A strum of explicit MIDI notes (low to high, 12 ms apart). */
+function strumNotes(notes: number[], sec = 1.2): Float32Array {
+  const parts = notes.map((m, i) => concat(new Float32Array(Math.round(i * 0.012 * SR)), soften(pluck(hz(m), sec, SR, 11 + m, 0.9985).x)));
+  const len = Math.max(...parts.map((p) => p.length));
+  return mix(...parts.map((p) => concat(p, new Float32Array(len - p.length)))).map((v) => v * 0.5);
+}
+function run(x: Float32Array, target: string, stringVeto: false | Record<string, never> = {}): Array<Extract<VerifyEvent, { type: 'verdict' }>> {
+  const v = new ChordVerifier({ sampleRate: SR, target: targetFromName(target), stringVeto });
+  const out: VerifyEvent[] = [];
+  for (const c of chunks(x, 1024)) out.push(...v.push(c));
+  out.push(...v.flush());
+  return out.filter((e): e is Extract<VerifyEvent, { type: 'verdict' }> => e.type === 'verdict');
+}
+const lead = (sec: number): Float32Array => noise(sec, SR, 0.002, 5);
+const G = voicingFromFrets(GUITAR_SHAPES.G!);
+
+test('targetFromName records the string map and capo', () => {
+  const t = targetFromName('G', { capo: 2 });
+  assert.equal(t.capo, 2);
+  assert.equal(t.strings!.length, t.voicing!.length);
+  assert.ok(t.strings!.every((s) => s >= 0 && s <= 5));
+});
+
+test('extraCandidates: strings the shape leaves silent, capo-aware', () => {
+  const c = extraCandidates(targetFromName('C', { capo: 0 }));
+  assert.deepEqual(c.map((e) => e.string), [0]); // C shape skips the low E; A string is voiced
+  const d = extraCandidates(targetFromName('D', { capo: 2 }));
+  assert.deepEqual(d.map((e) => e.midi), [40 + 2, 45 + 2]);
+});
+
+test('analyze returns null without a voicing or spectrum', () => {
+  const v = new StringVeto(11025, STRING_MODEL);
+  assert.equal(v.analyze(new Float32Array(10), 1000, targetFromName('G', { anyVoicing: true })), null);
+  assert.equal(v.analyze(new Float32Array(0), 1000, targetFromName('G')), null);
+});
+
+/** Exact model spectrum of a set of notes (the same comb atoms the analysis uses) plus a flat floor: isolates the logic from the front end. */
+function modelSpec(notes: number[], fs = 11025, L = 1300, extraNoise = 0.02): Float32Array {
+  const p = { ...DEFAULT_SALIENCE };
+  const kLo = Math.max(1, Math.floor((p.bandLoHz * p.nfft) / fs)), kHi = Math.min(p.nfft / 2 - 1, Math.ceil((p.bandHiHz * p.nfft) / fs));
+  const spec = new Float32Array(kHi - kLo + 1).fill(extraNoise);
+  for (const m of notes) {
+    const a = noteAtom(p, fs, L, kLo, kHi, hz(m));
+    for (let j = 0; j < a.bins.length; j++) spec[a.bins[j]!]! += a.vals[j]!;
+  }
+  return spec;
+}
+
+test('analyze: a spectrum with the B string a semitone off flags that string; the correct one flags nothing', () => {
+  const v = new StringVeto(11025, STRING_MODEL), t = targetFromName('G');
+  const good = v.analyze(modelSpec(G), 1300, t)!;
+  assert.ok(good.score < 0.5, `clean score ${good.score}: ${JSON.stringify(good.suspects.slice(0, 2))}`);
+  const bad = G.slice(); bad[4] = bad[4]! + 1;
+  const a = v.analyze(modelSpec(bad), 1300, t)!;
+  assert.equal(a.suspects[0]!.kind, 'wrong-note');
+  assert.equal(a.suspects[0]!.string, t.strings![4]);
+  assert.ok(a.suspects[0]!.confidence > 0.7, JSON.stringify(a.suspects.slice(0, 2)));
+});
+
+test('analyze: an extra open low string is flagged as extra, a treble-only subset is not flagged', () => {
+  const v = new StringVeto(11025, STRING_MODEL), t = targetFromName('C');
+  const C = voicingFromFrets(GUITAR_SHAPES.C!);
+  const a = v.analyze(modelSpec([40, ...C]), 1300, t)!;
+  assert.ok(a.suspects.some((s) => s.kind === 'extra' && s.string === 0 && s.confidence > 0.6), JSON.stringify(a.suspects.slice(0, 3)));
+  const sub = v.analyze(modelSpec(C.slice(2)), 1300, t)!;
+  assert.ok(sub.suspects.every((s) => s.confidence < 0.6), JSON.stringify(sub.suspects.slice(0, 3)));
+});
+
+test('verifier: clean G is accepted with the veto on and off', () => {
+  for (const sv of [false, {}] as const) {
+    const v = run(concat(lead(0.4), strumNotes(G), lead(0.2)), 'G', sv as false);
+    assert.ok(v.some((e) => e.verdict === 'accept'), `veto ${JSON.stringify(sv)}: ${v.map((e) => e.verdict + '/' + e.reason)}`);
+  }
+});
+
+test('verifier: G with the B string a semitone off is never accepted; a wrong-string partial names that string', () => {
+  const bad = G.slice(); bad[4] = bad[4]! + 1;
+  const v = run(concat(lead(0.4), strumNotes(bad), lead(0.2)), 'G');
+  assert.ok(v.every((e) => e.verdict !== 'accept'), `verdicts ${v.map((e) => e.verdict + '/' + e.reason)}`);
+  for (const p of v.filter((e) => e.reason === 'wrong-string')) {
+    assert.equal(p.verdict, 'partial');
+    assert.ok(p.suspectStrings!.length > 0);
+  }
+});
+
+test('veto on: C with the open low E also strummed is not accepted ("extra")', () => {
+  const C = voicingFromFrets(GUITAR_SHAPES.C!);
+  const v = run(concat(lead(0.4), strumNotes([40, ...C]), lead(0.2)), 'C');
+  assert.ok(v.every((e) => e.verdict !== 'accept'), `verdicts ${v.map((e) => e.verdict + '/' + e.reason)}`);
+});
+
+test('a treble-only strum of the right chord is never flagged as a wrong note', () => {
+  const v = run(concat(lead(0.4), strumNotes(G.slice(3)), lead(0.2)), 'G');
+  assert.ok(v.every((e) => e.reason !== 'wrong-string'), `verdicts ${v.map((e) => e.verdict + '/' + e.reason)}`);
+});
