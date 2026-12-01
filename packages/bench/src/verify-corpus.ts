@@ -19,8 +19,10 @@ export interface Item {
   overlap: boolean;
   /** evidence for this strum (one per checkpoint), empty = strum never detected */
   ev: StrumEvidence[];
-  /** detected onset minus true onset, seconds (null = missed) */
+  /** detected onset minus true onset, seconds (null = no own onset) */
   onsetErr: number | null;
+  /** where the evidence came from: the strum's own detected strike, a sustain-fallback window, an earlier strike's window carried over (fast strums), or nothing */
+  via: 'own' | 'sustain' | 'carry' | null;
   /** chord name as the Daily Fret detector would know it ('A','Am',...) or null when outside its 9 */
   dfName: string | null;
   /** GuitarSet: every played note is a tone of the labelled chord and every tone but the perfect fifth is played (labels of jazz voicings are otherwise not a fair description); synthetic: always true */
@@ -49,18 +51,23 @@ function groupByOnset(evs: StrumEvidence[]): Map<number, StrumEvidence[]> {
   for (const e of evs) { const k = Math.round(e.onsetTime * 1e4); (g.get(k) ?? g.set(k, []).get(k)!).push(e); }
   return g;
 }
-function matchEvidence(groups: Map<number, StrumEvidence[]>, t: number, used: Set<number>, tol = 0.2, carry = false): { ev: StrumEvidence[]; err: number } | null {
+interface Match { ev: StrumEvidence[]; err: number | null; via: 'own' | 'sustain' | 'carry' }
+const sorted = (g: StrumEvidence[]): StrumEvidence[] => g.sort((a, b) => a.checkpoint - b.checkpoint);
+/**
+ * Evidence for a reference strum at time t: its own detected strike (within `tol`); else a sustain-fallback window that starts
+ * just before to 0.4 s after it; else (carry, GuitarSet only) the latest earlier strike when strums are faster than the refractory period.
+ */
+function matchEvidence(groups: Map<number, StrumEvidence[]>, t: number, used: Set<number>, tol = 0.2, carry = false): Match | null {
   let best: number | null = null, bd = tol;
-  for (const k of groups.keys()) { if (used.has(k)) continue; const d = Math.abs(k / 1e4 - t); if (d <= bd) { bd = d; best = k; } }
-  if (best === null) {
-    // Fast strumming (< refractory apart): the last strike's evidence stands for a strum the detector merged into it.
-    if (!carry) return null;
-    for (const k of groups.keys()) { const o = k / 1e4; if (o <= t + 0.02 && o >= t - 0.7 && (best === null || o > best / 1e4)) best = k; }
-    if (best === null) return null;
-    return { ev: groups.get(best)!.sort((a, b) => a.checkpoint - b.checkpoint), err: best / 1e4 - t };
-  }
-  used.add(best);
-  return { ev: groups.get(best)!.sort((a, b) => a.checkpoint - b.checkpoint), err: best / 1e4 - t };
+  for (const [k, g] of groups) { if (used.has(k) || g[0]!.sustain) continue; const d = Math.abs(k / 1e4 - t); if (d <= bd) { bd = d; best = k; } }
+  if (best !== null) { used.add(best); return { ev: sorted(groups.get(best)!), err: best / 1e4 - t, via: 'own' }; }
+  let sus: number | null = null;
+  for (const [k, g] of groups) { const o = k / 1e4; if (g[0]!.sustain && o >= t - 0.05 && o <= t + 0.4 && (sus === null || o < sus / 1e4)) sus = k; }
+  if (sus !== null) return { ev: sorted(groups.get(sus)!), err: null, via: 'sustain' };
+  if (!carry) return null;
+  for (const [k, g] of groups) { const o = k / 1e4; if (!g[0]!.sustain && o <= t + 0.02 && o >= t - 0.7 && (best === null || o > best / 1e4)) best = k; }
+  if (best === null) return null;
+  return { ev: sorted(groups.get(best)!), err: null, via: 'carry' };
 }
 
 export interface SynthSpec { split: 'dev' | 'heldout'; guitars: number; seqsPerGuitar: number; nStrums?: number; chords?: string[]; missingRate?: number }
@@ -79,7 +86,7 @@ export function synthItems(spec: SynthSpec, listener: Partial<StrumListenerOptio
     for (const s of seq.strums) {
       const sp = spellChord(s.chord);
       const m = matchEvidence(groups, s.t, used);
-      items.push({ src: 'synth', split: spec.split, seq: seq.id, guitar: g, t: s.t, truth: { name: s.chord, root: sp.root, pcs: sp.pcs, voicing: s.expected }, dropped: s.dropped, overlap: s.overlap, ev: m?.ev ?? [], onsetErr: m?.err ?? null, pure: true, dfName: s.chord.length <= 2 && ['A', 'Am', 'C', 'D', 'Dm', 'E', 'Em', 'G', 'F'].includes(s.chord) ? s.chord : null });
+      items.push({ src: 'synth', split: spec.split, seq: seq.id, guitar: g, t: s.t, truth: { name: s.chord, root: sp.root, pcs: sp.pcs, voicing: s.expected }, dropped: s.dropped, overlap: s.overlap, ev: m?.ev ?? [], onsetErr: m?.err ?? null, via: m?.via ?? null, pure: true, dfName: s.chord.length <= 2 && ['A', 'Am', 'C', 'D', 'Dm', 'E', 'Em', 'G', 'F'].includes(s.chord) ? s.chord : null });
     }
   }
   return items;
@@ -97,7 +104,7 @@ export function gsItems(split: 'dev' | 'heldout', listener: Partial<StrumListene
       const truth = c ? gsTruth(c.label) : null;
       if (!truth || s.t > c!.end - 0.15) continue; // truth must cover the strum's analysis window
       const m = matchEvidence(groups, s.t, used, 0.2, true);
-      items.push({ src: 'gs', split, seq: e.id, guitar: Number(e.id.slice(0, 2)), t: s.t, truth, dropped: [], overlap: false, ev: m?.ev ?? [], onsetErr: m?.err ?? null, dfName: DF_NAMES[truth.name] ?? null, pure: isPure(s.notes, truth) });
+      items.push({ src: 'gs', split, seq: e.id, guitar: Number(e.id.slice(0, 2)), t: s.t, truth, dropped: [], overlap: false, ev: m?.ev ?? [], onsetErr: m?.err ?? null, via: m?.via ?? null, dfName: DF_NAMES[truth.name] ?? null, pure: isPure(s.notes, truth) });
     }
   }
   return items;

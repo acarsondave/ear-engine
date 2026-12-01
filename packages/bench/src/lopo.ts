@@ -7,7 +7,7 @@
  * Secondary (kept for comparison only): the old fixed split, `verify-bench.js eval --heldout`.
  */
 import { writeFileSync } from 'node:fs';
-import { type VerifyModels, type VerifyOptions } from 'ear-engine';
+import { type StrumListenerOptions, type VerifyModels, type VerifyOptions } from 'ear-engine';
 import { SPECS, cachedItems, gsItems, synthItems, type Item } from './verify-corpus.js';
 import { fitLogistic, PC_VOCAB, rowsFor, scoreEngine, relation, type Score } from './verify-eval.js';
 import { dfDecisions, DF9, itemKey, type DfResult } from './df-run.js';
@@ -16,9 +16,9 @@ import { spellChord } from 'ear-engine';
 export const PLAYERS = [0, 1, 2, 3, 4, 5];
 export const POOL = PC_VOCAB.filter((t) => DF9.includes(t.name));
 
-export function loadAll(): { synth: Item[]; gs: Item[] } {
-  const synth = cachedItems('synth', 'dev', {}, '', () => synthItems(SPECS.dev));
-  const gs = [...cachedItems('gs', 'dev', {}, '', () => gsItems('dev')), ...cachedItems('gs', 'heldout', {}, '', () => gsItems('heldout'))];
+export function loadAll(listener: Partial<StrumListenerOptions> = {}, tag = ''): { synth: Item[]; gs: Item[] } {
+  const synth = cachedItems('synth', 'dev', listener, tag, () => synthItems(SPECS.dev, listener));
+  const gs = [...cachedItems('gs', 'dev', listener, tag, () => gsItems('dev', listener, tag)), ...cachedItems('gs', 'heldout', listener, tag, () => gsItems('heldout', listener, tag))];
   return { synth, gs };
 }
 
@@ -37,7 +37,7 @@ export interface Cell { n: number; accept: number; faAll: number; faFar: number;
 const r3 = (v: number): number => Math.round(v * 1000) / 1000;
 export const faAllOf = (s: Score): number => r3((s.faFar * s.nFar + s.faSup * s.nSup + s.faSub * s.nSub) / Math.max(1, s.nFar + s.nSup + s.nSub));
 /** The strum has no detected strike of its own (nothing detected, or only an earlier strike's evidence carried over). */
-export const noOwnOnset = (i: Item): boolean => !i.ev.length || i.onsetErr === null || i.onsetErr < -0.2 || i.onsetErr > 0.2;
+export const noOwnOnset = (i: Item): boolean => i.via !== 'own';
 const cellOf = (s: Score, items: Item[]): Cell => ({ n: s.nPos, accept: s.accept, faAll: faAllOf(s), faFar: s.faFar, unclear: s.unclear, latMs: s.latMedMs, missRate: r3(items.filter(noOwnOnset).length / Math.max(1, items.length)) });
 
 export function dfCell(items: Item[], dec: Map<string, DfResult>): Cell {

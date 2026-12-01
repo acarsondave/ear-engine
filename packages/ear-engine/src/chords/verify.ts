@@ -39,6 +39,8 @@ export interface StrumEvidence {
   cut: boolean;
   /** Too short or too quiet to judge: judge() returns unclear. */
   weak: boolean;
+  /** Not triggered by a detected strike: a chord is sounding but no onset was found (sustain fallback). `onsetTime` is then when the analysed window began. */
+  sustain?: boolean;
 }
 
 export interface StrumListenerOptions {
@@ -61,10 +63,17 @@ export interface StrumListenerOptions {
   minRise?: number;
   /** Minimum window RMS over noise floor (dB) to be judgeable. */
   minSnrDb?: number;
+  /**
+   * Sustain fallback: when a chord is sounding (frame RMS >= activeRatio x noise floor) and no strike has been detected
+   * for this many seconds, analyse the last window anyway and emit evidence flagged `sustain`. 0 disables. Catches strikes the
+   * flux detector missed (soft, or inside the refractory period) and a chord already ringing when listening starts.
+   */
+  sustainSec?: number;
+  activeRatio?: number;
 }
 
 export const DEFAULT_LISTENER = {
-  checkpoints: [0.12, 0.19, 0.28], skipSec: 0.012, minWindowSec: 0.07, fluxK: 2.6, fluxFloor: 0.9, onsetShiftSec: 0.02, refractorySec: 0.15, minRise: 1, minSnrDb: 0,
+  checkpoints: [0.12, 0.19, 0.28], skipSec: 0.012, minWindowSec: 0.07, fluxK: 2.0, fluxFloor: 0.5, onsetShiftSec: 0.02, refractorySec: 0.15, minRise: 1, minSnrDb: 0, sustainSec: 0.5, activeRatio: 3,
 };
 
 const ODF_FRAME = 512, ODF_HOP = 128, ODF_GAMMA = 30;
@@ -74,7 +83,7 @@ function median(v: number[]): number {
   return s.length ? s[s.length >> 1]! : 0;
 }
 
-interface PendingStrum { onsetIdx: number; done: number; cut?: number }
+interface PendingStrum { onsetIdx: number; done: number; cut?: number; sustain?: boolean }
 
 export class StrumListener {
   readonly fsInt: number;
@@ -99,8 +108,11 @@ export class StrumListener {
   private readonly odfFrameStart: number[] = [];
   private nextFrameAt = ODF_FRAME;
   private lastOnsetIdx = -1e9;
+  private lastTrigIdx = 0;
   private pending: PendingStrum[] = [];
   private noise = 1e-3;
+  /** Slow noise floor for the sustain fallback: drops at once, rises over ~25 s, so a steadily ringing chord stays 'active'. */
+  private floorSlow = 1e-3;
   private rmsHist: number[] = [];
 
   constructor(o: StrumListenerOptions) {
@@ -129,6 +141,8 @@ export class StrumListener {
     this.kLo = Math.max(1, Math.round((70 * ODF_FRAME) / this.fsInt));
     this.kHi = Math.min(ODF_FRAME / 2 - 1, Math.round((3500 * ODF_FRAME) / this.fsInt));
     this.prevMag = new Float64Array(ODF_FRAME / 2);
+    // first sustain check ~0.3 s after start, so a chord already ringing is judged promptly
+    this.lastTrigIdx = Math.round((0.3 - this.opts.sustainSec) * this.fsInt);
   }
 
   get checkpointCount(): number { return this.opts.checkpoints.length; }
@@ -172,6 +186,7 @@ export class StrumListener {
     const rms = Math.sqrt(e / ODF_FRAME);
     this.rmsHist.push(rms); if (this.rmsHist.length > 150) this.rmsHist.shift();
     // noise floor: low percentile of the last ~1.7 s of frame RMS
+    this.floorSlow = rms < this.floorSlow ? Math.max(rms, 1e-5) : this.floorSlow + (rms - this.floorSlow) * 0.0004;
     if (this.rmsHist.length >= 8) { const s = this.rmsHist.slice().sort((a, b) => a - b); this.noise = Math.max(1e-5, s[Math.floor(s.length * 0.15)]!); }
     let flux = 0;
     const mag = this.prevMag.slice();
@@ -182,6 +197,7 @@ export class StrumListener {
       if (m > ref) flux += m - ref;
     }
     this.prevMag = mag;
+    this.maybeSustain(out);
     this.odf.push(flux);
     this.odfFrameStart.push(start);
     const t = this.odf.length - 2; // candidate frame; needs one future frame
@@ -200,6 +216,7 @@ export class StrumListener {
           while (tb > 1 && this.odf[tb - 1]! > 0.4 * v && this.odf[tb - 1]! <= this.odf[tb]!) tb--;
           const onsetIdx = this.odfFrameStart[tb]! + Math.round(this.opts.onsetShiftSec * this.fsInt);
           this.lastOnsetIdx = idx;
+          this.lastTrigIdx = onsetIdx;
           // the new strum cuts any open one
           for (const p of this.pending) if (p.cut === undefined) p.cut = onsetIdx;
           this.pending.push({ onsetIdx, done: 0 });
@@ -207,6 +224,21 @@ export class StrumListener {
         }
       }
     }
+  }
+
+  /** Chord sounding with no strike detected for sustainSec: judge the most recent window. */
+  private maybeSustain(out: StrumEvidence[]): void {
+    const o = this.opts;
+    if (o.sustainSec <= 0 || this.pending.length || this.n - this.lastTrigIdx < o.sustainSec * this.fsInt) return;
+    const h = this.rmsHist, n = h.length;
+    if (n < 4) return;
+    const rms = Math.max(h[n - 1]!, h[n - 2]!, h[n - 3]!, h[n - 4]!);
+    if (rms < o.activeRatio * this.floorSlow || rms < 5e-4) return;
+    const span = Math.round(0.3 * this.fsInt);
+    const onsetIdx = Math.max(0, this.n - span);
+    this.lastTrigIdx = this.n;
+    this.pending.push({ onsetIdx, done: o.checkpoints.length - 1, sustain: true });
+    this.service(out, false);
   }
 
   /** A real strike adds energy; spectral churn inside a ringing chord does not. Compares this frame's RMS with the quietest of the frames just before it. */
@@ -242,7 +274,7 @@ export class StrumListener {
     const start = p.onsetIdx + Math.round(o.skipSec * this.fsInt);
     let L = Math.min(4096, end - start);
     L = Math.floor(L / 128) * 128;
-    const base = { onsetTime: p.onsetIdx / this.fsInt, time: end / this.fsInt, checkpoint: cp, cut };
+    const base = { onsetTime: p.onsetIdx / this.fsInt, time: end / this.fsInt, checkpoint: cp, cut, ...(p.sustain ? { sustain: true } : {}) };
     if (L < Math.round(o.minWindowSec * this.fsInt) || L < 512) {
       return { ...base, windowSec: Math.max(0, L) / this.fsInt, act: new Float64Array(SAL_NOTES), residual: 1, noiseShare: 1, snrDb: -99, weak: true };
     }
@@ -250,7 +282,7 @@ export class StrumListener {
     let e = 0;
     for (let i = 0; i < L; i++) { const v = this.at(start + i); seg[i] = v; e += v * v; }
     const rms = Math.sqrt(e / L);
-    const snrDb = 20 * Math.log10(Math.max(rms, 1e-9) / this.noise);
+    const snrDb = 20 * Math.log10(Math.max(rms, 1e-9) / (p.sustain ? this.floorSlow : this.noise));
     const r = this.sal.analyze(seg);
     return { ...base, windowSec: L / this.fsInt, act: r.act, residual: r.residual, noiseShare: r.noiseShare, snrDb, weak: snrDb < o.minSnrDb };
   }
@@ -400,6 +432,8 @@ export interface StrumVerdict {
   missing: number[];
   checkpoint: number;
   reason: 'ok' | 'wrong-chord' | 'strings-missing' | 'too-quiet' | 'too-short' | 'ambiguous';
+  /** 'strike': a detected strum; 'sustain': a chord sounding with no detected strike (see StrumListenerOptions.sustainSec). */
+  source: 'strike' | 'sustain';
 }
 
 /** Per-strum decision over successive checkpoints; stops at the first confident one. */
@@ -414,7 +448,7 @@ export class StrumDecider {
 
   private mk(ev: StrumEvidence, j: Judgement | null, verdict: Verdict, confidence: number, reason: StrumVerdict['reason']): StrumVerdict {
     const strings = j?.strings ?? [];
-    return { verdict, confidence, onsetTime: ev.onsetTime, time: ev.time, latencySec: ev.time - ev.onsetTime, strings, missing: strings.filter((s) => s.status === 'missing').map((s) => s.midi), checkpoint: ev.checkpoint, reason };
+    return { verdict, confidence, onsetTime: ev.onsetTime, time: ev.time, latencySec: ev.time - ev.onsetTime, strings, missing: strings.filter((s) => s.status === 'missing').map((s) => s.midi), checkpoint: ev.checkpoint, reason, source: ev.sustain ? 'sustain' : 'strike' };
   }
 
   /** Feed the next evidence. Returns the verdict the first time one is reached. */
@@ -467,6 +501,7 @@ export class ChordVerifier {
   readonly listener: StrumListener;
   private target: ChordTarget | null;
   private deciders = new Map<number, StrumDecider>();
+  private lastVerdictAt = -1e9;
   private readonly vo: VerifyOptions;
   constructor(o: ChordVerifierOptions) {
     this.listener = new StrumListener(o);
@@ -485,7 +520,9 @@ export class ChordVerifier {
       if (!d) { d = new StrumDecider(this.target, this.vo); this.deciders.set(key, d); }
       const final = ev.cut || ev.checkpoint >= this.listener.checkpointCount - 1;
       const v = d.add(ev) ?? (final && !d.decided ? d.finish() : null);
-      if (v) out.push({ type: 'verdict', ...v, target: d.target.name });
+      // A ringing chord is re-examined every sustainSec; only let those through when they say something new
+      // (an accept) or nothing was said recently, so a good strum is not followed by a stream of 'unclear'.
+      if (v && (v.source === 'strike' || v.verdict === 'accept' || ev.time - this.lastVerdictAt > 2)) { out.push({ type: 'verdict', ...v, target: d.target.name }); this.lastVerdictAt = ev.time; }
       if (final) this.deciders.delete(key);
     }
     return out;

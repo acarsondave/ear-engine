@@ -6,7 +6,7 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run build --workspaces --if-present",
+    "build": "npm run build -w ear-engine && npm run build -w ear-engine-bench --if-present",
     "test": "npm run build && npm test --workspace ear-engine",
     "bench": "npm run build && npm run bench --workspace ear-engine-bench",
     "ci": "npm run build && npm run typecheck --workspaces --if-present && npm test --workspace ear-engine && npm test --workspace ear-engine-bench && npm run bench --workspace ear-engine-bench"

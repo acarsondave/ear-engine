@@ -86,3 +86,12 @@ test('verify: a pool lets a drill accept on weaker evidence without accepting a 
   assert.ok(run2('G').every((e) => e.verdict !== 'accept'));
 });
 void lcg;
+
+test('verify: a chord already ringing when listening starts (no onset) still gets a verdict from the sustain fallback', () => {
+  const x = concat(strum('G', 1.4), lead(0.2));
+  const v = verdicts(run(x, 'G', { anyVoicing: true }));
+  assert.ok(v.some((e) => e.verdict === 'accept'), `verdicts ${v.map((e) => e.verdict)}`);
+  assert.ok(v[0]!.onsetTime < 0.1 && v[0]!.latencySec <= 0.35, `first verdict at ${v[0]!.onsetTime}+${v[0]!.latencySec}`);
+  const wrong = verdicts(run(x, 'Am', { anyVoicing: true }));
+  assert.ok(wrong.every((e) => e.verdict !== 'accept'), 'Am accepted a ringing G');
+});
