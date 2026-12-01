@@ -48,6 +48,16 @@ export const STRING_WEAK_BELOW = 0.45;
 
 /** Features of a note-activation vector against a target. Exposed for the bench's model fitting. */
 export function featuresFor(act: ArrayLike<number>, residual: number, noiseShare: number, target: ChordTarget, dfChroma?: ArrayLike<number>): { f: FeatureVector; strings: StringReport[]; mode: 'voicing' | 'pc' } {
+  // Sub-octave fold: a chord's partials line up with a harmonic series rooted an octave under its bass, and the NNLS fit puts
+  // part of the bass note there. That is the bass sounding, not a foreign/extra-low note, so credit it to the bass. Only
+  // reachable when bass >= C3 (capo 3+, C, D, Dm...): the dictionary starts at C2.
+  const sub = target.voicing && target.voicing.length ? Math.min(...target.voicing) : -1;
+  if (sub - 12 >= SAL_MIDI_MIN && sub < SAL_MIDI_MIN + SAL_NOTES) {
+    const a2 = Array.from(act as ArrayLike<number>);
+    a2[midiIdx(sub)]! += a2[midiIdx(sub - 12)]!;
+    a2[midiIdx(sub - 12)] = 0;
+    act = a2;
+  }
   let A = 0;
   for (let i = 0; i < SAL_NOTES; i++) A += act[i]!;
   A = Math.max(A, 1e-12);

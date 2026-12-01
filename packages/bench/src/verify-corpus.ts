@@ -55,7 +55,7 @@ function isPure(notes: number[], truth: Truth): boolean {
   return [...played].every((p) => truth.pcs.includes(p)) && required.every((p) => played.has(p));
 }
 
-function groupByOnset(evs: StrumEvidence[]): Map<number, StrumEvidence[]> {
+export function groupByOnset(evs: StrumEvidence[]): Map<number, StrumEvidence[]> {
   const g = new Map<number, StrumEvidence[]>();
   for (const e of evs) { const k = Math.round(e.onsetTime * 1e4); (g.get(k) ?? g.set(k, []).get(k)!).push(e); }
   return g;
@@ -66,7 +66,7 @@ const sorted = (g: StrumEvidence[]): StrumEvidence[] => g.sort((a, b) => a.check
  * Evidence for a reference strum at time t: its own detected strike (within `tol`); else a sustain-fallback window that starts
  * just before to 0.4 s after it; else (carry, GuitarSet only) the latest earlier strike when strums are faster than the refractory period.
  */
-function matchEvidence(groups: Map<number, StrumEvidence[]>, t: number, used: Set<number>, tol = 0.2, carry = false): Match | null {
+export function matchEvidence(groups: Map<number, StrumEvidence[]>, t: number, used: Set<number>, tol = 0.2, carry = false): Match | null {
   let best: number | null = null, bd = tol;
   for (const [k, g] of groups) { if (used.has(k) || g[0]!.sustain) continue; const d = Math.abs(k / 1e4 - t); if (d <= bd) { bd = d; best = k; } }
   if (best !== null) { used.add(best); return { ev: sorted(groups.get(best)!), err: best / 1e4 - t, via: 'own' }; }

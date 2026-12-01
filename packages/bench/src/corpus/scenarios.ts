@@ -47,7 +47,7 @@ export function listCases(base: number, reps = 1): CaseSpec[] {
   for (const [cents, ch] of [[-20, 'G'], [-10, 'D'], [10, 'Em'], [20, 'C'], [-20, 'A'], [20, 'Am']] as const) L.push(mk(base, 'learner', `tune-all${cents > 0 ? '+' : ''}${cents}`, ch, ch === 'G' || ch === 'C', { kind: 'tuneAll', chord: ch, cents }));
   for (const [ch, cents] of [['G', 35], ['C', -35]] as const) L.push(mk(base, 'learner', `tune-all${cents > 0 ? '+' : ''}${cents}`, ch, false, { kind: 'tuneAll', chord: ch, cents }));
   for (const [ch, idx] of [['G', 2], ['Em', 4], ['C', 5], ['A', 1], ['D', 3], ['Am', 2]] as const) L.push(mk(base, 'learner', 'tune-one-30', `${ch}-s${idx}`, ch === 'G' || ch === 'D', { kind: 'tuneOne', chord: ch, idx, cents: idx % 2 ? 30 : -30 }));
-  for (const capo of [1, 2, 3, 4, 5]) for (const ch of ['G', 'Am']) L.push(mk(base, 'learner', `capo-${capo}`, ch, capo === 3 || (capo === 1 && ch === 'Am'), { kind: 'capo', chord: ch, capo }));
+  for (const capo of [0, 1, 2, 3, 4, 5, 6, 7]) for (const ch of ['G', 'Am', 'C', 'D', 'Em', 'E', 'A']) L.push(mk(base, 'learner', `capo-${capo}`, ch, (ch === 'G' || ch === 'Am') && (capo === 3 || (capo === 1 && ch === 'Am') || capo === 0), { kind: 'capo', chord: ch, capo }));
   for (const [capo, ch] of [[2, 'D'], [4, 'C']] as const) L.push(mk(base, 'learner', 'capo-forgotten', `${ch}-${capo}`, capo === 2, { kind: 'capoForgot', chord: ch, capo }));
   // 4: drill timing
   for (const ch of ['C', 'G', 'Em', 'Am', 'D', 'F']) for (const lift of ['ring', 'silent'] as const) L.push(mk(base, 'drill-cp', `placements-${lift}`, ch, (ch === 'C' || ch === 'Em') && lift === 'ring' || (ch === 'G' && lift === 'silent'), { target: ch, lift, reps: 12, repSec: ch === 'G' ? 1.0 : 1.5 }));

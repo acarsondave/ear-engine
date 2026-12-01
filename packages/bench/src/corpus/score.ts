@@ -16,7 +16,10 @@ export type VerifierFactory = (a: { sampleRate: number; target: ChordTarget; poo
 export const defaultFactory: VerifierFactory = (a) => new ChordVerifier({ sampleRate: a.sampleRate, target: a.target, pool: a.pool });
 
 const pcOf = (m: number): number => ((Math.round(m) % 12) + 12) % 12;
-export const targetOf = (e: { name: string; capo: number }): ChordTarget => targetFromName(e.name, { capo: e.capo });
+/** EAR_TARGET=pc: any-voicing targets (what Daily Fret passes); default: the known open shape with its voicing. */
+export const targetOf = (e: { name: string; capo: number }): ChordTarget => targetFromName(e.name, { capo: e.capo, anyVoicing: process.env.EAR_TARGET === 'pc' });
+/** Ground truth is always judged against the full voicing, whatever the verifier was told. */
+const truthTargetOf = (e: { name: string; capo: number }): ChordTarget => targetFromName(e.name, { capo: e.capo });
 
 export function targetAt(targets: TargetEvent[], t: number): TargetEvent {
   let cur = targets[0]!;
@@ -74,7 +77,9 @@ export interface CaseResult {
 
 const CHUNK = 512;
 export function runVerifier(b: Built, factory: VerifierFactory): { events: VerifyEvent[]; cpuMs: number } {
-  const poolT = b.pool.map((n) => targetFromName(n, { anyVoicing: true }));
+  // rivals are transposed by the capo of the drill, like Daily Fret's pool (EAR_POOL=legacy: capo-unaware names, the m3-corpus behaviour)
+  const poolCapo = process.env.EAR_POOL === 'legacy' ? 0 : b.targets[0]!.capo;
+  const poolT = b.pool.map((n) => targetFromName(n, { anyVoicing: true, capo: poolCapo }));
   const first = targetOf(b.targets[0]!);
   const v = factory({ sampleRate: b.fs, target: first, pool: poolT });
   const tgt = (e: TargetEvent): ChordTarget | null => (e.name ? targetOf(e) : null);
@@ -123,7 +128,7 @@ export function scoreCase(b: Built, events: VerifyEvent[], cpuMs: number): CaseR
   const phantomTimes = strayCounts ? strayAccepts.map((v) => v.time) : [];
   truth.forEach((s, i) => {
     const tgEv = targetAt(b.targets, s.t);
-    const tg = targetOf(tgEv);
+    const tg = truthTargetOf(tgEv);
     const cls = classify(s, tg);
     const vi = match.get(i);
     const v = vi !== undefined ? verdicts[vi]! : null;
