@@ -12,3 +12,15 @@ Each line: decision - evidence - where to re-check. All numbers from `npm run be
 - **Chords generalise poorly**: dev 0.751 vs held-out 0.538 without abstain. Reported as is. Abstain threshold 0.4 (dev-chosen) gives held-out coverage 0.77 at 0.59 accuracy.
 - **Reused** the realtime track's `pitch/fft.ts` (same interface) instead of a second FFT.
 - **Not done**: onnxruntime-web, quiet-reattack note wiring, hdim7/dim/aug chords, beat-aligned chord scoring.
+
+# Decisions (chords track: closed-set verification for Coached drills)
+
+All numbers: `node packages/bench/dist/src/lopo.js` (leave-one-player-out over the 6 GuitarSet players plus synthetic guitars; each fold fits on the other 5 players + synthetic dev guitars and scores the 6th). DF = Daily Fret's `ChordDetector` at `ac0dc05`, uncalibrated, restricted to its 9 chords, run on identical strums (`scripts/bundle-df.sh`, `bench/src/df-run.ts`).
+
+- **Headline metric is LOPO, mean over players (min in tables)**, not the 03-05 split: that split was tuned on and had n=147. Secondary only. Pool = 12 roots x maj/min/7 restricted to DF's 9 chords, so both systems answer the same question.
+- **Strike misses**: added a sustain fallback (a ringing chord with no strike for 0.5 s is judged on its last window, `source:'sustain'`, `changeAt:null`) and loosened the flux detector (fluxK 2.6->2.0, floor 0.9->0.5; swept in `tune-listener2.ts`). No-own-onset rate on pure strums 18.7% -> 13.7% (the rest are fast strums served by the previous strike's window); every pure strum now has evidence. Lower fluxK/refractory alone gave no accept gain; the gain came from fusion.
+- **Fusion kept**: DF-style chroma (`chords/chroma.ts`, port of DF's Chromagram + signed templates) and the same template cosine on the NNLS chroma, plus their margin over the best other of 36 chords, as 4 extra logistic features. LOPO pure accept 0.865 -> 0.955-0.962 (engine-only -> fusion). Ablation (`tune-fusion.ts`): +cosAct 0.931, +cosDf 0.958 (fa 0.008), cosines only 0.954, DF chroma alone 0.906.
+- **Fit**: l2 0.01 -> 1 (+0.007 accept, same fa). Training on all strums (not pure only) was worse (0.869, 0.078 unclear): impure strums have wrong labels. Pool accept thresholds 0.7/0.55/0.45 lowered fa to 0.006 but cost accept and latency (120 -> 190 ms), so not default.
+- **Per-string missing threshold 0.2 -> 0.1**: synthetic held-out dead/dropped strings P/R 0.43/0.75 (0.2) vs 0.42/0.65 (0.1) vs 0.26/0.83 (0.3) — precision stays low; presence is relative and neighbouring harmonics leak. Do not rely on `missing` for strict feedback.
+- **Shipped weights** are fitted on all 6 players, so any score computed with `VERIFY_MODELS` on GuitarSet is contaminated; only `lopo.ts` numbers are honest.
+- **Not solved**: the ALL-strums set (impure/ambiguous comping labels). Engine 0.684 vs DF 0.696; worse than DF on players 03 and 05 (0.57, 0.42 vs 0.72, 0.68), better on 00, 01, 04. Mixed-label strums make the closed-set label itself questionable.

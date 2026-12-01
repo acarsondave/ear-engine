@@ -38,6 +38,19 @@ Chords (`ear-engine chords`, maj/min/7 x 12 roots + N.C., abstain): frame accura
 
 Spectral-flux onsets (`detectOnsetsFlux`) are standalone-usable but did **not beat** Basic Pitch's own onsets: F1 0.830 dev / 0.784 held-out vs 0.832 / 0.839. Latency-free of the model, so useful where the model is absent.
 
+## Chord verification for drills (chords-1)
+Closed-set: the target chord is known, the verifier says accept / partial / reject / unclear for each strum, with per-string status. Leave-one-player-out over the 6 GuitarSet players (fit on 5, score the 6th, `node packages/bench/dist/src/lopo.js`). Pool = Daily Fret's 9 chords; DF = its current detector (uncalibrated) on the identical strums. Cells: mean over players (min); false accept = wrong chords accepted / wrong chords offered.
+
+| strums | system | accept | false accept | median latency |
+|---|---|---|---|---|
+| pure (n=244) | **ear-engine** | **0.962** (min 0.882) | **0.009** (max 0.021) | **120 ms** |
+| pure | DF detector | 0.860 (min 0.707) | 0.012 (max 0.029) | 205 ms |
+| all comping (n=505) | ear-engine | 0.684 (min 0.423) | 0.017 | 159 ms |
+| all comping | DF detector | 0.696 (min 0.554) | 0.030 | 215 ms |
+| pure, open vocab (36 chords, no pool) | ear-engine | 0.713 (min 0.58) | 0.001 | 190 ms |
+
+'Pure' = strums whose sounded notes are all in the labelled chord. On 'all' the engine does **not** beat DF on accept (worse on players 03 and 05). Strike-time error (shipped weights; strike detection does not use them): synthetic median 7 ms, p90 12 ms; GuitarSet players 03-05 median 17 ms, p90 145 ms. Per-string missing-note P/R on synthetic dropped strings is weak: 0.42 / 0.65. See `docs/DECISIONS.md`.
+
 ## Quick start
 ```
 npm install && npm test
