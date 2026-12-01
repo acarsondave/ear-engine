@@ -80,6 +80,7 @@ export const DEFAULT_LISTENER = {
 };
 
 const ODF_FRAME = 512, ODF_HOP = 128, ODF_GAMMA = 30;
+const ODF_KEEP = 512, ODF_MASK = ODF_KEEP - 1; // frames of ODF history kept (~5.9 s at hop 128 / 11 kHz)
 
 function median(v: number[]): number {
   const s = v.slice().sort((a, b) => a - b);
@@ -108,8 +109,12 @@ export class StrumListener {
   private readonly kLo: number;
   private readonly kHi: number;
   private prevMag: Float64Array;
-  private readonly odf: number[] = [];
-  private readonly odfFrameStart: number[] = [];
+  // Onset-detection function history: ring buffers (absolute frame index i lives at i & ODF_MASK), so a listener that
+  // runs for hours holds a fixed ~4 KB instead of growing ~94 entries per second. Lookback needed: the 86-frame median
+  // and the attack walk-back, both far inside ODF_KEEP frames.
+  private readonly odfBuf = new Float64Array(ODF_KEEP);
+  private readonly odfStartBuf = new Float64Array(ODF_KEEP);
+  private odfCount = 0; // frames pushed so far
   private nextFrameAt = ODF_FRAME;
   private lastOnsetIdx = -1e9;
   private lastTrigIdx = 0;
@@ -151,6 +156,8 @@ export class StrumListener {
   }
 
   get checkpointCount(): number { return this.opts.checkpoints.length; }
+  /** ODF frames currently retained (bounded) and frames seen in total. */
+  get odfHistory(): { retained: number; seen: number } { return { retained: Math.min(this.odfCount, ODF_KEEP), seen: this.odfCount }; }
   /** Seconds of audio consumed so far. */
   get now(): number { return this.n / this.fsInt; }
   /** Running estimate of the noise floor RMS. */
@@ -203,23 +210,28 @@ export class StrumListener {
     }
     this.prevMag = mag;
     this.maybeSustain(out);
-    this.odf.push(flux);
-    this.odfFrameStart.push(start);
-    const t = this.odf.length - 2; // candidate frame; needs one future frame
+    this.odfBuf[this.odfCount & ODF_MASK] = flux;
+    this.odfStartBuf[this.odfCount & ODF_MASK] = start;
+    this.odfCount++;
+    const odf = (i: number): number => this.odfBuf[i & ODF_MASK]!;
+    const oldest = Math.max(0, this.odfCount - ODF_KEEP); // first absolute index still held
+    const t = this.odfCount - 2; // candidate frame; needs one future frame
     if (t >= 8) {
-      const v = this.odf[t]!;
-      if (v >= this.odf[t - 1]! && v > this.odf[t + 1]!) {
+      const v = odf(t);
+      if (v >= odf(t - 1) && v > odf(t + 1)) {
         const lo = Math.max(0, t - 86);
-        const mean = median(this.odf.slice(lo, t));
+        const win: number[] = [];
+        for (let i = lo; i < t; i++) win.push(odf(i));
+        const mean = median(win);
         const thr = this.opts.fluxFloor + this.opts.fluxK * mean;
         const loud = rms > 1e-4 && this.energyRise();
         // onset sample: start of the attack = the flux frame start (frame covers [start, start+512)); shift by lag
-        const idx = this.odfFrameStart[t]! + Math.round(this.opts.onsetShiftSec * this.fsInt) - 0;
+        const idx = this.odfStartBuf[t & ODF_MASK]! + Math.round(this.opts.onsetShiftSec * this.fsInt) - 0;
         if (v > thr && loud && idx - this.lastOnsetIdx > this.opts.refractorySec * this.fsInt) {
           // walk back to where the rise began (first frame in the burst above half the peak)
           let tb = t;
-          while (tb > 1 && this.odf[tb - 1]! > 0.4 * v && this.odf[tb - 1]! <= this.odf[tb]!) tb--;
-          const onsetIdx = this.odfFrameStart[tb]! + Math.round(this.opts.onsetShiftSec * this.fsInt);
+          while (tb > 1 && tb - 1 >= oldest && odf(tb - 1) > 0.4 * v && odf(tb - 1) <= odf(tb)) tb--;
+          const onsetIdx = this.odfStartBuf[tb & ODF_MASK]! + Math.round(this.opts.onsetShiftSec * this.fsInt);
           this.lastOnsetIdx = idx;
           this.lastTrigIdx = onsetIdx;
           // the new strum cuts any open one
@@ -503,7 +515,18 @@ export type VerifyEvent =
 
 export interface ChordVerifierOptions extends StrumListenerOptions, VerifyOptions {
   target?: ChordTarget;
+  /**
+   * A 'sustain' accept is held this many stream seconds before it is emitted (default 0.2; 0 = immediately). The sustain check
+   * runs on a timer and can land just before a strike the flux detector has not reported yet (strike events trail the strike by
+   * ~0.12 s), in which case the window it judged is mostly the previous sound. A strike that arrives inside the hold cancels it.
+   */
+  sustainHoldSec?: number;
 }
+
+/** A strike whose onset is this close before a held sustain verdict's window end belongs to the window and cancels the verdict. */
+const SUSTAIN_CANCEL_SEC = 0.06;
+/** setTarget drops checks whose strike began more than this long before the switch (strikes are reported ~0.12 s late). */
+export const RETARGET_GRACE_SEC = 0.15;
 
 /** Streaming verifier for one target at a time (switch with setTarget when a drill moves on). */
 export class ChordVerifier {
@@ -512,18 +535,39 @@ export class ChordVerifier {
   private deciders = new Map<number, StrumDecider>();
   private lastVerdictAt = -1e9;
   private readonly vo: VerifyOptions;
+  private readonly sustainHoldSec: number;
+  private pendingSustain: Extract<VerifyEvent, { type: 'verdict' }> | null = null;
+  /** Evidence whose strike began before this stream time was aimed at an earlier target and is dropped. */
+  private cancelBefore = -Infinity;
   constructor(o: ChordVerifierOptions) {
+    this.sustainHoldSec = o.sustainHoldSec ?? 0.2;
     this.listener = new StrumListener(o);
     this.target = o.target ?? null;
     this.vo = { models: o.models, acceptAt: o.acceptAt, rejectBelow: o.rejectBelow, partialAt: o.partialAt, pool: o.pool, poolAcceptAt: o.poolAcceptAt, poolRatio: o.poolRatio };
   }
-  setTarget(t: ChordTarget | null): void { this.target = t; }
-
+  /**
+   * Aim at a different chord. Checks already in flight were started for the old target, so they are cancelled: a strike that
+   * began more than `graceSec` before this call is never judged (a strike inside the grace is reported late and belongs to the
+   * new target). Without this a verdict for the old target could still arrive under its name after the switch.
+   * Setting the target already in force changes nothing.
+   */
+  setTarget(t: ChordTarget | null, graceSec = RETARGET_GRACE_SEC): void {
+    if (t && this.target && t.name === this.target.name) return;
+    if (!t && !this.target) return;
+    this.target = t;
+    this.deciders.clear();
+    this.pendingSustain = null;
+    this.cancelBefore = this.listener.now - graceSec;
+  }
   private handle(evs: StrumEvidence[]): VerifyEvent[] {
     const out: VerifyEvent[] = [];
     for (const ev of evs) {
-      if (ev.checkpoint === 0) out.push({ type: 'strum', time: ev.onsetTime });
-      if (!this.target) continue;
+      if (ev.checkpoint === 0) {
+        out.push({ type: 'strum', time: ev.onsetTime });
+        const ps = this.pendingSustain;
+        if (ps && !ev.sustain && ev.onsetTime >= ps.time - SUSTAIN_CANCEL_SEC) this.pendingSustain = null;
+      }
+      if (!this.target || ev.onsetTime < this.cancelBefore) continue;
       const key = Math.round(ev.onsetTime * 1e4);
       let d = this.deciders.get(key);
       if (!d) { d = new StrumDecider(this.target, this.vo); this.deciders.set(key, d); }
@@ -531,11 +575,21 @@ export class ChordVerifier {
       const v = d.add(ev) ?? (final && !d.decided ? d.finish() : null);
       // A ringing chord is re-examined every sustainSec; only let those through when they say something new
       // (an accept) or nothing was said recently, so a good strum is not followed by a stream of 'unclear'.
-      if (v && (v.source === 'strike' || v.verdict === 'accept' || ev.time - this.lastVerdictAt > 2)) { out.push({ type: 'verdict', ...v, target: d.target.name }); this.lastVerdictAt = ev.time; }
+      if (v && (v.source === 'strike' || v.verdict === 'accept' || ev.time - this.lastVerdictAt > 2)) {
+        const e: VerifyEvent = { type: 'verdict', ...v, target: d.target.name };
+        if (v.source === 'sustain' && v.verdict === 'accept' && this.sustainHoldSec > 0) this.pendingSustain = e;
+        else out.push(e);
+        this.lastVerdictAt = ev.time;
+      }
       if (final) this.deciders.delete(key);
     }
     return out;
   }
-  push(x: ArrayLike<number>): VerifyEvent[] { return this.handle(this.listener.push(x)); }
-  flush(): VerifyEvent[] { return this.handle(this.listener.flush()); }
+  private release(out: VerifyEvent[], force: boolean): VerifyEvent[] {
+    const ps = this.pendingSustain;
+    if (ps && (force || this.listener.now >= ps.time + this.sustainHoldSec)) { this.pendingSustain = null; out.push(ps); }
+    return out;
+  }
+  push(x: ArrayLike<number>): VerifyEvent[] { return this.release(this.handle(this.listener.push(x)), false); }
+  flush(): VerifyEvent[] { return this.release(this.handle(this.listener.flush()), true); }
 }

@@ -97,3 +97,79 @@ test('verify: a chord already ringing when listening starts (no onset) still get
   const wrong = verdicts(run(x, 'Am', { anyVoicing: true }));
   assert.ok(wrong.every((e) => e.verdict !== 'accept'), 'Am accepted a ringing G');
 });
+
+function feed(v: ChordVerifier, x: Float32Array, from: number, to: number): VerifyEvent[] {
+  const out: VerifyEvent[] = [];
+  for (let i = Math.round(from * SR); i < Math.min(x.length, Math.round(to * SR)); i += 1024) out.push(...v.push(x.subarray(i, Math.min(x.length, i + 1024))));
+  return out;
+}
+const tgt = (n: string) => targetFromName(n, { anyVoicing: true });
+
+test('verify: setTarget cancels checks in flight; no verdict for the old target arrives after the switch', () => {
+  // Sweep the switch time across the life of the G strum (began 0.4 s). Without cancellation a decider created for G keeps
+  // emitting verdicts under G after the switch.
+  const x = concat(lead(0.4), strum('G', 1.0), lead(0.2));
+  // Target Em against a G strum is rejected at checkpoint 1+, so a decider for Em is still open when the switch happens.
+  const pool = ['G', 'C', 'Em'].map(tgt);
+  let n = 0;
+  for (let sw = 0.56; sw <= 0.9; sw += 0.02) {
+    const v = new ChordVerifier({ sampleRate: SR, target: tgt('Em'), pool });
+    feed(v, x, 0, sw);
+    v.setTarget(tgt('C'));
+    const after = verdicts([...feed(v, x, sw, 2), ...v.flush()]);
+    assert.ok(after.every((e) => e.target === 'C'), `switch ${sw.toFixed(2)}: verdicts for ${after.map((e) => e.target)}`);
+    assert.ok(after.every((e) => e.verdict !== 'accept'), `switch ${sw.toFixed(2)}: G strum accepted as C`);
+    n++;
+  }
+  assert.ok(n > 15);
+  // switching to the target already in force changes nothing
+  const v = new ChordVerifier({ sampleRate: SR, target: tgt('G'), pool });
+  const ev = [...feed(v, x, 0, 0.55), ...(v.setTarget(tgt('G')), feed(v, x, 0.55, 2)), ...v.flush()];
+  assert.ok(verdicts(ev).some((e) => e.verdict === 'accept' && e.target === 'G'));
+});
+
+test('verify: a strike inside the retarget grace belongs to the new target', () => {
+  const x = concat(lead(0.4), strum('C', 1.0), lead(0.2));
+  const pool = ['G', 'C'].map(tgt);
+  const v = new ChordVerifier({ sampleRate: SR, target: tgt('G'), pool });
+  feed(v, x, 0, 0.5); // C strike began at 0.4, not yet reported
+  v.setTarget(tgt('C'));
+  const ev = [...feed(v, x, 0.5, 2), ...v.flush()];
+  assert.ok(verdicts(ev).some((e) => e.verdict === 'accept' && e.target === 'C'), `verdicts ${verdicts(ev).map((e) => e.target + e.verdict)}`);
+});
+
+test('verify: a sustain accept just before an undetected strike is not emitted (hold + cancel)', () => {
+  // G rings from 0.3 s; the sustain check fires ~0.5 s after the strike. A C strike lands around then (swept).
+  let stale0 = 0, staleHold = 0, tried = 0;
+  for (let c = 0.6; c <= 1.05; c += 0.025) {
+    const x = concat(lead(0.3), strum('G', c - 0.3, [], 0.012), strum('C', 1.2), lead(0.2));
+    for (const hold of [0, 0.2]) {
+      const v = new ChordVerifier({ sampleRate: SR, target: tgt('G'), pool: ['G', 'C'].map(tgt), sustainHoldSec: hold });
+      const ev = [...feed(v, x, 0, 3), ...v.flush()];
+      // a G accept from a sustain window ending just around the C strike is the stale one
+      const late = verdicts(ev).filter((e) => e.verdict === 'accept' && e.source === 'sustain' && e.time > c - 0.02 && e.time < c + 0.25).length;
+      if (hold === 0) stale0 += late; else staleHold += late;
+    }
+    tried++;
+  }
+  assert.ok(tried > 10);
+  assert.ok(stale0 > 0, 'scenario no longer produces the stale sustain accept it guards against');
+  assert.equal(staleHold, 0, `stale sustain accepts with hold: ${staleHold} (without: ${stale0})`);
+});
+
+test('verify: ODF history is bounded (10 minutes of stream) and strikes are still found at the end', () => {
+  const v = new ChordVerifier({ sampleRate: SR, target: tgt('G') });
+  const block = concat(lead(5), strum('G', 1.2), lead(3.8)); // 10 s
+  for (let k = 0; k < 60; k++) for (const c of chunks(block, 4096)) v.push(c);
+  const h = v.listener.odfHistory;
+  assert.ok(h.seen > 60 * 10 * 40, `seen ${h.seen}`);
+  assert.ok(h.retained <= 512, `retained ${h.retained}`);
+  const t0 = v.listener.now;
+  const tail = concat(strum('G', 1.0), lead(0.3));
+  const ev: VerifyEvent[] = [];
+  for (const c of chunks(tail, 1024)) ev.push(...v.push(c));
+  ev.push(...v.flush());
+  const s = ev.find((e) => e.type === 'strum');
+  assert.ok(s && Math.abs(s.time - t0) < 0.1, `strum at ${s?.time} expected ${t0}`);
+  assert.ok(verdicts(ev).some((e) => e.verdict === 'accept'));
+});
