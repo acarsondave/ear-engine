@@ -16,8 +16,9 @@ export class DfChroma {
   readonly fs: number;
   constructor(fs: number) { this.fs = fs; }
 
-  /** `x`: audio at `fs` (the verifier passes its ~11 kHz decimated window, up to 4096 samples). */
-  analyze(x: ArrayLike<number>): Float64Array {
+  /** `x`: audio at `fs` (the verifier passes its ~11 kHz decimated window, up to 4096 samples). `tuneCents`: the instrument's offset from A=440 (the salience fit's estimate). */
+  analyze(x: ArrayLike<number>, tuneCents = 0): Float64Array {
+    const tune = 2 ** (tuneCents / 1200);
     const L = Math.min(x.length, SIZE), denom = L > 1 ? L - 1 : 1;
     this.re.fill(0); this.im.fill(0);
     for (let j = 0; j < L; j++) this.re[SIZE - L + j] = x[x.length - L + j]! * (0.54 - 0.46 * Math.cos((2 * Math.PI * j) / denom));
@@ -29,7 +30,7 @@ export class DfChroma {
       let c = 0;
       for (let o = 1; o <= OCTAVES; o++) {
         for (let h = 1; h <= HARMONICS; h++) {
-          const centre = Math.round((REF * 2 ** (n / 12) * o * h) / bw);
+          const centre = Math.round((REF * tune * 2 ** (n / 12) * o * h) / bw);
           let peak = 0;
           for (let b = Math.max(0, centre - WIDTH * h); b <= Math.min(maxBin, centre + WIDTH * h); b++) if (this.mag[b]! > peak) peak = this.mag[b]!;
           c += peak / h;
