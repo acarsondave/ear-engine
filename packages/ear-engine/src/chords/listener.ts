@@ -283,7 +283,12 @@ export class StrumListener {
     for (let i = 0; i < L; i++) { const v = this.at(start + i); seg[i] = v; e += v * v; }
     const rms = Math.sqrt(e / L);
     const snrDb = 20 * Math.log10(Math.max(rms, 1e-9) / (p.sustain ? this.floorSlow : this.noise));
-    const r = this.sal.analyze(seg);
+    let pre: Float32Array | null = null;
+    if (this.sal.params.ringGamma > 0) {
+      const p0 = p.onsetIdx - Math.round(0.02 * this.fsInt) - L;
+      if (p0 >= 0 && this.n - p0 < this.ring.length && !p.sustain) { pre = new Float32Array(L); for (let i = 0; i < L; i++) pre[i] = this.at(p0 + i); }
+    }
+    const r = this.sal.analyze(seg, pre);
     return { ...base, windowSec: L / this.fsInt, act: r.act, chroma: this.dfc.analyze(seg), residual: r.residual, noiseShare: r.noiseShare, snrDb, weak: snrDb < o.minSnrDb };
   }
 }

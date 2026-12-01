@@ -35,9 +35,11 @@ export interface SalienceParams {
   tuningCents: number;
   /** Relative frequency tolerance of a partial (detune, string stiffness): atoms get a flat top this wide. */
   tolRel: number;
+  /** Ring-over subtraction: fraction of the magnitude spectrum of the audio just before the strike removed from the post-strike spectrum (0 = off). */
+  ringGamma: number;
 }
 export const DEFAULT_SALIENCE: SalienceParams = {
-  alpha: 0.6, beta: 0.6, power: 0.6, lambda: 0.02, partials: 10, bandLoHz: 70, bandHiHz: 3500, nfft: 4096, tuningCents: 0, tolRel: 0.003,
+  alpha: 0.6, beta: 0.6, power: 0.6, lambda: 0.02, partials: 10, bandLoHz: 70, bandHiHz: 3500, nfft: 4096, tuningCents: 0, tolRel: 0.003, ringGamma: 0,
 };
 
 export interface SalienceResult {
@@ -78,6 +80,9 @@ export class NoteSalience {
   private readonly NA = SAL_NOTES + 2;
   private readonly b: Float64Array;
   private readonly c: Float64Array;
+  private readonly pm: Float64Array;
+  private readonly re2: Float64Array;
+  private readonly im2: Float64Array;
   private readonly x: Float64Array;
   private readonly windows = new Map<number, Float64Array>();
 
@@ -92,6 +97,9 @@ export class NoteSalience {
     this.kHi = Math.min(n / 2 - 1, Math.ceil((this.params.bandHiHz * n) / fs));
     this.b = new Float64Array(this.kHi - this.kLo + 1);
     this.c = new Float64Array(this.NA);
+    this.pm = new Float64Array(this.kHi - this.kLo + 1);
+    this.re2 = new Float64Array(n);
+    this.im2 = new Float64Array(n);
     this.x = new Float64Array(this.NA);
   }
 
@@ -153,8 +161,20 @@ export class NoteSalience {
     return d;
   }
 
+  /** Magnitude spectrum (same normalisation as the fit) of the pre-strike segment into `pm`. */
+  private preSpectrum(pre: ArrayLike<number>): void {
+    const L = pre.length, w = this.hann(L);
+    let gain = 0;
+    for (let i = 0; i < L; i++) { this.re2[i] = pre[i]! * w[i]!; gain += w[i]!; }
+    this.re2.fill(0, L); this.im2.fill(0);
+    this.fft.transform(this.re2, this.im2);
+    for (let k = 0; k < this.pm.length; k++) this.pm[k] = Math.hypot(this.re2[k + this.kLo]!, this.im2[k + this.kLo]!) / gain;
+  }
+
   /** Fit `seg` (any length up to nfft; Hann-windowed internally). */
-  analyze(seg: ArrayLike<number>): SalienceResult {
+  analyze(seg: ArrayLike<number>, pre?: ArrayLike<number> | null): SalienceResult {
+    const gamma = pre && pre.length === seg.length ? this.params.ringGamma : 0;
+    if (gamma > 0) this.preSpectrum(pre!);
     const L = seg.length, n = this.params.nfft, pw = this.params.power;
     const w = this.hann(L);
     let gain = 0;
@@ -166,7 +186,8 @@ export class NoteSalience {
     // magnitude normalised by window gain so one unit = one unit of sinusoid amplitude/2, independent of L
     for (let k = 0; k < nb; k++) {
       const kk = k + this.kLo;
-      const m = Math.hypot(this.re[kk]!, this.im[kk]!) / gain;
+      let m = Math.hypot(this.re[kk]!, this.im[kk]!) / gain;
+      if (gamma > 0) m = Math.max(0, m - gamma * this.pm[k]!);
       const v = Math.pow(m, pw);
       this.b[k] = v; bb += v * v;
     }

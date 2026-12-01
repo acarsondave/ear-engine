@@ -27,6 +27,8 @@ export interface Item {
   dfName: string | null;
   /** GuitarSet: every played note is a tone of the labelled chord and every tone but the perfect fifth is played (labels of jazz voicings are otherwise not a fair description); synthetic: always true */
   pure: boolean;
+  /** GuitarSet: like `pure`, but extension tones (2nd/4th/6th/7ths) may also be played: the label still names the strum in a drill that tolerates jazz extensions. Superset of pure. */
+  ext?: boolean;
 }
 
 const GS_QUAL: Record<string, number[]> = { maj: [0, 4, 7], min: [0, 3, 7], '7': [0, 4, 7, 10], hdim7: [0, 3, 6, 10] };
@@ -38,6 +40,13 @@ export function gsTruth(label: string): Truth | null {
   return { name: label, root, pcs: GS_QUAL[m[2]!]!.map((i) => (root + i) % 12) };
 }
 const DF_NAMES: Record<string, string> = { 'A:maj': 'A', 'A:min': 'Am', 'C:maj': 'C', 'D:maj': 'D', 'D:min': 'Dm', 'E:maj': 'E', 'E:min': 'Em', 'G:maj': 'G', 'F:maj': 'F' };
+
+/** Played notes are chord tones or extensions (intervals 2,5,9,10,11 above the root), and the root and third are played. */
+function isTolerant(notes: number[], truth: Truth): boolean {
+  const played = new Set(notes.map((m) => Math.round(m) % 12));
+  const ok = (pc: number): boolean => truth.pcs.includes(pc) || [2, 5, 9, 10, 11].includes((pc - truth.root + 12) % 12);
+  return [...played].every(ok) && truth.pcs.slice(0, 2).every((p) => played.has(p));
+}
 
 /** Every played note is a chord tone and every required tone (all but a perfect fifth) is played: the label is a fair description of the strum. */
 function isPure(notes: number[], truth: Truth): boolean {
@@ -104,7 +113,7 @@ export function gsItems(split: 'dev' | 'heldout', listener: Partial<StrumListene
       const truth = c ? gsTruth(c.label) : null;
       if (!truth || s.t > c!.end - 0.15) continue; // truth must cover the strum's analysis window
       const m = matchEvidence(groups, s.t, used, 0.2, true);
-      items.push({ src: 'gs', split, seq: e.id, guitar: Number(e.id.slice(0, 2)), t: s.t, truth, dropped: [], overlap: false, ev: m?.ev ?? [], onsetErr: m?.err ?? null, via: m?.via ?? null, dfName: DF_NAMES[truth.name] ?? null, pure: isPure(s.notes, truth) });
+      items.push({ src: 'gs', split, seq: e.id, guitar: Number(e.id.slice(0, 2)), t: s.t, truth, dropped: [], overlap: false, ev: m?.ev ?? [], onsetErr: m?.err ?? null, via: m?.via ?? null, dfName: DF_NAMES[truth.name] ?? null, pure: isPure(s.notes, truth), ext: isTolerant(s.notes, truth) });
     }
   }
   return items;
@@ -119,4 +128,4 @@ export function cachedItems(kind: 'synth' | 'gs', split: 'dev' | 'heldout', list
   writeFileSync(path, JSON.stringify(items, (k, v) => (v instanceof Float64Array ? Array.from(v, (n) => Math.round(n * 1e5) / 1e5) : v)));
   return items;
 }
-const kindKey = (kind: string, split: string): string => JSON.stringify([kind, split, SPECS, 'v8']);
+const kindKey = (kind: string, split: string): string => JSON.stringify([kind, split, SPECS, 'v9']);
