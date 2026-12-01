@@ -15,6 +15,9 @@ export interface StrumEvidence {
   /** 0-based checkpoint index (0 = earliest). */
   checkpoint: number;
   act: Float64Array;
+  /** Compressed magnitude spectrum the NNLS fit used and its window length in samples (input of the string-level veto, strings.ts). Absent on `weak` evidence. */
+  spec?: Float32Array;
+  specL?: number;
   /** Daily Fret-style 12-bin chroma of the same window (see chroma.ts). */
   chroma: Float64Array;
   residual: number;
@@ -289,7 +292,7 @@ export class StrumListener {
       if (p0 >= 0 && this.n - p0 < this.ring.length && !p.sustain) { pre = new Float32Array(L); for (let i = 0; i < L; i++) pre[i] = this.at(p0 + i); }
     }
     const r = this.sal.analyze(seg, pre);
-    return { ...base, windowSec: L / this.fsInt, act: r.act, chroma: this.dfc.analyze(seg), residual: r.residual, noiseShare: r.noiseShare, snrDb, weak: snrDb < o.minSnrDb };
+    return { ...base, windowSec: L / this.fsInt, act: r.act, spec: r.spec, specL: r.winLen, chroma: this.dfc.analyze(seg), residual: r.residual, noiseShare: r.noiseShare, snrDb, weak: snrDb < o.minSnrDb };
   }
 }
 

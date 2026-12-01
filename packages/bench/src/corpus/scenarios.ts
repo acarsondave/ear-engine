@@ -168,7 +168,7 @@ function buildLearner(spec: CaseSpec): Built {
   const { r, fs, inst, style } = common(spec);
   const pk = phoneFor('typical', r);
   const p = spec.params, chord = String(p.chord);
-  const capo = p.kind === 'capo' || p.kind === 'capoForgot' ? Number(p.capo) : 0;
+  const capo = p.kind === 'capo' || p.kind === 'capoForgot' ? Number(p.capo) : Number(p.faultCapo ?? 0); // faultCapo: training augmentation only (string-lab.ts)
   const sh = shapeOf(chord, capo);
   const tl = new Timeline();
   const targetCapo = p.kind === 'capoForgot' ? 0 : capo;

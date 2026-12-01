@@ -49,6 +49,10 @@ export interface SalienceResult {
   residual: number;
   /** Share of the fitted energy assigned to the noise atoms (0..1). */
   noiseShare: number;
+  /** The compressed magnitude spectrum that was fitted (bins kLo..kHi of an nfft FFT), for the string-level veto (strings.ts). */
+  spec: Float32Array;
+  /** Window length (samples) the spectrum came from. */
+  winLen: number;
 }
 
 interface Dict {
@@ -65,6 +69,26 @@ function hannKernel(d: number): number {
   if (a < 1e-9) return 1;
   if (Math.abs(a - 1) < 1e-6) return 0.5;
   return Math.abs(Math.sin(Math.PI * a) / (Math.PI * a * (1 - a * a)));
+}
+
+/** Harmonic-comb atom of a note with fundamental f0 for a window of L samples: sparse bins (relative to kLo) and values. Shared with the string veto (strings.ts). */
+export function noteAtom(p: SalienceParams, fs: number, L: number, kLo: number, kHi: number, f0: number, keep?: (h: number, f: number) => boolean): { bins: Int32Array; vals: Float64Array } {
+  const n = p.nfft, binHz = fs / n;
+  const acc = new Map<number, number>();
+  for (let h = 1; h <= p.partials; h++) {
+    const f = f0 * h;
+    if (f > p.bandHiHz + 100) break;
+    if (keep && !keep(h, f)) continue;
+    const w = Math.pow(h === 1 ? p.beta : 1, p.power) * Math.pow(Math.pow(h, -p.alpha), p.power);
+    const kc = f / binHz;
+    for (let k = Math.max(kLo, Math.floor(kc - 3 * (n / L) - (p.tolRel * f) / binHz)); k <= Math.min(kHi, Math.ceil(kc + 3 * (n / L) + (p.tolRel * f) / binHz)); k++) {
+      const dlt = ((k - kc) * binHz * L) / fs;
+      const kv = hannKernel(Math.max(0, Math.abs(dlt) - (p.tolRel * f * L) / fs));
+      if (kv > 0) acc.set(k - kLo, (acc.get(k - kLo) ?? 0) + w * Math.pow(kv, p.power));
+    }
+  }
+  const ks = [...acc.keys()].sort((a, b) => a - b);
+  return { bins: Int32Array.from(ks), vals: Float64Array.from(ks.map((k) => acc.get(k)!)) };
 }
 
 /** Solves for note activations from a windowed audio segment at one sample rate. Reuses buffers; not re-entrant. */
@@ -122,22 +146,8 @@ export class NoteSalience {
     const bins: Int32Array[] = [], vals: Float64Array[] = [];
     const tune = Math.pow(2, p.tuningCents / 1200);
     for (let i = 0; i < SAL_NOTES; i++) {
-      const f0 = 440 * tune * Math.pow(2, (SAL_MIDI_MIN + i - 69) / 12);
-      const acc = new Map<number, number>();
-      for (let h = 1; h <= p.partials; h++) {
-        const f = f0 * h;
-        if (f > p.bandHiHz + 100) break;
-        const w = Math.pow(h === 1 ? p.beta : 1, p.power) * Math.pow(Math.pow(h, -p.alpha), p.power);
-        const kc = f / binHz;
-        for (let k = Math.max(this.kLo, Math.floor(kc - 3 * (n / L) - (p.tolRel * f) / binHz)); k <= Math.min(this.kHi, Math.ceil(kc + 3 * (n / L) + (p.tolRel * f) / binHz)); k++) {
-          const dlt = ((k - kc) * binHz * L) / fs;
-          const kv = hannKernel(Math.max(0, Math.abs(dlt) - (p.tolRel * f * L) / fs));
-          if (kv > 0) acc.set(k - this.kLo, (acc.get(k - this.kLo) ?? 0) + w * Math.pow(kv, p.power));
-        }
-      }
-      const ks = [...acc.keys()].sort((a, b) => a - b);
-      bins.push(Int32Array.from(ks));
-      vals.push(Float64Array.from(ks.map((k) => acc.get(k)!)));
+      const a = noteAtom(p, fs, L, this.kLo, this.kHi, 440 * tune * Math.pow(2, (SAL_MIDI_MIN + i - 69) / 12));
+      bins.push(a.bins); vals.push(a.vals);
     }
     // noise atoms: flat and 1/f-ish
     const flat = new Float64Array(nb).fill(0.5), tilt = new Float64Array(nb);
@@ -229,6 +239,6 @@ export class NoteSalience {
     }
     for (let a = 0; a < NA; a++) { const e = x[a]! * Math.sqrt(d.diag[a]!); tot += e; if (a >= SAL_NOTES) noise += e; }
     const res = bb > 0 ? Math.max(0, bb - 2 * xc + xgx) / bb : 1;
-    return { act: Float64Array.from(x.subarray(0, SAL_NOTES)), residual: res, noiseShare: tot > 0 ? noise / tot : 1 };
+    return { act: Float64Array.from(x.subarray(0, SAL_NOTES)), residual: res, noiseShare: tot > 0 ? noise / tot : 1, spec: Float32Array.from(this.b), winLen: L };
   }
 }
