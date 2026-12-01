@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { GUITAR_SHAPES, featuresFor, targetFromName, type ChordTarget, type StrumEvidence, type VerifyModels } from 'ear-engine';
-import { VERIFY_MODELS } from 'ear-engine';
+
 import { DATA_DIR } from '../data.js';
 import { engineHash, runListener } from '../verify-data.js';
 import { groupByOnset, matchEvidence } from '../verify-corpus.js';
@@ -73,15 +73,3 @@ export function rowsOf(items: TrainStrum[], pos = 6, near = 6): Row[] {
   return rows;
 }
 
-const arg = (n: string, d: string): string => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1]! : d; };
-if (process.argv[1]?.endsWith('train.js')) {
-  const bases = arg('bases', '101,102').split(',').map(Number), reps = Number(arg('reps', '2'));
-  const all: TrainStrum[] = [];
-  for (const b of bases) all.push(...await collect(b, reps));
-  console.log('\ntrain strums', all.length);
-  void VERIFY_MODELS; void ({} as VerifyModels); void writeFileSync;
-  if (process.argv[2] === 'fit') {
-    const { fitVoicing } = await import('./train-fit.js');
-    await fitVoicing(all);
-  }
-}

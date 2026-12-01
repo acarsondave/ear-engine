@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { VERIFY_MODELS, type VerifyModels } from 'ear-engine';
 import { SPECS, cachedItems, synthItems } from '../verify-corpus.js';
 import { fitLogistic, rowsFor } from '../verify-eval.js';
-import { rowsOf, type TrainStrum } from './train.js';
+import { collect, rowsOf, type TrainStrum } from './train.js';
 
 const arg = (n: string, d: string): string => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1]! : d; };
 export async function fitVoicing(train: TrainStrum[]): Promise<VerifyModels> {
@@ -22,3 +22,11 @@ export async function fitVoicing(train: TrainStrum[]): Promise<VerifyModels> {
   return models;
 }
 void readFileSync;
+
+if (process.argv[1]?.endsWith('train-fit.js')) {
+  const bases = arg('bases', '101,102').split(',').map(Number), reps = Number(arg('reps', '2'));
+  const all: TrainStrum[] = [];
+  for (const b of bases) all.push(...await collect(b, reps));
+  console.log('train strums', all.length);
+  if (process.argv[2] === 'fit') await fitVoicing(all);
+}

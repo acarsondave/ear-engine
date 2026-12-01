@@ -23,7 +23,7 @@ import { VERIFY_MODELS, type VerifyModels } from './verify-model.js';
 
 // ---------------------------------------------------------------- judging
 
-export const FEATURE_NAMES = ['bias', 'cov', 'foreign', 'oct', 'min', 'mean', 'absent', 'bass', 'lowBelow', 'wrongThird', 'noise', 'res', 'root', 'third', 'fifth', 'seventh', 'foreignMax', 'foreign2', 'nTones', 'min2', 'cosAct', 'cosActMargin', 'cosDf', 'cosDfMargin'] as const;
+export const FEATURE_NAMES = ['bias', 'cov', 'foreign', 'oct', 'min', 'mean', 'absent', 'bass', 'lowBelow', 'wrongThird', 'noise', 'res', 'root', 'third', 'fifth', 'seventh', 'foreignMax', 'foreign2', 'nTones', 'min2', 'cosAct', 'cosActMargin', 'cosDf', 'cosDfMargin', 'contra', 'nbr'] as const;
 export type FeatureVector = number[];
 
 export type StringStatus = 'ok' | 'weak' | 'missing';
@@ -69,6 +69,9 @@ export function featuresFor(act: ArrayLike<number>, residual: number, noiseShare
   let foreign = 0, oct = 0, cov = 0, lowBelow = 0;
   const strings: StringReport[] = [];
   let f4 = 1.5, mean = 0, absent = 0, bass = 1, min2 = 1.5;
+  // contradiction evidence (voicing mode): a strong pitch the voicing does not contain and that is not a partial of a voiced note
+  // (contra), and a voiced string whose neighbouring semitone sounds louder than it does (nbr: the finger is one fret off)
+  let contra = 0, nbr = 0;
   const mode: 'voicing' | 'pc' = voicing && voicing.length ? 'voicing' : 'pc';
   if (mode === 'voicing') {
     const E = new Set(voicing!);
@@ -94,6 +97,18 @@ export function featuresFor(act: ArrayLike<number>, residual: number, noiseShare
       if (p < STRING_WEAK_BELOW) absent++;
     });
     f4 = Math.min(f4, 1.5);
+    const partial = new Set<number>();
+    for (const v of voicing!) for (const k of [12, 19, 24, 28, 31, 34, 36]) partial.add(v + k);
+    for (let i = 0; i < SAL_NOTES; i++) {
+      const m = i + SAL_MIDI_MIN;
+      if (!E.has(m) && !partial.has(m)) contra = Math.max(contra, act[i]! / ref);
+    }
+    for (let k = 0; k < voicing!.length; k++) {
+      const m = voicing![k]!;
+      const side = Math.max(E.has(m - 1) ? 0 : (act[midiIdx(m - 1)] ?? 0), E.has(m + 1) ? 0 : (act[midiIdx(m + 1)] ?? 0));
+      nbr = Math.max(nbr, Math.max(0, side - ae[k]!) / ref);
+    }
+    contra = Math.min(contra, 1.5); nbr = Math.min(nbr, 1.5);
     mean /= voicing!.length; absent /= voicing!.length;
     bass = Math.min(1.5, ae[0]! / ref);
   } else {
@@ -131,7 +146,7 @@ export function featuresFor(act: ArrayLike<number>, residual: number, noiseShare
   }
   // fusion: Daily Fret's template cosine on the NNLS-derived chroma and on the DF-style chroma of the raw window
   const ca = cosineVsVocab(chroma, target.pcs), cd = dfChroma ? cosineVsVocab(dfChroma, target.pcs) : { cos: 0, margin: 0 };
-  const f: FeatureVector = [1, cov / A, foreign / A, oct / A, f4, mean, absent, bass, lowBelow / A, wrongThird, noiseShare, residual, share(0), share(1), share(2), share(3), fm1, fm1 + fm2, target.pcs.length - 3, min2, ca.cos, ca.margin, cd.cos, cd.margin];
+  const f: FeatureVector = [1, cov / A, foreign / A, oct / A, f4, mean, absent, bass, lowBelow / A, wrongThird, noiseShare, residual, share(0), share(1), share(2), share(3), fm1, fm1 + fm2, target.pcs.length - 3, min2, ca.cos, ca.margin, cd.cos, cd.margin, contra, nbr];
   return { f, strings, mode };
 }
 
@@ -152,8 +167,10 @@ export interface VerifyOptions {
   poolAcceptAt?: number[];
   /** With a pool: target pIdentity must be at least this multiple of the best rival's (default 2). */
   poolRatio?: number;
+  /** With a pool and a voiced target: a pool accept also needs pAccept at least this (default 0 = off; a known shape's strings must not contradict it). */
+  poolMinAccept?: number;
 }
-export const DEFAULT_VERIFY = { acceptAt: [0.9, 0.85, 0.8], rejectBelow: 0.15, partialAt: 0.7, poolAcceptAt: [0.5, 0.35, 0.25], poolRatio: 2 };
+export const DEFAULT_VERIFY = { acceptAt: [0.9, 0.85, 0.8], rejectBelow: 0.15, partialAt: 0.7, poolAcceptAt: [0.5, 0.35, 0.25], poolRatio: 2, poolMinAccept: 0 };
 
 export function judge(ev: Pick<StrumEvidence, 'act' | 'residual' | 'noiseShare' | 'chroma'>, target: ChordTarget, models: VerifyModels = VERIFY_MODELS): Judgement {
   const { f, strings, mode } = featuresFor(ev.act, ev.residual, ev.noiseShare, target, ev.chroma);
@@ -212,7 +229,7 @@ export class StrumDecider {
         let rival = 0;
         for (const r of rivals) rival = Math.max(rival, judge(ev, r, this.o.models).pIdentity);
         const pa = d.poolAcceptAt[Math.min(ev.checkpoint, d.poolAcceptAt.length - 1)]!;
-        if (j.pIdentity >= pa && j.pIdentity >= d.poolRatio * rival) return (this.result = this.mk(ev, j, 'accept', j.pIdentity, 'ok'));
+        if (j.pIdentity >= pa && j.pIdentity >= d.poolRatio * rival && (j.mode !== 'voicing' || j.pAccept >= d.poolMinAccept)) return (this.result = this.mk(ev, j, 'accept', j.pIdentity, 'ok'));
         if (ev.checkpoint >= 1 && rival > 0.5 && rival >= d.poolRatio * j.pIdentity) return (this.result = this.mk(ev, j, 'reject', rival, 'wrong-chord'));
       }
       if (ev.checkpoint >= 1 || ev.cut) {
@@ -269,7 +286,7 @@ export class ChordVerifier {
     this.sustainHoldSec = o.sustainHoldSec ?? 0.2;
     this.listener = new StrumListener(o);
     this.target = o.target ?? null;
-    this.vo = { models: o.models, acceptAt: o.acceptAt, rejectBelow: o.rejectBelow, partialAt: o.partialAt, pool: o.pool, poolAcceptAt: o.poolAcceptAt, poolRatio: o.poolRatio };
+    this.vo = { models: o.models, acceptAt: o.acceptAt, rejectBelow: o.rejectBelow, partialAt: o.partialAt, pool: o.pool, poolAcceptAt: o.poolAcceptAt, poolRatio: o.poolRatio, poolMinAccept: o.poolMinAccept };
   }
   /**
    * Aim at a different chord. Checks already in flight were started for the old target, so they are cancelled: a strike that

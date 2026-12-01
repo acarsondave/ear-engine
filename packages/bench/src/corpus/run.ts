@@ -46,7 +46,7 @@ async function main(): Promise<void> {
   const reps = Math.max(1, Number(arg('reps', quick ? '1' : '4')));
   let specs = listCases(base, reps).filter((s) => !quick || s.quick);
   const fam = arg('family'); if (fam) specs = specs.filter((s) => fam.split(',').includes(s.family));
-  const only = arg('case'); if (only) specs = listCases(base, reps).filter((s) => s.id.includes(only));
+  const only = arg('case'); if (only) specs = listCases(base, reps).filter((s) => only.split(',').some((o) => s.id.includes(o)));
   if (flag('list')) { for (const s of specs) console.log(`${s.id}\tseed=${s.seed}${s.quick ? '\tquick' : ''}`); console.log(`${specs.length} cases`); return; }
   if (!specs.length) throw new Error('no cases selected');
   const factoryPath = arg('factory'), dumpDir = arg('dump-wav');
