@@ -2,6 +2,8 @@
 import { parseArgs } from 'node:util';
 import { readWavFile, transcribeFile } from './node.js';
 import { chordsFromNotes, type ChordEvent } from './chords/chords.js';
+import { ChordVerifier, type VerifyEvent } from './chords/verify.js';
+import { targetFromName } from './chords/voicings.js';
 import { MonophonicStream } from './pitch/stream.js';
 import { midiToName } from './music.js';
 import type { EngineEvent, PitchedNoteEvent } from './events.js';
@@ -14,6 +16,9 @@ Usage:
                         [--threads N] [--model PATH] [--profile upstream|guitar]
   ear-engine chords <file.wav> [--json] [--abstain-below P] [--threads N]
                         chord labels (maj/min/7 x 12 roots, N.C.) with confidence + abstain; guitar profile
+  ear-engine verify --chord NAME <file.wav> [--any-voicing] [--pool A,D,E,...] [--capo N] [--json]
+                        closed-set check of every strum against ONE expected chord: accept / partial / reject / unclear
+                        (+ missing strings, seconds from strum to verdict). --pool = the other chords the drill may ask for
   ear-engine pitch <file.wav> [--json]        monophonic YIN notes + frames (single melody line)
 
 Input: WAV (PCM 8/16/24/32 or float). Output times are seconds. Confidences are NOT calibrated probabilities.`;
@@ -48,11 +53,15 @@ async function main(): Promise<number> {
       model: { type: 'string' },
       profile: { type: 'string' },
       'abstain-below': { type: 'string' },
+      chord: { type: 'string' },
+      pool: { type: 'string' },
+      capo: { type: 'string' },
+      'any-voicing': { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h', default: false },
     },
   });
   const [cmd, file] = positionals;
-  if (values.help || !cmd || !file || !['transcribe', 'pitch', 'chords'].includes(cmd)) {
+  if (values.help || !cmd || !file || !['transcribe', 'pitch', 'chords', 'verify'].includes(cmd)) {
     console.log(USAGE);
     return values.help ? 0 : 2;
   }
@@ -62,6 +71,21 @@ async function main(): Promise<number> {
     if (!Number.isFinite(n)) throw new Error(`not a number: ${v}`);
     return n;
   };
+  if (cmd === 'verify') {
+    if (!values.chord) throw new Error('verify needs --chord NAME');
+    const { mono, sampleRate } = await readWavFile(file);
+    const capo = num(values.capo) ?? 0;
+    const mk = (n: string) => targetFromName(n, { capo, anyVoicing: values['any-voicing'] || undefined });
+    const pool = values.pool ? values.pool.split(',').map((n) => mk(n.trim())) : undefined;
+    const v = new ChordVerifier({ sampleRate, target: mk(values.chord), pool });
+    const events: VerifyEvent[] = [];
+    for (let i = 0; i < mono.length; i += 1024) events.push(...v.push(mono.subarray(i, i + 1024)));
+    events.push(...v.flush());
+    const verdicts = events.filter((e) => e.type === 'verdict');
+    if (values.json) console.log(JSON.stringify({ schema: 'ear-engine/verify@0', target: values.chord, sampleRate, events: verdicts }, null, 1));
+    else for (const e of verdicts) if (e.type === 'verdict') console.log(`strum ${e.onsetTime.toFixed(2)}s  ${e.verdict.toUpperCase().padEnd(7)} conf ${e.confidence.toFixed(2)}  +${(e.latencySec * 1000).toFixed(0)}ms  ${e.reason}${e.missing.length ? '  missing midi ' + e.missing.join(',') : ''}`);
+    return 0;
+  }
   if (cmd === 'pitch') {
     const { mono, sampleRate } = await readWavFile(file);
     const s = new MonophonicStream({ sampleRate });

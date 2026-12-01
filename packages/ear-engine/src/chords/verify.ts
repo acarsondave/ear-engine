@@ -1,0 +1,495 @@
+/**
+ * Real-time closed-set chord VERIFICATION: "is the player producing the expected chord, cleanly, and when did it land?"
+ *
+ * Unlike open-vocabulary recognition this knows the target (and optionally the exact voicing), so it asks narrow,
+ * checkable questions of the audio: is each expected string's pitch sounding (per-string diagnosis), is energy
+ * present at pitches the chord does not contain (wrong chord / ringing open strings), is the bass right. It
+ * answers per strum with a calibrated confidence and an explicit "unclear" instead of guessing.
+ *
+ * Pipeline (browser-safe, any sample rate):
+ *   samples -> FIR decimate to ~11 kHz -> multi-frame spectral-flux strum detector
+ *   -> at 3 checkpoints after each strum, fit the post-strum window with NNLS note activations (salience.ts)
+ *   -> StrumEvidence (target-independent; the bench scores many targets on the same evidence)
+ *   -> judge(evidence, target): features -> two logistic models (accept = right chord and every string present;
+ *      identity = right chord, strings may be missing) -> verdict accept | partial | reject | unclear.
+ * Models are fitted on dev data by packages/bench (see docs/DECISIONS.md); `calibration` can rescale per guitar.
+ */
+import { FFT } from '../pitch/fft.js';
+import { NoteSalience, SAL_MIDI_MIN, SAL_NOTES, type SalienceParams } from './salience.js';
+import type { ChordTarget } from './voicings.js';
+import { VERIFY_MODELS, type VerifyModels } from './verify-model.js';
+
+// ---------------------------------------------------------------- evidence
+
+export interface StrumEvidence {
+  /** Strum onset, seconds from the first sample pushed. */
+  onsetTime: number;
+  /** When this evidence became available (end of the analysed window, or the next strum's onset). */
+  time: number;
+  /** Seconds of post-strum audio analysed. */
+  windowSec: number;
+  /** 0-based checkpoint index (0 = earliest). */
+  checkpoint: number;
+  act: Float64Array;
+  residual: number;
+  noiseShare: number;
+  /** Window RMS over the running noise floor, dB. */
+  snrDb: number;
+  /** Window was cut short by the next strum. */
+  cut: boolean;
+  /** Too short or too quiet to judge: judge() returns unclear. */
+  weak: boolean;
+}
+
+export interface StrumListenerOptions {
+  sampleRate: number;
+  salience?: Partial<SalienceParams>;
+  /** Checkpoints after the strum onset, seconds. Default [0.12, 0.19, 0.28]. */
+  checkpoints?: number[];
+  /** Seconds skipped after the onset (pick transient). Default 0.012. */
+  skipSec?: number;
+  /** Minimum analysable window, seconds. Default 0.07. */
+  minWindowSec?: number;
+  /** Flux peak threshold = floor + k * running mean. Defaults fitted by the bench. */
+  fluxK?: number;
+  fluxFloor?: number;
+  /** Seconds subtracted from detected onsets (flux frame lag). */
+  onsetShiftSec?: number;
+  /** Refractory period between strums, seconds. */
+  refractorySec?: number;
+  /** A strike must raise frame RMS by this factor over ~80 ms earlier (default 1.0 = off). */
+  minRise?: number;
+  /** Minimum window RMS over noise floor (dB) to be judgeable. */
+  minSnrDb?: number;
+}
+
+export const DEFAULT_LISTENER = {
+  checkpoints: [0.12, 0.19, 0.28], skipSec: 0.012, minWindowSec: 0.07, fluxK: 2.6, fluxFloor: 0.9, onsetShiftSec: 0.02, refractorySec: 0.15, minRise: 1, minSnrDb: 0,
+};
+
+const ODF_FRAME = 512, ODF_HOP = 128, ODF_GAMMA = 30;
+
+function median(v: number[]): number {
+  const s = v.slice().sort((a, b) => a - b);
+  return s.length ? s[s.length >> 1]! : 0;
+}
+
+interface PendingStrum { onsetIdx: number; done: number; cut?: number }
+
+export class StrumListener {
+  readonly fsInt: number;
+  private readonly factor: number;
+  private readonly fir: Float64Array;
+  private readonly firBuf: Float64Array;
+  private firPos = 0;
+  private phase = 0;
+  private readonly ring: Float32Array;
+  private readonly ringMask: number;
+  private n = 0; // internal samples written
+  private readonly sal: NoteSalience;
+  private readonly opts: Required<Omit<StrumListenerOptions, 'salience' | 'sampleRate'>>;
+  private readonly fft = new FFT(ODF_FRAME);
+  private readonly re = new Float64Array(ODF_FRAME);
+  private readonly im = new Float64Array(ODF_FRAME);
+  private readonly win = new Float64Array(ODF_FRAME);
+  private readonly kLo: number;
+  private readonly kHi: number;
+  private prevMag: Float64Array;
+  private readonly odf: number[] = [];
+  private readonly odfFrameStart: number[] = [];
+  private nextFrameAt = ODF_FRAME;
+  private lastOnsetIdx = -1e9;
+  private pending: PendingStrum[] = [];
+  private noise = 1e-3;
+  private rmsHist: number[] = [];
+
+  constructor(o: StrumListenerOptions) {
+    this.opts = { ...DEFAULT_LISTENER, ...o } as Required<Omit<StrumListenerOptions, 'salience' | 'sampleRate'>>;
+    this.factor = Math.max(1, Math.round(o.sampleRate / 11000));
+    this.fsInt = o.sampleRate / this.factor;
+    const taps = this.factor === 1 ? 1 : 8 * this.factor + 1;
+    this.fir = new Float64Array(taps);
+    if (this.factor === 1) this.fir[0] = 1;
+    else {
+      const fc = 0.45 / this.factor, mid = (taps - 1) / 2;
+      let sum = 0;
+      for (let i = 0; i < taps; i++) {
+        const x = i - mid;
+        const sinc = x === 0 ? 2 * fc : Math.sin(2 * Math.PI * fc * x) / (Math.PI * x);
+        this.fir[i] = sinc * (0.54 - 0.46 * Math.cos((2 * Math.PI * i) / (taps - 1)));
+        sum += this.fir[i]!;
+      }
+      for (let i = 0; i < taps; i++) this.fir[i] = this.fir[i]! / sum;
+    }
+    this.firBuf = new Float64Array(taps);
+    this.ring = new Float32Array(1 << 15);
+    this.ringMask = this.ring.length - 1;
+    this.sal = new NoteSalience(this.fsInt, o.salience);
+    for (let i = 0; i < ODF_FRAME; i++) this.win[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * (i + 0.5)) / ODF_FRAME);
+    this.kLo = Math.max(1, Math.round((70 * ODF_FRAME) / this.fsInt));
+    this.kHi = Math.min(ODF_FRAME / 2 - 1, Math.round((3500 * ODF_FRAME) / this.fsInt));
+    this.prevMag = new Float64Array(ODF_FRAME / 2);
+  }
+
+  get checkpointCount(): number { return this.opts.checkpoints.length; }
+  /** Seconds of audio consumed so far. */
+  get now(): number { return this.n / this.fsInt; }
+  /** Running estimate of the noise floor RMS. */
+  get noiseFloor(): number { return this.noise; }
+  private readonly at = (i: number): number => this.ring[i & this.ringMask]!;
+
+  push(x: ArrayLike<number>): StrumEvidence[] {
+    const out: StrumEvidence[] = [];
+    const taps = this.fir.length;
+    for (let i = 0; i < x.length; i++) {
+      this.firBuf[this.firPos] = x[i]!;
+      this.firPos = (this.firPos + 1) % taps;
+      if (++this.phase === this.factor) {
+        this.phase = 0;
+        let s = 0;
+        for (let k = 0; k < taps; k++) s += this.fir[k]! * this.firBuf[(this.firPos + k) % taps]!;
+        this.ring[this.n & this.ringMask] = s;
+        this.n++;
+        if (this.n >= this.nextFrameAt) { this.nextFrameAt += ODF_HOP; this.onFrame(out); }
+        this.service(out, false);
+      }
+    }
+    return out;
+  }
+
+  /** Emit evidence for strums whose windows are still open (end of input). */
+  flush(): StrumEvidence[] {
+    const out: StrumEvidence[] = [];
+    this.service(out, true);
+    return out;
+  }
+
+  private onFrame(out: StrumEvidence[]): void {
+    const start = this.n - ODF_FRAME;
+    let e = 0;
+    for (let i = 0; i < ODF_FRAME; i++) { const v = this.at(start + i); this.re[i] = v * this.win[i]!; e += v * v; this.im[i] = 0; }
+    this.fft.transform(this.re, this.im);
+    const rms = Math.sqrt(e / ODF_FRAME);
+    this.rmsHist.push(rms); if (this.rmsHist.length > 150) this.rmsHist.shift();
+    // noise floor: low percentile of the last ~1.7 s of frame RMS
+    if (this.rmsHist.length >= 8) { const s = this.rmsHist.slice().sort((a, b) => a - b); this.noise = Math.max(1e-5, s[Math.floor(s.length * 0.15)]!); }
+    let flux = 0;
+    const mag = this.prevMag.slice();
+    for (let k = this.kLo; k <= this.kHi; k++) {
+      const m = Math.log(1 + ODF_GAMMA * Math.hypot(this.re[k]!, this.im[k]!) / ODF_FRAME * 8);
+      mag[k] = m;
+      const ref = Math.max(this.prevMag[k - 1]!, this.prevMag[k]!, this.prevMag[k + 1]!);
+      if (m > ref) flux += m - ref;
+    }
+    this.prevMag = mag;
+    this.odf.push(flux);
+    this.odfFrameStart.push(start);
+    const t = this.odf.length - 2; // candidate frame; needs one future frame
+    if (t >= 8) {
+      const v = this.odf[t]!;
+      if (v >= this.odf[t - 1]! && v > this.odf[t + 1]!) {
+        const lo = Math.max(0, t - 86);
+        const mean = median(this.odf.slice(lo, t));
+        const thr = this.opts.fluxFloor + this.opts.fluxK * mean;
+        const loud = rms > 1e-4 && this.energyRise();
+        // onset sample: start of the attack = the flux frame start (frame covers [start, start+512)); shift by lag
+        const idx = this.odfFrameStart[t]! + Math.round(this.opts.onsetShiftSec * this.fsInt) - 0;
+        if (v > thr && loud && idx - this.lastOnsetIdx > this.opts.refractorySec * this.fsInt) {
+          // walk back to where the rise began (first frame in the burst above half the peak)
+          let tb = t;
+          while (tb > 1 && this.odf[tb - 1]! > 0.4 * v && this.odf[tb - 1]! <= this.odf[tb]!) tb--;
+          const onsetIdx = this.odfFrameStart[tb]! + Math.round(this.opts.onsetShiftSec * this.fsInt);
+          this.lastOnsetIdx = idx;
+          // the new strum cuts any open one
+          for (const p of this.pending) if (p.cut === undefined) p.cut = onsetIdx;
+          this.pending.push({ onsetIdx, done: 0 });
+          this.service(out, false);
+        }
+      }
+    }
+  }
+
+  /** A real strike adds energy; spectral churn inside a ringing chord does not. Compares this frame's RMS with the quietest of the frames just before it. */
+  private energyRise(): boolean {
+    const h = this.rmsHist, n = h.length;
+    if (n < 8 || this.opts.minRise <= 1) return true;
+    const cur = Math.max(h[n - 1]!, h[n - 2]!, h[n - 3]!);
+    return cur >= this.opts.minRise * Math.min(h[n - 6]!, h[n - 7]!, h[n - 8]!);
+  }
+
+  private service(out: StrumEvidence[], flush: boolean): void {
+    const o = this.opts;
+    const keep: PendingStrum[] = [];
+    for (const p of this.pending) {
+      let alive = true;
+      while (p.done < o.checkpoints.length) {
+        const cpIdx = p.onsetIdx + Math.round(o.checkpoints[p.done]! * this.fsInt);
+        const endAvail = p.cut !== undefined ? Math.min(cpIdx, p.cut - Math.round(0.004 * this.fsInt)) : cpIdx;
+        const ready = this.n >= cpIdx || (p.cut !== undefined && this.n >= p.cut) || flush;
+        if (!ready) break;
+        const end = Math.min(endAvail, this.n);
+        out.push(this.evidence(p, p.done, end, end < cpIdx));
+        p.done++;
+        if (end < cpIdx) { alive = false; break; } // cut or flushed: remaining checkpoints would be identical
+      }
+      if (alive && p.done < o.checkpoints.length) keep.push(p);
+    }
+    this.pending = keep;
+  }
+
+  private evidence(p: PendingStrum, cp: number, end: number, cut: boolean): StrumEvidence {
+    const o = this.opts;
+    const start = p.onsetIdx + Math.round(o.skipSec * this.fsInt);
+    let L = Math.min(4096, end - start);
+    L = Math.floor(L / 128) * 128;
+    const base = { onsetTime: p.onsetIdx / this.fsInt, time: end / this.fsInt, checkpoint: cp, cut };
+    if (L < Math.round(o.minWindowSec * this.fsInt) || L < 512) {
+      return { ...base, windowSec: Math.max(0, L) / this.fsInt, act: new Float64Array(SAL_NOTES), residual: 1, noiseShare: 1, snrDb: -99, weak: true };
+    }
+    const seg = new Float32Array(L);
+    let e = 0;
+    for (let i = 0; i < L; i++) { const v = this.at(start + i); seg[i] = v; e += v * v; }
+    const rms = Math.sqrt(e / L);
+    const snrDb = 20 * Math.log10(Math.max(rms, 1e-9) / this.noise);
+    const r = this.sal.analyze(seg);
+    return { ...base, windowSec: L / this.fsInt, act: r.act, residual: r.residual, noiseShare: r.noiseShare, snrDb, weak: snrDb < o.minSnrDb };
+  }
+}
+
+// ---------------------------------------------------------------- judging
+
+export const FEATURE_NAMES = ['bias', 'cov', 'foreign', 'oct', 'min', 'mean', 'absent', 'bass', 'lowBelow', 'wrongThird', 'noise', 'res', 'root', 'third', 'fifth', 'seventh', 'foreignMax', 'foreign2', 'nTones', 'min2'] as const;
+export type FeatureVector = number[];
+
+export type StringStatus = 'ok' | 'weak' | 'missing';
+export interface StringReport { midi: number; status: StringStatus; /** presence relative to the chord's own strings, 1 = typical */ presence: number }
+
+export interface Judgement {
+  /** P(right chord and every expected string sounding). */
+  pAccept: number;
+  /** P(right chord), allowing missing strings. */
+  pIdentity: number;
+  /** Per expected string (voicing mode only). */
+  strings: StringReport[];
+  features: FeatureVector;
+  mode: 'voicing' | 'pc';
+}
+
+const midiIdx = (m: number): number => m - SAL_MIDI_MIN;
+const sigmoid = (z: number): number => 1 / (1 + Math.exp(-z));
+
+export const STRING_MISSING_BELOW = 0.2;
+export const STRING_WEAK_BELOW = 0.45;
+
+/** Features of a note-activation vector against a target. Exposed for the bench's model fitting. */
+export function featuresFor(act: ArrayLike<number>, residual: number, noiseShare: number, target: ChordTarget): { f: FeatureVector; strings: StringReport[]; mode: 'voicing' | 'pc' } {
+  let A = 0;
+  for (let i = 0; i < SAL_NOTES; i++) A += act[i]!;
+  A = Math.max(A, 1e-12);
+  const pcSet = new Set(target.pcs);
+  const optional = new Set(target.optionalPcs ?? []);
+  const voicing = target.voicing ? [...new Set(target.voicing)].filter((m) => m >= SAL_MIDI_MIN && m <= SAL_MIDI_MIN + SAL_NOTES - 1).sort((a, b) => a - b) : null;
+  const chroma = new Float64Array(12);
+  for (let i = 0; i < SAL_NOTES; i++) chroma[(i + SAL_MIDI_MIN) % 12]! += act[i]!;
+  let foreign = 0, oct = 0, cov = 0, lowBelow = 0;
+  const strings: StringReport[] = [];
+  let f4 = 1.5, mean = 0, absent = 0, bass = 1, min2 = 1.5;
+  const mode: 'voicing' | 'pc' = voicing && voicing.length ? 'voicing' : 'pc';
+  if (mode === 'voicing') {
+    const E = new Set(voicing!);
+    const ae = voicing!.map((m) => act[midiIdx(m)]!);
+    const sorted = ae.slice().sort((a, b) => b - a);
+    const top = sorted.slice(0, Math.max(1, Math.ceil(sorted.length / 2)));
+    const ref = Math.max(top.reduce((a, b) => a + b, 0) / top.length, 1e-12);
+    const lowest = voicing![0]!;
+    for (let i = 0; i < SAL_NOTES; i++) {
+      const m = i + SAL_MIDI_MIN, a = act[i]!;
+      if (E.has(m)) cov += a;
+      else if (!pcSet.has(m % 12)) foreign += a;
+      else oct += a;
+      if (m < lowest - 0.5) lowBelow += a;
+    }
+    voicing!.forEach((m, k) => {
+      const p = ae[k]! / ref;
+      const status: StringStatus = p < STRING_MISSING_BELOW ? 'missing' : p < STRING_WEAK_BELOW ? 'weak' : 'ok';
+      strings.push({ midi: m, status, presence: p });
+      if (p < f4) { min2 = Math.min(min2, f4); f4 = p; } else min2 = Math.min(min2, p);
+      f4 = Math.min(f4, 1.5);
+      mean += Math.min(p, 1.5);
+      if (p < STRING_WEAK_BELOW) absent++;
+    });
+    f4 = Math.min(f4, 1.5);
+    mean /= voicing!.length; absent /= voicing!.length;
+    bass = Math.min(1.5, ae[0]! / ref);
+  } else {
+    const req = target.pcs.filter((p) => !optional.has(p));
+    const cvals = req.map((p) => chroma[p]!);
+    const top = cvals.slice().sort((a, b) => b - a).slice(0, Math.max(1, Math.ceil(cvals.length / 2)));
+    const ref = Math.max(top.reduce((a, b) => a + b, 0) / top.length, 1e-12);
+    for (const p of req) { const v = Math.min(chroma[p]! / ref, 1.5); if (v < f4) { min2 = Math.min(min2, f4); f4 = v; } else min2 = Math.min(min2, v); mean += v; if (v < STRING_WEAK_BELOW) absent++; }
+    mean /= req.length; absent /= req.length;
+    for (let pc = 0; pc < 12; pc++) { if (pcSet.has(pc)) cov += chroma[pc]!; else foreign += chroma[pc]!; }
+    // bass: lowest note carrying at least 35% of the strongest low-register activation
+    let mx = 0;
+    for (let i = 0; i < 24; i++) mx = Math.max(mx, act[i]!);
+    let lowI = -1;
+    for (let i = 0; i < SAL_NOTES; i++) if (act[i]! >= 0.35 * mx && mx > 0) { lowI = i; break; }
+    if (lowI >= 0) {
+      const pc = (lowI + SAL_MIDI_MIN) % 12;
+      bass = pc === target.root ? 1 : pcSet.has(pc) ? 0.5 : 0;
+      for (let i = 0; i < lowI; i++) lowBelow += act[i]!;
+    } else bass = 0;
+  }
+  // third confusion: energy at the other third relative to the chord's own third
+  let wrongThird = 0;
+  const hasMaj3 = target.pcs.includes((target.root + 4) % 12), hasMin3 = target.pcs.includes((target.root + 3) % 12);
+  if (hasMaj3 !== hasMin3 || (!hasMaj3 && !hasMin3 && false)) {
+    const own = chroma[(target.root + (hasMaj3 ? 4 : 3)) % 12]!, other = chroma[(target.root + (hasMaj3 ? 3 : 4)) % 12]!;
+    wrongThird = Math.min(1.5, other / Math.max(own, 1e-12));
+  }
+  const share = (k: number): number => (k < target.pcs.length ? chroma[target.pcs[k]!]! / A : 0);
+  let fm1 = 0, fm2 = 0;
+  for (let pc = 0; pc < 12; pc++) {
+    if (pcSet.has(pc)) continue;
+    const v = chroma[pc]! / A;
+    if (v > fm1) { fm2 = fm1; fm1 = v; } else if (v > fm2) fm2 = v;
+  }
+  const f: FeatureVector = [1, cov / A, foreign / A, oct / A, f4, mean, absent, bass, lowBelow / A, wrongThird, noiseShare, residual, share(0), share(1), share(2), share(3), fm1, fm1 + fm2, target.pcs.length - 3, min2];
+  return { f, strings, mode };
+}
+
+export interface VerifyOptions {
+  models?: VerifyModels;
+  /** Confidence needed to accept at each checkpoint (later checkpoints can be looser). */
+  acceptAt?: number[];
+  /** Below this identity probability the strum is rejected as a different chord. */
+  rejectBelow?: number;
+  /** Identity needed to call "partial" (right chord, strings missing). */
+  partialAt?: number;
+  /**
+   * The other chords this drill can ask for (its pool). With a pool the decision is relative: the target must also
+   * out-score every rival, so it can accept on weaker absolute evidence (a rival that fits better vetoes it).
+   */
+  pool?: ChordTarget[];
+  /** With a pool: minimum pIdentity to accept at each checkpoint (default 0.3). */
+  poolAcceptAt?: number[];
+  /** With a pool: target pIdentity must be at least this multiple of the best rival's (default 2). */
+  poolRatio?: number;
+}
+export const DEFAULT_VERIFY = { acceptAt: [0.9, 0.85, 0.8], rejectBelow: 0.15, partialAt: 0.7, poolAcceptAt: [0.5, 0.35, 0.25], poolRatio: 2 };
+
+export function judge(ev: Pick<StrumEvidence, 'act' | 'residual' | 'noiseShare'>, target: ChordTarget, models: VerifyModels = VERIFY_MODELS): Judgement {
+  const { f, strings, mode } = featuresFor(ev.act, ev.residual, ev.noiseShare, target);
+  const m = models[mode];
+  let za = 0, zi = 0;
+  for (let i = 0; i < f.length; i++) { za += m.accept[i]! * f[i]!; zi += m.identity[i]! * f[i]!; }
+  return { pAccept: sigmoid(za), pIdentity: sigmoid(zi), strings, features: f, mode };
+}
+
+export type Verdict = 'accept' | 'partial' | 'reject' | 'unclear';
+export interface StrumVerdict {
+  verdict: Verdict;
+  /** Confidence in the verdict itself (accept: pAccept; reject: 1-pIdentity; partial: pIdentity; unclear: 0). */
+  confidence: number;
+  onsetTime: number;
+  /** When the verdict became available. */
+  time: number;
+  /** Seconds from strum onset to the verdict. */
+  latencySec: number;
+  strings: StringReport[];
+  missing: number[];
+  checkpoint: number;
+  reason: 'ok' | 'wrong-chord' | 'strings-missing' | 'too-quiet' | 'too-short' | 'ambiguous';
+}
+
+/** Per-strum decision over successive checkpoints; stops at the first confident one. */
+export class StrumDecider {
+  private last: { ev: StrumEvidence; j: Judgement | null } | null = null;
+  private result: StrumVerdict | null = null;
+  readonly target: ChordTarget;
+  private readonly o: VerifyOptions;
+  constructor(target: ChordTarget, o: VerifyOptions = {}) { this.target = target; this.o = o; }
+
+  get decided(): StrumVerdict | null { return this.result; }
+
+  private mk(ev: StrumEvidence, j: Judgement | null, verdict: Verdict, confidence: number, reason: StrumVerdict['reason']): StrumVerdict {
+    const strings = j?.strings ?? [];
+    return { verdict, confidence, onsetTime: ev.onsetTime, time: ev.time, latencySec: ev.time - ev.onsetTime, strings, missing: strings.filter((s) => s.status === 'missing').map((s) => s.midi), checkpoint: ev.checkpoint, reason };
+  }
+
+  /** Feed the next evidence. Returns the verdict the first time one is reached. */
+  add(ev: StrumEvidence): StrumVerdict | null {
+    if (this.result) return null;
+    const d = { ...DEFAULT_VERIFY, ...Object.fromEntries(Object.entries(this.o).filter(([, v]) => v !== undefined)) } as typeof DEFAULT_VERIFY;
+    const j = ev.weak ? null : judge(ev, this.target, this.o.models);
+    this.last = { ev, j };
+    if (j) {
+      const acc = d.acceptAt[Math.min(ev.checkpoint, d.acceptAt.length - 1)]!;
+      if (j.pAccept >= acc) return (this.result = this.mk(ev, j, 'accept', j.pAccept, 'ok'));
+      const rivals = (this.o.pool ?? []).filter((r) => r.name !== this.target.name);
+      if (rivals.length) {
+        let rival = 0;
+        for (const r of rivals) rival = Math.max(rival, judge(ev, r, this.o.models).pIdentity);
+        const pa = d.poolAcceptAt[Math.min(ev.checkpoint, d.poolAcceptAt.length - 1)]!;
+        if (j.pIdentity >= pa && j.pIdentity >= d.poolRatio * rival) return (this.result = this.mk(ev, j, 'accept', j.pIdentity, 'ok'));
+        if (ev.checkpoint >= 1 && rival > 0.5 && rival >= d.poolRatio * j.pIdentity) return (this.result = this.mk(ev, j, 'reject', rival, 'wrong-chord'));
+      }
+      if (ev.checkpoint >= 1 || ev.cut) {
+        if (j.mode === 'voicing' && j.pIdentity >= d.partialAt && j.strings.some((s) => s.status === 'missing')) return (this.result = this.mk(ev, j, 'partial', j.pIdentity, 'strings-missing'));
+        if (j.pIdentity <= d.rejectBelow) return (this.result = this.mk(ev, j, 'reject', 1 - j.pIdentity, 'wrong-chord'));
+      }
+    }
+    return null;
+  }
+
+  /** No more evidence is coming for this strum: settle on "unclear". */
+  finish(): StrumVerdict {
+    if (this.result) return this.result;
+    const l = this.last;
+    if (!l) throw new Error('finish() before any evidence');
+    const reason = l.j === null ? (l.ev.snrDb < DEFAULT_LISTENER.minSnrDb && l.ev.windowSec >= DEFAULT_LISTENER.minWindowSec ? 'too-quiet' : 'too-short') : 'ambiguous';
+    return (this.result = this.mk(l.ev, l.j, 'unclear', 0, reason));
+  }
+}
+
+// ---------------------------------------------------------------- streaming verifier
+
+export type VerifyEvent =
+  | { type: 'strum'; time: number }
+  | ({ type: 'verdict' } & StrumVerdict & { target: string });
+
+export interface ChordVerifierOptions extends StrumListenerOptions, VerifyOptions {
+  target?: ChordTarget;
+}
+
+/** Streaming verifier for one target at a time (switch with setTarget when a drill moves on). */
+export class ChordVerifier {
+  readonly listener: StrumListener;
+  private target: ChordTarget | null;
+  private deciders = new Map<number, StrumDecider>();
+  private readonly vo: VerifyOptions;
+  constructor(o: ChordVerifierOptions) {
+    this.listener = new StrumListener(o);
+    this.target = o.target ?? null;
+    this.vo = { models: o.models, acceptAt: o.acceptAt, rejectBelow: o.rejectBelow, partialAt: o.partialAt, pool: o.pool, poolAcceptAt: o.poolAcceptAt, poolRatio: o.poolRatio };
+  }
+  setTarget(t: ChordTarget | null): void { this.target = t; }
+
+  private handle(evs: StrumEvidence[]): VerifyEvent[] {
+    const out: VerifyEvent[] = [];
+    for (const ev of evs) {
+      if (ev.checkpoint === 0) out.push({ type: 'strum', time: ev.onsetTime });
+      if (!this.target) continue;
+      const key = Math.round(ev.onsetTime * 1e4);
+      let d = this.deciders.get(key);
+      if (!d) { d = new StrumDecider(this.target, this.vo); this.deciders.set(key, d); }
+      const final = ev.cut || ev.checkpoint >= this.listener.checkpointCount - 1;
+      const v = d.add(ev) ?? (final && !d.decided ? d.finish() : null);
+      if (v) out.push({ type: 'verdict', ...v, target: d.target.name });
+      if (final) this.deciders.delete(key);
+    }
+    return out;
+  }
+  push(x: ArrayLike<number>): VerifyEvent[] { return this.handle(this.listener.push(x)); }
+  flush(): VerifyEvent[] { return this.handle(this.listener.flush()); }
+}

@@ -22,3 +22,7 @@ export {
   refineNotes, gateByOnsets, suppressPartials, refinedContour, type RefineOptions, type RefinedNote, type ContourOptions,
 } from './transcribe/refine.js';
 export * from './chords/chords.js';
+export * from './chords/voicings.js';
+export * from './chords/salience.js';
+export * from './chords/verify.js';
+export { VERIFY_MODELS, type VerifyModels, type LogisticPair } from './chords/verify-model.js';
