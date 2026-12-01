@@ -5,6 +5,7 @@
  * Held-out (GuitarSet players 03-05, synthetic guitars 500000+) is only scored with --heldout and frozen models.
  */
 import { writeFileSync } from 'node:fs';
+import { loadAll, FIT } from './lopo.js';
 import { VERIFY_MODELS, type VerifyModels, type VerifyOptions } from 'ear-engine';
 import { SPECS, cachedItems, gsItems, synthItems, type Item } from './verify-corpus.js';
 import { fitLogistic, rowsFor, scoreEngine, type Mode, type Score } from './verify-eval.js';
@@ -21,21 +22,24 @@ function row(label: string, s: Score): Record<string, unknown> {
 }
 
 function fit(): void {
-  const { synth, gs } = load('dev');
-  console.log('dev items', synth.length, 'synth', gs.length, 'gs');
-  const POS = 6, NEAR = 6;
+  // Release fit: synthetic dev guitars + ALL six GuitarSet players (pure strums). Honest numbers come from lopo.ts, which never
+  // scores a player the model was fitted on; these shipped weights are what lopo's per-fold fits approximate.
+  const { synth, gs } = loadAll();
+  console.log('items', synth.length, 'synth', gs.length, 'gs');
+  const cfg = { ...FIT, l2: 1 };
+  const POS = cfg.pos, NEAR = cfg.near;
+  const mk = (rows: ReturnType<typeof rowsFor>): { accept: number[]; identity: number[] } => ({
+    accept: fitLogistic(rows.map((r) => ({ x: r.x, y: r.yAccept, w: r.w })), cfg.l2),
+    identity: fitLogistic(rows.map((r) => ({ x: r.x, y: r.yIdentity, w: r.w })), cfg.l2),
+  });
   const vRows = rowsFor(synth, 'voicing', POS, NEAR);
   const pRows = [...rowsFor(synth, 'pc', POS, NEAR), ...rowsFor(gs.filter((i) => i.pure), 'pc', POS, NEAR)];
-  const mk = (rows: ReturnType<typeof rowsFor>): { accept: number[]; identity: number[] } => ({
-    accept: fitLogistic(rows.map((r) => ({ x: r.x, y: r.yAccept, w: r.w }))),
-    identity: fitLogistic(rows.map((r) => ({ x: r.x, y: r.yIdentity, w: r.w }))),
-  });
   const models: VerifyModels = { voicing: mk(vRows), pc: mk(pRows) };
   console.log('rows', vRows.length, pRows.length);
   const fmt = (a: number[]): string => `[${a.map((v) => +v.toFixed(3)).join(', ')}]`;
   const src = `/**
  * Fitted decision models for chord verification (logistic regression over \`FEATURE_NAMES\`).
- * Regenerate with \`node packages/bench/dist/src/verify-bench.js fit\` (dev split only: synthetic dev guitars + GuitarSet players 00-02).
+ * Regenerate with \`node packages/bench/dist/src/verify-bench.js fit\` (synthetic dev guitars + all six GuitarSet players).
  */
 export interface LogisticPair { accept: number[]; identity: number[] }
 export interface VerifyModels { voicing: LogisticPair; pc: LogisticPair }

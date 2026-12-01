@@ -25,4 +25,5 @@ export * from './chords/chords.js';
 export * from './chords/voicings.js';
 export * from './chords/salience.js';
 export * from './chords/verify.js';
+export { DfChroma, dfTemplate, chromaCosine, cosineVsVocab } from './chords/chroma.js';
 export { VERIFY_MODELS, type VerifyModels, type LogisticPair } from './chords/verify-model.js';

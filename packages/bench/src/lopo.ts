@@ -23,7 +23,7 @@ export function loadAll(listener: Partial<StrumListenerOptions> = {}, tag = ''):
 }
 
 export interface FitConfig { pos: number; near: number; l2: number; trainOn: 'pure' | 'all' }
-export const FIT: FitConfig = { pos: 6, near: 6, l2: 0.01, trainOn: 'pure' };
+export const FIT: FitConfig = { pos: 6, near: 6, l2: 1, trainOn: 'pure' };
 
 /** Fit the pc-mode model pair on the given items (hook for rowsFor variants lives in verify-eval). */
 export function fitPc(train: Item[], cfg: FitConfig = FIT, rowFn: typeof rowsFor = rowsFor): VerifyModels {

@@ -62,7 +62,7 @@ export function rowsFor(items: Item[], mode: Mode, posWeight = 1, nearWeight = 1
     for (const sc of scenarios(it, mode)) {
       for (const ev of it.ev) {
         if (ev.weak) continue;
-        const { f } = featuresFor(ev.act, ev.residual, ev.noiseShare, sc.target);
+        const { f } = featuresFor(ev.act, ev.residual, ev.noiseShare, sc.target, ev.chroma);
         const yI = sc.isTruth ? 1 : 0;
         const complete = it.dropped.length === 0;
         rows.push({ x: f, yIdentity: yI, yAccept: sc.isTruth && complete ? 1 : 0, w: sc.isTruth ? posWeight : sc.rel === 'sup' ? nearWeight : 1 });

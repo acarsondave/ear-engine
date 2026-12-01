@@ -15,6 +15,7 @@
  * Models are fitted on dev data by packages/bench (see docs/DECISIONS.md); `calibration` can rescale per guitar.
  */
 import { FFT } from '../pitch/fft.js';
+import { DfChroma, cosineVsVocab } from './chroma.js';
 import { NoteSalience, SAL_MIDI_MIN, SAL_NOTES, type SalienceParams } from './salience.js';
 import type { ChordTarget } from './voicings.js';
 import { VERIFY_MODELS, type VerifyModels } from './verify-model.js';
@@ -31,6 +32,8 @@ export interface StrumEvidence {
   /** 0-based checkpoint index (0 = earliest). */
   checkpoint: number;
   act: Float64Array;
+  /** Daily Fret-style 12-bin chroma of the same window (see chroma.ts). */
+  chroma: Float64Array;
   residual: number;
   noiseShare: number;
   /** Window RMS over the running noise floor, dB. */
@@ -96,6 +99,7 @@ export class StrumListener {
   private readonly ringMask: number;
   private n = 0; // internal samples written
   private readonly sal: NoteSalience;
+  private readonly dfc: DfChroma;
   private readonly opts: Required<Omit<StrumListenerOptions, 'salience' | 'sampleRate'>>;
   private readonly fft = new FFT(ODF_FRAME);
   private readonly re = new Float64Array(ODF_FRAME);
@@ -137,6 +141,7 @@ export class StrumListener {
     this.ring = new Float32Array(1 << 15);
     this.ringMask = this.ring.length - 1;
     this.sal = new NoteSalience(this.fsInt, o.salience);
+    this.dfc = new DfChroma(this.fsInt);
     for (let i = 0; i < ODF_FRAME; i++) this.win[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * (i + 0.5)) / ODF_FRAME);
     this.kLo = Math.max(1, Math.round((70 * ODF_FRAME) / this.fsInt));
     this.kHi = Math.min(ODF_FRAME / 2 - 1, Math.round((3500 * ODF_FRAME) / this.fsInt));
@@ -276,7 +281,7 @@ export class StrumListener {
     L = Math.floor(L / 128) * 128;
     const base = { onsetTime: p.onsetIdx / this.fsInt, time: end / this.fsInt, checkpoint: cp, cut, ...(p.sustain ? { sustain: true } : {}) };
     if (L < Math.round(o.minWindowSec * this.fsInt) || L < 512) {
-      return { ...base, windowSec: Math.max(0, L) / this.fsInt, act: new Float64Array(SAL_NOTES), residual: 1, noiseShare: 1, snrDb: -99, weak: true };
+      return { ...base, windowSec: Math.max(0, L) / this.fsInt, act: new Float64Array(SAL_NOTES), chroma: new Float64Array(12), residual: 1, noiseShare: 1, snrDb: -99, weak: true };
     }
     const seg = new Float32Array(L);
     let e = 0;
@@ -284,13 +289,13 @@ export class StrumListener {
     const rms = Math.sqrt(e / L);
     const snrDb = 20 * Math.log10(Math.max(rms, 1e-9) / (p.sustain ? this.floorSlow : this.noise));
     const r = this.sal.analyze(seg);
-    return { ...base, windowSec: L / this.fsInt, act: r.act, residual: r.residual, noiseShare: r.noiseShare, snrDb, weak: snrDb < o.minSnrDb };
+    return { ...base, windowSec: L / this.fsInt, act: r.act, chroma: this.dfc.analyze(seg), residual: r.residual, noiseShare: r.noiseShare, snrDb, weak: snrDb < o.minSnrDb };
   }
 }
 
 // ---------------------------------------------------------------- judging
 
-export const FEATURE_NAMES = ['bias', 'cov', 'foreign', 'oct', 'min', 'mean', 'absent', 'bass', 'lowBelow', 'wrongThird', 'noise', 'res', 'root', 'third', 'fifth', 'seventh', 'foreignMax', 'foreign2', 'nTones', 'min2'] as const;
+export const FEATURE_NAMES = ['bias', 'cov', 'foreign', 'oct', 'min', 'mean', 'absent', 'bass', 'lowBelow', 'wrongThird', 'noise', 'res', 'root', 'third', 'fifth', 'seventh', 'foreignMax', 'foreign2', 'nTones', 'min2', 'cosAct', 'cosActMargin', 'cosDf', 'cosDfMargin'] as const;
 export type FeatureVector = number[];
 
 export type StringStatus = 'ok' | 'weak' | 'missing';
@@ -314,7 +319,7 @@ export const STRING_MISSING_BELOW = 0.2;
 export const STRING_WEAK_BELOW = 0.45;
 
 /** Features of a note-activation vector against a target. Exposed for the bench's model fitting. */
-export function featuresFor(act: ArrayLike<number>, residual: number, noiseShare: number, target: ChordTarget): { f: FeatureVector; strings: StringReport[]; mode: 'voicing' | 'pc' } {
+export function featuresFor(act: ArrayLike<number>, residual: number, noiseShare: number, target: ChordTarget, dfChroma?: ArrayLike<number>): { f: FeatureVector; strings: StringReport[]; mode: 'voicing' | 'pc' } {
   let A = 0;
   for (let i = 0; i < SAL_NOTES; i++) A += act[i]!;
   A = Math.max(A, 1e-12);
@@ -386,7 +391,9 @@ export function featuresFor(act: ArrayLike<number>, residual: number, noiseShare
     const v = chroma[pc]! / A;
     if (v > fm1) { fm2 = fm1; fm1 = v; } else if (v > fm2) fm2 = v;
   }
-  const f: FeatureVector = [1, cov / A, foreign / A, oct / A, f4, mean, absent, bass, lowBelow / A, wrongThird, noiseShare, residual, share(0), share(1), share(2), share(3), fm1, fm1 + fm2, target.pcs.length - 3, min2];
+  // fusion: Daily Fret's template cosine on the NNLS-derived chroma and on the DF-style chroma of the raw window
+  const ca = cosineVsVocab(chroma, target.pcs), cd = dfChroma ? cosineVsVocab(dfChroma, target.pcs) : { cos: 0, margin: 0 };
+  const f: FeatureVector = [1, cov / A, foreign / A, oct / A, f4, mean, absent, bass, lowBelow / A, wrongThird, noiseShare, residual, share(0), share(1), share(2), share(3), fm1, fm1 + fm2, target.pcs.length - 3, min2, ca.cos, ca.margin, cd.cos, cd.margin];
   return { f, strings, mode };
 }
 
@@ -410,11 +417,11 @@ export interface VerifyOptions {
 }
 export const DEFAULT_VERIFY = { acceptAt: [0.9, 0.85, 0.8], rejectBelow: 0.15, partialAt: 0.7, poolAcceptAt: [0.5, 0.35, 0.25], poolRatio: 2 };
 
-export function judge(ev: Pick<StrumEvidence, 'act' | 'residual' | 'noiseShare'>, target: ChordTarget, models: VerifyModels = VERIFY_MODELS): Judgement {
-  const { f, strings, mode } = featuresFor(ev.act, ev.residual, ev.noiseShare, target);
+export function judge(ev: Pick<StrumEvidence, 'act' | 'residual' | 'noiseShare' | 'chroma'>, target: ChordTarget, models: VerifyModels = VERIFY_MODELS): Judgement {
+  const { f, strings, mode } = featuresFor(ev.act, ev.residual, ev.noiseShare, target, ev.chroma);
   const m = models[mode];
   let za = 0, zi = 0;
-  for (let i = 0; i < f.length; i++) { za += m.accept[i]! * f[i]!; zi += m.identity[i]! * f[i]!; }
+  for (let i = 0; i < f.length; i++) { za += (m.accept[i] ?? 0) * f[i]!; zi += (m.identity[i] ?? 0) * f[i]!; }
   return { pAccept: sigmoid(za), pIdentity: sigmoid(zi), strings, features: f, mode };
 }
 

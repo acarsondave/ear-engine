@@ -43,7 +43,7 @@ export function cachedEvidence(e: Excerpt, opts: Partial<StrumListenerOptions> =
   const dir = join(DATA_DIR, 'verify-cache'); mkdirSync(dir, { recursive: true });
   const key = createHash('sha1').update(JSON.stringify([e.sha256, opts, tag, engineHash()])).digest('hex').slice(0, 16);
   const path = join(dir, `${e.id}-${key}.json`);
-  if (existsSync(path)) return JSON.parse(readFileSync(path, 'utf8'), (k, v) => (k === 'act' ? Float64Array.from(v) : v));
+  if (existsSync(path)) return JSON.parse(readFileSync(path, 'utf8'), (k, v) => (k === 'act' || k === 'chroma' ? Float64Array.from(v) : v));
   const { x, sr } = loadAudioNative(e);
   const ev = runListener(x, sr, opts);
   writeFileSync(path, JSON.stringify(ev, (k, v) => (v instanceof Float64Array ? Array.from(v, (n) => Math.round(n * 1e5) / 1e5) : v)));

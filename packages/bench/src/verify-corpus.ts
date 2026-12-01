@@ -114,7 +114,7 @@ export function cachedItems(kind: 'synth' | 'gs', split: 'dev' | 'heldout', list
   const dir = join(DATA_DIR, 'verify-cache'); mkdirSync(dir, { recursive: true });
   const key = createHash('sha1').update(JSON.stringify([kindKey(kind, split), listener, tag, engineHash()])).digest('hex').slice(0, 12);
   const path = join(dir, `items-${kind}-${split}-${key}.json`);
-  if (existsSync(path)) return JSON.parse(readFileSync(path, 'utf8'), (k, v) => (k === 'act' ? Float64Array.from(v) : v));
+  if (existsSync(path)) return JSON.parse(readFileSync(path, 'utf8'), (k, v) => (k === 'act' || k === 'chroma' ? Float64Array.from(v) : v));
   const items = build();
   writeFileSync(path, JSON.stringify(items, (k, v) => (v instanceof Float64Array ? Array.from(v, (n) => Math.round(n * 1e5) / 1e5) : v)));
   return items;
