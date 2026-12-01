@@ -50,8 +50,8 @@ export function table(rows: string[][], head = HEAD): string {
   const line = (r: string[]): string => r.map((c, i) => (i === 0 ? c.padEnd(w[i]!) : c.padStart(w[i]!))).join('  ');
   return [line(head), w.map((x) => '-'.repeat(x)).join('  '), ...rows.map(line)].join('\n');
 }
-export function mdTable(rows: string[][], head = HEAD): string {
-  return [`| ${head.join(' | ')} |`, `|${head.map((_, i) => (i ? '---:' : ':---')).join('|')}|`, ...rows.map((r) => `| ${r.join(' | ')} |`)].join('\n');
+export function mdTable(rows: string[][], head = HEAD, leftCols: number[] = [0]): string {
+  return [`| ${head.join(' | ')} |`, `|${head.map((_, i) => (leftCols.includes(i) ? ':---' : '---:')).join('|')}|`, ...rows.map((r) => `| ${r.join(' | ')} |`)].join('\n');
 }
 
 export interface Failure { severity: number; kind: string; case: string; seed: number; t: number; what: string; conf: number | null; family: string }

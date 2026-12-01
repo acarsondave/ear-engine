@@ -28,7 +28,7 @@ export const HIGHLIGHT_PAIRS: Array<[string, string]> = [['Em', 'C'], ['G', 'Em'
 export interface Plan { quick: boolean; base: number }
 const pick = <T,>(r: Rand, a: readonly T[]): T => a[Math.floor(r() * a.length)]!;
 
-export function listCases(base: number): CaseSpec[] {
+export function listCases(base: number, reps = 1): CaseSpec[] {
   const L: CaseSpec[] = [];
   // 1/2: lab synth + phone chain. Same musical content, increasing capture damage.
   for (const [phone, nQuick, nFull] of [['clean', 3, 6], ['room', 2, 5], ['snr30', 3, 6], ['snr20', 3, 6], ['snr10', 3, 6]] as const)
@@ -71,7 +71,14 @@ export function listCases(base: number): CaseSpec[] {
   for (let i = 0; i < CONFUSABLE.length; i++) for (let j = i + 1; j < CONFUSABLE.length; j++) addPair(CONFUSABLE[i]!, CONFUSABLE[j]!, hash(`q${CONFUSABLE[i]}${CONFUSABLE[j]}`) % 40 === 0);
   // 6: real audio
   L.push(...listRealCases(base, mk));
-  return L;
+  if (reps <= 1) return L;
+  // replicates: same scenario, fresh random draw (instrument, phone, player), only for synthetic families
+  const out = [...L];
+  for (const c of L) {
+    if (c.quick === undefined || c.family.startsWith('real') || c.family === 'anchor' || c.sub === 'other') continue;
+    for (let k = 1; k < reps; k++) { const id = `${c.id}#r${k}`; out.push({ ...c, id, seed: (hash(id) ^ Math.imul(base, 0x9e3779b1)) >>> 0, quick: false }); }
+  }
+  return out;
 }
 
 // ------------------------------------------------------------------ building
