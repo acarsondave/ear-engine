@@ -171,6 +171,8 @@ export interface VerifyOptions {
   poolRatio?: number;
   /** With a pool and a voiced target: a pool accept also needs pAccept at least this (default 0 = off; a known shape's strings must not contradict it). */
   poolMinAccept?: number;
+  /** With a pool: a 'wrong-chord' reject on a dominant rival (rival > 0.5 and >= poolRatio x the target's identity) is only issued from this checkpoint on (default 2; 1 = pre-m8). A half-heard slow strum can show a rival at checkpoint 1 that the full strum rules out. */
+  rejectFromCheckpoint?: number;
   /**
    * With a pool: "clear-margin" accept for quiet playing. When every rival is nearly ruled out (target pIdentity >= `poolClearRatio` x the
    * best rival's) a lower identity floor `poolClearMin` is enough, from the second checkpoint on, but only for a CLEAN spectrum: the voiced
@@ -185,13 +187,20 @@ export interface VerifyOptions {
   poolCleanForeign?: number;
   poolCleanContra?: number;
   /**
+   * Per-string presence gate for the clear-margin accept: a voiced string counts as absent when its presence (StringReport.presence) is under
+   * `poolCleanFloor`, and the accept needs fewer than `poolCleanAbsent` (a fraction of the voiced strings) absent. A quiet string leaves one or two
+   * strings low; a subset or power chord (C5 x35xxx for C) leaves most strings absent while the few notes it does play explain the sound.
+   */
+  poolCleanFloor?: number;
+  poolCleanAbsent?: number;
+  /**
    * String-level veto (strings.ts): before an accept is issued for a target with a known voicing, every string is checked for a wrong
    * note (one fret off) and every silent low string for an unwanted extra ring. A flagged strum becomes 'partial' (reason 'wrong-string',
    * `suspectStrings` says which) instead of 'accept'. false = off. Default: on.
    */
   stringVeto?: false | { model?: StringModel; wrongAt?: number; extraAt?: number; deferWrongAt?: number; deferExtraAt?: number };
 }
-export const DEFAULT_VERIFY = { acceptAt: [0.9, 0.85, 0.8], rejectBelow: 0.15, partialAt: 0.7, poolAcceptAt: [0.5, 0.35, 0.25], poolRatio: 2, poolMinAccept: 0, rejectFromCheckpoint: 2, poolClearMin: 0.1, poolClearRatio: 10, poolCleanCov: 0.72, poolCleanForeign: 0.15, poolCleanContra: 0.5, vetoWrongAt: 0.9, vetoExtraAt: 0.6, deferFrac: 0.4 };
+export const DEFAULT_VERIFY = { acceptAt: [0.9, 0.85, 0.8], rejectBelow: 0.15, partialAt: 0.7, poolAcceptAt: [0.5, 0.35, 0.25], poolRatio: 2, poolMinAccept: 0, rejectFromCheckpoint: 2, poolClearMin: 0.1, poolClearRatio: 10, poolCleanCov: 0.72, poolCleanForeign: 0.15, poolCleanContra: 0.5, poolCleanFloor: 0.1, poolCleanAbsent: 0.5, vetoWrongAt: 0.9, vetoExtraAt: 0.6, deferFrac: 0.4 };
 
 export function judge(ev: Pick<StrumEvidence, 'act' | 'residual' | 'noiseShare' | 'chroma'>, target: ChordTarget, models: VerifyModels = VERIFY_MODELS): Judgement {
   const { f, strings, mode } = featuresFor(ev.act, ev.residual, ev.noiseShare, target, ev.chroma);
@@ -279,7 +288,8 @@ class VoicingDecider {
         for (const r of rivals) rival = Math.max(rival, judge(ev, r, this.o.models).pIdentity);
         const pa = d.poolAcceptAt[Math.min(ev.checkpoint, d.poolAcceptAt.length - 1)]!;
         const clear = d.poolClearMin > 0 && ev.checkpoint >= 1 && j.pIdentity >= d.poolClearMin && j.pIdentity >= d.poolClearRatio * rival
-          && j.mode === 'voicing' && j.features[1]! >= d.poolCleanCov && j.features[2]! <= d.poolCleanForeign && j.features[24]! <= d.poolCleanContra;
+          && j.mode === 'voicing' && j.features[1]! >= d.poolCleanCov && j.features[2]! <= d.poolCleanForeign && j.features[24]! <= d.poolCleanContra
+          && j.strings.filter((s) => s.presence < d.poolCleanFloor).length < d.poolCleanAbsent * j.strings.length;
         if ((j.pIdentity >= pa || clear) && j.pIdentity >= d.poolRatio * rival && (j.mode !== 'voicing' || j.pAccept >= d.poolMinAccept)) { const r = this.accept(ev, j, j.pIdentity); if (r || this.deferred) return r; }
         if (ev.checkpoint >= (d.rejectFromCheckpoint ?? 1) && rival > 0.5 && rival >= d.poolRatio * j.pIdentity) return (this.result = this.mk(ev, j, 'reject', rival, 'wrong-chord'));
       }
