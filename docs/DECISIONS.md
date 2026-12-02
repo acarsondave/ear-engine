@@ -60,3 +60,23 @@ All numbers: `node packages/bench/dist/src/lopo.js` (leave-one-player-out over t
 - **Alternative grips** (`ALTERNATE_SHAPES`, opt in with `targetFromName(.., {alternates: true})`): a displayed shape also accepts the listed grips (chord tones only, correct bass). G 320003/3x0003/320033/3x0033, C x32010/332010, D xx0232/200232, A x02220/002220, Am x02210/002210. The decider scores every voicing and takes the best. An open string the shape mutes that is NOT in the list (C with low E open) is still a named fault.
 - **Suspects carry the competing pitch** (`altMidi`): lets an adapter tell "this is a note the previous chord left ringing" from a real fault.
 - Not changed: models, thresholds, LOPO path (see HANDOFF-m6 for numbers).
+
+## M8 (branch m8): strums held back on very quiet strings and nylon-sloppy playing
+Bench: `robust.mjs` (9 chords x 12 takes, shapes passed = veto on vs off). Starting point (m6): weak10 97 (off 106), nylonSloppy 86 (off 98).
+
+| Cause | Seen in | Mechanism | Fix |
+|---|---|---|---|
+| 1. A slow strum is cut by its own later strings | nylonSloppy, sloppy | Every onset cut the open strum; the later strings of a 20-50 ms strum triggered a "new strike", so the first strum's window ended before all strings had sounded and the new one started mid-strum | `mergeSec` (listener.ts): an onset within 0.14 s of the open strum's last onset continues it; remaining checkpoints count from the new onset, window = newest 4096 samples |
+| 2. Pool accept floor too high for a quiet string | weak10 D, G, F (one string at gain 0.1) | The quiet string drags pIdentity under the checkpoint floor (0.5/0.35/0.25) while the rest of the spectrum is clean and every rival is ~0; verdict ends 'unclear/ambiguous' with a missing note | Clear-margin accept (verify.ts): from cp1, pIdentity >= 0.1, >= 10x the best rival, voiced target, coverage >= 0.72, foreign <= 0.15, contra <= 0.5. A wrong shape that lacks a string leaves foreign/contra energy and fails it |
+| 3. Early wrong-chord reject on a half-heard strum | nylonSloppy Em (rival C scores high at cp1 while the strum is still arriving) | reject at cp1 on `rival > 0.5 && rival >= 2x pId` | `rejectFromCheckpoint: 2` (reject needs cp2; accept paths unchanged) |
+
+Never marks the user wrong on 'unclear': the new paths only add accepts (cause 2) or delay a reject (cause 3). Nothing turns unclear into reject.
+
+Rejected variants: `mergeSec` 0.22 gives weak10 105 / nylonSloppy 94 but a decay re-trigger ~0.15 s after a clean strike then delays accept to 0.43 s (verify test "accepted quickly", latency <= 0.3 s, fails); 0.16 and 0.18 fail it too; 0.10 gives 104 / 90. Merge without moving the checkpoints: a clean G is rejected. An unpenalised (no L1) refit of the string model to read faint strings (`faint()`) was tried and dropped: unused by the final fix.
+
+Not pursued: nylonSloppy Em (4/8 -> 1/5 passes, remaining misses are wrong-chord rejects with rival C high). Loosening the reject further trades against adversarial wrong-chord credits; left open.
+
+Research actually read: https://c4dm.eecs.qmul.ac.uk/downloads (Stowell & Plumbley adaptive whitening page) and https://dafx.de/paper-archive/2013/papers/09.dafx2013_submission_12.pdf (onset detection survey). The Stowell & Plumbley 2007 ICMC PDF returned 404 and a Surrey repository link was only seen as a search hit, so neither was read. Adaptive whitening was not implemented; the cause is merge/threshold logic, not onset sensitivity.
+
+Numbers (veto on / off, passes of 108), m6 -> m8: sloppy 104/102 -> 104/103; upAlt 108 -> 108; detG15, detGm15, detG30 108 -> 108; str10 108 -> 108; str20 107 -> 108; oneOff25 108 -> 108; weak30 108 -> 108; **weak10 97/106 -> 104/106**; missHigh 84 -> 84; missLow 108 -> 108; nylon 96 -> 96; **nylonSloppy 86/98 -> 90/99**; phone 108 -> 108; realistic 103/101 -> 104/104. The "off" column moves by a few because the listener change also applies without shapes.
+Adversarial (adv.mjs, 208 wrong-shape cases): credited cases unchanged vs m6 (C muted 1 credit, D conf:Dmaj7 2 credits = 3 credits in 2 cases); wrong-shape escapes 490 -> 488; legit 56/72 unchanged. Rotation (rotadv.mjs, 105 common rows): wrong credits 169 (m6) -> 100, no row worse; off-ring chord rows (`chord:*`, 152 rows) credited 0. One-Minute Changes (exp1.mjs): output identical to the earlier reference; C<->G 20/20 at 1.0 s, 18/20 at 0.6 s (as before). Engine tests 64/64, tsc clean.
