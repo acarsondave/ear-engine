@@ -44,19 +44,6 @@ export interface StrumListenerOptions {
   /** Flux peak threshold = floor + k * running mean. Defaults fitted by the bench. */
   fluxK?: number;
   fluxFloor?: number;
-  /**
-   * A new onset this close after the previous one (and before that strum's last checkpoint) is a later string of the SAME slow strum, not a new
-   * strike: the open strum keeps its first onset, and its remaining checkpoints are counted from the new onset so the window covers every
-   * string. 0 = off (every onset cuts the open strum, the pre-m8 behaviour). Default 0.14 s (a decay re-trigger ~0.15 s after a clean strike must not delay that strum; see M8).
-   */
-  mergeSec?: number;
-  /**
-   * A merge also needs the new onset to be no stronger than the open strum's first one (flux peak <= mergeFlux x its peak): later strings of a
-   * strum add less than the first attack, while a genuine second strike (or the first strike after a decay re-trigger that cut the old strum)
-   * is as strong or stronger and must start its own strum. Without it a re-trigger at +0.15 s followed by a real strike at +0.30 s chained
-   * into one strum and the strike was lost. Default 1; Infinity = merge on timing alone.
-   */
-  mergeFlux?: number;
   /** Seconds subtracted from detected onsets (flux frame lag). */
   onsetShiftSec?: number;
   /** Refractory period between strums, seconds. */
@@ -75,7 +62,7 @@ export interface StrumListenerOptions {
 }
 
 export const DEFAULT_LISTENER = {
-  checkpoints: [0.12, 0.19, 0.28], skipSec: 0.012, minWindowSec: 0.07, fluxK: 2.0, fluxFloor: 0.5, onsetShiftSec: 0.02, refractorySec: 0.15, minRise: 1, minSnrDb: 0, sustainSec: 0.5, activeRatio: 3, mergeSec: 0.10, mergeFlux: 1,
+  checkpoints: [0.12, 0.19, 0.28], skipSec: 0.012, minWindowSec: 0.07, fluxK: 2.0, fluxFloor: 0.5, onsetShiftSec: 0.02, refractorySec: 0.15, minRise: 1, minSnrDb: 0, sustainSec: 0.5, activeRatio: 3,
 };
 
 const ODF_FRAME = 512, ODF_HOP = 128, ODF_GAMMA = 30;
@@ -86,8 +73,7 @@ function median(v: number[]): number {
   return s.length ? s[s.length >> 1]! : 0;
 }
 
-/** `anchor`: sample index of the newest onset merged into this strum (a slow strum's later strings); checkpoints count from it. */
-interface PendingStrum { onsetIdx: number; done: number; cut?: number; sustain?: boolean; anchor?: number; peak?: number }
+interface PendingStrum { onsetIdx: number; done: number; cut?: number; sustain?: boolean }
 
 export class StrumListener {
   readonly fsInt: number;
@@ -234,14 +220,9 @@ export class StrumListener {
           const onsetIdx = this.odfStartBuf[tb & ODF_MASK]! + Math.round(this.opts.onsetShiftSec * this.fsInt);
           this.lastOnsetIdx = idx;
           this.lastTrigIdx = onsetIdx;
-          // A later string of a slow strum continues the open strum (see mergeSec); anything else is a new strike that cuts the open one.
-          const mergeN = Math.round(this.opts.mergeSec * this.fsInt);
-          const open = this.pending.find((p) => p.cut === undefined && !p.sustain && onsetIdx - (p.anchor ?? p.onsetIdx) <= mergeN && onsetIdx - p.onsetIdx <= 2 * mergeN && v <= this.opts.mergeFlux * (p.peak ?? 0));
-          if (open) open.anchor = onsetIdx;
-          else {
-            for (const p of this.pending) if (p.cut === undefined) p.cut = onsetIdx;
-            this.pending.push({ onsetIdx, done: 0, peak: v });
-          }
+          // the new strum cuts any open one
+          for (const p of this.pending) if (p.cut === undefined) p.cut = onsetIdx;
+          this.pending.push({ onsetIdx, done: 0 });
           this.service(out, false);
         }
       }
@@ -277,7 +258,7 @@ export class StrumListener {
     for (const p of this.pending) {
       let alive = true;
       while (p.done < o.checkpoints.length) {
-        const cpIdx = (p.anchor ?? p.onsetIdx) + Math.round(o.checkpoints[p.done]! * this.fsInt);
+        const cpIdx = p.onsetIdx + Math.round(o.checkpoints[p.done]! * this.fsInt);
         const endAvail = p.cut !== undefined ? Math.min(cpIdx, p.cut - Math.round(0.004 * this.fsInt)) : cpIdx;
         const ready = this.n >= cpIdx || (p.cut !== undefined && this.n >= p.cut) || flush;
         if (!ready) break;
@@ -293,10 +274,9 @@ export class StrumListener {
 
   private evidence(p: PendingStrum, cp: number, end: number, cut: boolean): StrumEvidence {
     const o = this.opts;
-    let start = p.onsetIdx + Math.round(o.skipSec * this.fsInt);
+    const start = p.onsetIdx + Math.round(o.skipSec * this.fsInt);
     let L = Math.min(4096, end - start);
     L = Math.floor(L / 128) * 128;
-    if (end - start > 4096) start = end - L; // a merged slow strum: keep the newest 4096 samples, which still hold every string
     const base = { onsetTime: p.onsetIdx / this.fsInt, time: end / this.fsInt, checkpoint: cp, cut, ...(p.sustain ? { sustain: true } : {}) };
     if (L < Math.round(o.minWindowSec * this.fsInt) || L < 512) {
       return { ...base, windowSec: Math.max(0, L) / this.fsInt, act: new Float64Array(SAL_NOTES), chroma: new Float64Array(12), residual: 1, noiseShare: 1, snrDb: -99, weak: true };

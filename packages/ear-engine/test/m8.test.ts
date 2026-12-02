@@ -1,8 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { StrumDecider, DEFAULT_VERIFY, SAL_MIDI_MIN, SAL_NOTES, targetFromName, voicingFromFrets, GUITAR_SHAPES, type StrumEvidence, type ChordTarget, type VerifyOptions } from '../src/index.js';
-import { StrumListener, DEFAULT_LISTENER } from '../src/chords/listener.js';
-import { chunks, concat, lcg, mix, noise, pluck } from './synth.js';
 
 const SR = 44100;
 const hz = (m: number): number => 440 * 2 ** ((m - 69) / 12);
@@ -44,7 +42,8 @@ test('verify: defaults carry the m8 clear-margin and checkpoint settings', () =>
   assert.equal(DEFAULT_VERIFY.poolClearMin, 0.1);
   assert.equal(DEFAULT_VERIFY.poolClearRatio, 10);
   assert.equal(DEFAULT_VERIFY.poolCleanFloor, 0.1);
-  assert.equal(DEFAULT_VERIFY.poolCleanAbsent, 0.5);
+  assert.equal(DEFAULT_VERIFY.poolCleanAbsent, 0.3);
+  assert.equal(DEFAULT_VERIFY.poolCleanPcFloor, 0, 'the pitch-class check is opt-in (see DECISIONS M8)');
 });
 
 test('verify: clear-margin accept credits a clean spectrum with one quiet or absent string, from checkpoint 1', () => {
@@ -63,11 +62,18 @@ test('verify: the C power chord (x35xxx) is NOT accepted as C; only the per-stri
 });
 
 test('verify: the gate counts absent strings against poolCleanFloor and poolCleanAbsent', () => {
-  // two of five strings absent is still < 0.5 x 5 -> accept; three of five is not
-  const two = { 48: 1, 52: 1, 55: 1 }, three = { 48: 1, 52: 1 };
-  assert.deepEqual(run(two, CLEAR_ONLY), [null, 'accept']);
-  assert.deepEqual(run(three, CLEAR_ONLY), [null, null, null]);
-  assert.deepEqual(run(two, { ...CLEAR_ONLY, poolCleanAbsent: 0.4 }), [null, null, null], 'stricter fraction blocks two of five');
+  // one of five strings absent is < 0.3 x 5 -> accept; two of five is not (this is the C5 x355xx case: its two C-chord pitches are on 3 strings)
+  const one = { 48: 1, 52: 1, 55: 1, 60: 1 }, two = { 48: 1, 52: 1, 55: 1 };
+  assert.deepEqual(run(one, CLEAR_ONLY), [null, 'accept']);
+  assert.deepEqual(run(two, CLEAR_ONLY), [null, null, null]);
+  assert.deepEqual(run(two, { ...CLEAR_ONLY, poolCleanAbsent: 0.5 }), [null, 'accept'], 'the earlier 0.5 let two of five through');
+});
+
+test('verify: poolCleanPcFloor (opt-in) blocks a chord whose third/fifth pitch class is (nearly) missing', () => {
+  const noFifth = { 48: 1, 52: 1, 55: 0.2, 60: 1, 64: 1 }; // the only G string quiet (presence ~0.2)
+  assert.deepEqual(run(noFifth, CLEAR_ONLY), [null, 'accept'], 'default: one absent string passes');
+  assert.deepEqual(run(noFifth, { ...CLEAR_ONLY, poolCleanPcFloor: 0.3 }), [null, null, null]);
+  assert.deepEqual(run(cWithWeakString(0), { ...CLEAR_ONLY, poolCleanPcFloor: 0.3 }), [null, 'accept'], 'a missing string whose pitch class sounds elsewhere is fine');
 });
 
 test('verify: rejectFromCheckpoint holds a dominant-rival reject back until that checkpoint', () => {
@@ -78,61 +84,4 @@ test('verify: rejectFromCheckpoint holds a dominant-rival reject back until that
   assert.deepEqual(run(amps, { rejectFromCheckpoint: 1 }), [null, 'reject']);
   assert.deepEqual(run(amps, { rejectFromCheckpoint: 2 }), [null, null, 'reject']);
   assert.deepEqual(run(amps), [null, null, 'reject'], 'default is 2');
-});
-
-// ---------------------------------------------------------------- listener: mergeSec, mergeFlux
-
-/** A strum of `notes` (MIDI): later strings `gap` s apart (+ up to `jit` s random per string), each string a decaying pluck. */
-function strum(notes: number[], gap: number, jit: number, seed: number, amp: number, sec: number): Float32Array {
-  const R = lcg(seed);
-  const parts = notes.map((m, i) => concat(new Float32Array(Math.round((i * gap + R() * jit) * SR)), pluck(hz(m), sec, SR, 11 + m, 0.9985).x.map((v, k) => v * Math.min(1, k / (0.003 * SR)))));
-  const len = Math.max(...parts.map((p) => p.length));
-  return mix(...parts.map((p) => concat(p, new Float32Array(len - p.length)))).map((v) => v * amp);
-}
-/** Onset times of the strikes (checkpoint-0 events) the listener reports. */
-function strikes(x: Float32Array, opts: Partial<typeof DEFAULT_LISTENER> = {}): number[] {
-  const L = new StrumListener({ sampleRate: SR, ...opts });
-  const on: number[] = [];
-  for (const c of chunks(x, 1024)) for (const e of L.push(c)) if (e.checkpoint === 0 && !e.sustain) on.push(e.onsetTime);
-  for (const e of L.flush()) if (e.checkpoint === 0 && !e.sustain) on.push(e.onsetTime);
-  return on;
-}
-const G = voicingFromFrets(GUITAR_SHAPES['G']!), CV = voicingFromFrets(GUITAR_SHAPES['C']!);
-/** noise bed + strum `a` at 0.4 s + strum `b` `sp` s later */
-function twoStrums(sp: number, gap: number, seed: number): Float32Array {
-  const a = strum(G, gap, 0.01, seed, 0.4, 0.5), b = strum(CV, gap, 0.01, seed + 9, 0.5, 1.0);
-  const x = noise(2.2, SR, 0.002, 5);
-  for (let i = 0; i < a.length; i++) x[Math.round(0.4 * SR) + i]! += a[i]!;
-  for (let i = 0; i < b.length && Math.round((0.4 + sp) * SR) + i < x.length; i++) x[Math.round((0.4 + sp) * SR) + i]! += b[i]!;
-  return x;
-}
-
-test('listener: defaults', () => {
-  assert.equal(DEFAULT_LISTENER.mergeSec, 0.1);
-  assert.equal(DEFAULT_LISTENER.mergeFlux, 1);
-});
-
-test('listener: mergeSec merges a later string of a slow strum into the open strum; 0 cuts every onset', () => {
-  const x = concat(noise(0.4, SR, 0.002, 5), strum(G, 0.03, 0.01, 1, 0.5, 1.0), noise(0.6, SR, 0.002, 5));
-  const cut = strikes(x, { mergeSec: 0 }), merged = strikes(x, { mergeSec: 0.14 });
-  assert.equal(cut.length, 3, `cut ${cut}`);
-  assert.equal(merged.length, 2, `merged ${merged}`);
-  assert.equal(merged[0], cut[0], 'the merged strum keeps its first onset');
-});
-
-test('listener: mergeFlux 0 means nothing is weak enough to merge', () => {
-  const x = concat(noise(0.4, SR, 0.002, 5), strum(G, 0.03, 0.01, 1, 0.5, 1.0), noise(0.6, SR, 0.002, 5));
-  assert.deepEqual(strikes(x, { mergeSec: 0.14, mergeFlux: 0 }), strikes(x, { mergeSec: 0 }));
-});
-
-test('listener: a real second strike 0.30 s later is its own strike (a re-trigger + strike must not chain into one strum)', () => {
-  // seeds where timing-only merging (mergeFlux Infinity, mergeSec 0.14) chains the re-trigger at +0.15 and the strike at +0.30 and loses the strike
-  for (const seed of [2, 4]) {
-    const x = twoStrums(0.3, 0.02, seed);
-    const has = (o: Partial<typeof DEFAULT_LISTENER>) => strikes(x, o).some((t) => Math.abs(t - 0.7) < 0.06);
-    assert.equal(has({ mergeSec: 0 }), true, `seed ${seed}: cut baseline`);
-    assert.equal(has({ mergeSec: 0.14, mergeFlux: Infinity }), false, `seed ${seed}: timing-only merge loses the strike (the bug)`);
-    assert.equal(has({ mergeSec: 0.14 }), true, `seed ${seed}: flux rule keeps it`);
-    assert.equal(has({}), true, `seed ${seed}: defaults keep it`);
-  }
 });

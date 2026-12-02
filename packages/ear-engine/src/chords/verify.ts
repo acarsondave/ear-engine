@@ -194,13 +194,19 @@ export interface VerifyOptions {
   poolCleanFloor?: number;
   poolCleanAbsent?: number;
   /**
+   * Pitch-class check for the clear-margin accept: every distinct pitch class of the voiced chord (root, third, fifth...) needs at least one string
+   * whose presence reaches this floor. Catches a shape whose third is missing even though the fret repeats another chord note (C5 x355xx for C).
+   * 0 = off.
+   */
+  poolCleanPcFloor?: number;
+  /**
    * String-level veto (strings.ts): before an accept is issued for a target with a known voicing, every string is checked for a wrong
    * note (one fret off) and every silent low string for an unwanted extra ring. A flagged strum becomes 'partial' (reason 'wrong-string',
    * `suspectStrings` says which) instead of 'accept'. false = off. Default: on.
    */
   stringVeto?: false | { model?: StringModel; wrongAt?: number; extraAt?: number; deferWrongAt?: number; deferExtraAt?: number };
 }
-export const DEFAULT_VERIFY = { acceptAt: [0.9, 0.85, 0.8], rejectBelow: 0.15, partialAt: 0.7, poolAcceptAt: [0.5, 0.35, 0.25], poolRatio: 2, poolMinAccept: 0, rejectFromCheckpoint: 2, poolClearMin: 0.1, poolClearRatio: 10, poolCleanCov: 0.72, poolCleanForeign: 0.15, poolCleanContra: 0.5, poolCleanFloor: 0.1, poolCleanAbsent: 0.5, vetoWrongAt: 0.9, vetoExtraAt: 0.6, deferFrac: 0.4 };
+export const DEFAULT_VERIFY = { acceptAt: [0.9, 0.85, 0.8], rejectBelow: 0.15, partialAt: 0.7, poolAcceptAt: [0.5, 0.35, 0.25], poolRatio: 2, poolMinAccept: 0, rejectFromCheckpoint: 2, poolClearMin: 0.1, poolClearRatio: 10, poolCleanCov: 0.72, poolCleanForeign: 0.15, poolCleanContra: 0.5, poolCleanFloor: 0.1, poolCleanAbsent: 0.3, poolCleanPcFloor: 0, vetoWrongAt: 0.9, vetoExtraAt: 0.6, deferFrac: 0.4 };
 
 export function judge(ev: Pick<StrumEvidence, 'act' | 'residual' | 'noiseShare' | 'chroma'>, target: ChordTarget, models: VerifyModels = VERIFY_MODELS): Judgement {
   const { f, strings, mode } = featuresFor(ev.act, ev.residual, ev.noiseShare, target, ev.chroma);
@@ -289,7 +295,8 @@ class VoicingDecider {
         const pa = d.poolAcceptAt[Math.min(ev.checkpoint, d.poolAcceptAt.length - 1)]!;
         const clear = d.poolClearMin > 0 && ev.checkpoint >= 1 && j.pIdentity >= d.poolClearMin && j.pIdentity >= d.poolClearRatio * rival
           && j.mode === 'voicing' && j.features[1]! >= d.poolCleanCov && j.features[2]! <= d.poolCleanForeign && j.features[24]! <= d.poolCleanContra
-          && j.strings.filter((s) => s.presence < d.poolCleanFloor).length < d.poolCleanAbsent * j.strings.length;
+          && j.strings.filter((s) => s.presence < d.poolCleanFloor).length < d.poolCleanAbsent * j.strings.length
+          && (d.poolCleanPcFloor <= 0 || [...new Set(j.strings.map((s) => s.midi % 12))].every((pc) => j.strings.some((s) => s.midi % 12 === pc && s.presence >= d.poolCleanPcFloor)));
         if ((j.pIdentity >= pa || clear) && j.pIdentity >= d.poolRatio * rival && (j.mode !== 'voicing' || j.pAccept >= d.poolMinAccept)) { const r = this.accept(ev, j, j.pIdentity); if (r || this.deferred) return r; }
         if (ev.checkpoint >= (d.rejectFromCheckpoint ?? 1) && rival > 0.5 && rival >= d.poolRatio * j.pIdentity) return (this.result = this.mk(ev, j, 'reject', rival, 'wrong-chord'));
       }
