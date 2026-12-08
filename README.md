@@ -1,13 +1,13 @@
 # ear-engine
 
 An open music-detection engine, built one measured step at a time. Goal: a reusable backbone for apps that need to hear
-what a person sings or plays — starting from [Spotify's Basic Pitch](https://github.com/spotify/basic-pitch) (Apache-2.0) and
+what a person sings or plays, starting from [Spotify's Basic Pitch](https://github.com/spotify/basic-pitch) (Apache-2.0) and
 adding what real-instrument research shows is missing.
 
-**Status: everything described here is on `main`: M0 foundation, the realtime pitch track, the M1 accuracy work, and closed-set chord verification for drills (chords-1, chords-2).** A foundation with real held-out guitar measurements, not a finished recogniser. It does not recognise "any instrument"; every number below is GuitarSet (acoustic guitar, 6 players, mic recordings) and says nothing about other instruments or voices.
+**Status: everything described here is on `main`: M0 foundation, the realtime pitch track, the M1 accuracy work, and closed-set chord verification for drills (chords-1, chords-2).** A foundation with real held-out guitar measurements, not a finished recogniser. It does not recognise "any instrument" yet; every number below is GuitarSet (acoustic guitar, 6 players, mic recordings) and says nothing about other instruments or voices.
 
 ## Principles
-- **Uncertainty is data.** Every event has `confidence` and `confidenceKind` (what that number actually is — none is a calibrated probability yet). The engine can **abstain** ("silence", "aperiodic", "too-short"…) which is different from "nothing there".
+- **Uncertainty is data.** Every event has `confidence` and `confidenceKind` (what that number actually is; none is a calibrated probability yet). The engine can **abstain** ("silence", "aperiodic", "too-short"…) which is different from "nothing there".
 - **Continuous information is kept.** Notes carry a cents contour, not just a MIDI integer; `quantisationCents` says how coarse the source is.
 - **Evidence ≠ interpretation.** Raw detection events are separate from checks ("is this the target?") built on top.
 - **Measured, version-pinned.** The model is SHA256-pinned; `npm run bench` records versions, fixture hashes and parameters.
@@ -25,7 +25,7 @@ adding what real-instrument research shows is missing.
 The core entry (`ear-engine`) imports nothing from `node:` (a test walks its import graph), so the pitch tracker, checks and chord verifier run in the browser. File IO and the onnxruntime-node adapter live in `ear-engine/node`. There is no browser ONNX runtime yet, so the polyphonic model does not run in the browser. The source is erasable-syntax-only TypeScript so consumers can vendor it.
 
 ## Real-time pitch (realtime track)
-Measured in `packages/realtime-bench/results/realtime.json` (synthetic signals plus a few real recordings; node v26.12.1): window 46.4 ms, hop 11.6 ms, first correct frame median 29.6 ms (max 41.2, n=11), CPU 0.062 ms per frame. On one real guitar recording the voiced-and-correct share is 79.8%. Details, the Daily Fret detector comparison and the limits are in that file and `HANDOFF-realtime.md`. It tracks one pitch at a time; the voice preset is untuned.
+Measured in `packages/realtime-bench/results/realtime.json` (synthetic signals plus a few real recordings; node v26.12.1): window 46.4 ms, hop 11.6 ms, first correct frame median 29.6 ms (max 41.2, n=11), CPU 0.062 ms per frame. On one real guitar recording the voiced-and-correct share is 79.8%. Details, the Daily Fret detector comparison and the limits are in that file. It tracks one pitch at a time; the voice preset is untuned.
 
 ## Measured on GuitarSet (M1)
 Data: GuitarSet (CC BY 4.0, Zenodo 3371780), 72 mic excerpts, 12 per player. **Dev = players 00-02 (parameters were chosen here); held-out = players 03-05 (scored only).** Fetch + checksums: `python3 scripts/fetch-guitarset.py`, then `npm run bench` (prints both splits; writes `packages/bench/results/guitarset.json`). Scoring: onset ±50 ms and pitch ±50 cents, one-to-one matching, all strings merged.
@@ -110,7 +110,6 @@ const result = await transcribe(mono, sampleRate, await createNodeRuntime());
 Each step ships with a bench row and a documented failure list before it is called done.
 
 ## Handoff notes
-`HANDOFF.md` (M0), `HANDOFF-realtime.md`, `HANDOFF-accuracy.md`, `HANDOFF-chords.md` are working notes written at each stage; `docs/DECISIONS.md` is the current record of what was kept and rejected.
 
 ## Licence
-Apache-2.0 (see LICENSE, NOTICE). Includes the unmodified Basic Pitch ONNX model (Apache-2.0, Spotify AB). Fixtures are CC BY 4.0 excerpts — see `fixtures/PROVENANCE.md`.
+Apache-2.0 (see LICENSE, NOTICE). Includes the unmodified Basic Pitch ONNX model (Apache-2.0, Spotify AB). Fixtures are CC BY 4.0 excerpts; see `fixtures/PROVENANCE.md`.
