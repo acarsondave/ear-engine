@@ -9,8 +9,8 @@ Credit the chord the player meant whenever the notes that define it are present.
 ## What earns credit
 
 - The target chord with all of its chord tones, in any normal open voicing.
-- The target with an **extra open string that is a chord tone**. Examples: D with the open A ringing (x00232), Dm with the open A (x00231), C with the open low E (032010). These are credited on the first strum. They do not wait for the old three-strike "stuck" escape. The tip reads "Got it · next time mute the A string".
-- The target with **one string out of tune**, provided the note is still nearer the right semitone than the neighbouring one (within about 48 cents). The chord is credited and the tip reads "Got it · tune the high e string". Strumming from the wrong string also counts when the extra note is a chord tone.
+- The target with an **extra open string that is a chord tone**. Examples: D with the open A ringing (x00232), Dm with the open A (x00231), C with the open low E (032010). The tip reads "Got it · next time mute the A string". The goal is credit on the first strum. **Today it is still credited only on the third such strum** (the stuck escape). The reason: the string model reports an extra string by its open pitch, so it cannot yet tell an open A from a fretted A#. A first-strum credit built on that report put Fmaj7 down as Am and Bbmaj7 as Dm (review of 16 Dec, 16 of 16 against 7 of 16 on main). That step waits until the engine measures the pitch the extra string actually sounds.
+- The target with **one string out of tune**, provided the note is still nearer the right semitone than the neighbouring one (within about 48 cents). The chord is credited and the tip reads "Got it · tune the high e string". Strumming from the wrong string is treated the same way when the extra note is a chord tone, with the same caveat as above.
 - A quiet strum, a hot or clipped input, or a strum on a different mic route (44.1 or 48 kHz) is credited when the chord tones are present. Level is never a reason to fail a chord.
 
 ## What earns a tip, with no credit ("Almost · ...")
@@ -34,4 +34,9 @@ The quality (major or minor) is the one thing we never relax, because confusing 
 - On fresh D strums that the built-in detector also heard as D, the engine credited 90 and rejected 166 as "wrong-chord" at about 0.99 confidence. Synthetic repro: the same D with **only the high e string 35 to 50 cents flat** is rejected 100% as Dm. D's only third is the F# on that string, and the salience fit (semitone atoms with a single global tuning offset) splits a flat F# between F and F#, so Dm wins. Every other chord tested (Dm, A, G, C, Am, Em, E) survives any single string 50 cents off.
 - Dm Chord Perfect held back 49 strums as "partial wrong-string" because of a ringing open A. 18 of them were credited only through the three-strike stuck escape.
 
-Fix: `chords/third.ts` (third tie-break, nearest semitone decides, only when the parallel chord is in the pool) and the adapters' first-strum credit for chord-tone extras.
+Fix shipped in chords-5: `chords/third.ts` (third tie-break, nearest semitone decides, only when the parallel chord is in the pool).
+
+## Known gaps (same on chords-4 and chords-5)
+
+- Am played with its B-string C 35 to 45 cents sharp can be credited as A, and Em with its G string sharp as E. The tie-break skips B- and G-string thirds at the 0.17 s checkpoint where those accepts happen, because there are too few cycles there to place the pitch. Next step: a longer-window measurement for those strings.
+- First-strum credit for chord-tone extras needs a pitch check of the extra string (see above).
