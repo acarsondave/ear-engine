@@ -1,0 +1,37 @@
+# Chord strictness policy
+
+Decided 16 Dec 2026 after the owner's laptop sessions (Daily Fret build 9248a85). It applies to every app that uses the chord verifier, which today means Daily Fret and Arpely.
+
+## The rule in one line
+
+Credit the chord the player meant whenever the notes that define it are present. Show a tip for anything a teacher would mention but not mark down. Never credit a different chord.
+
+## What earns credit
+
+- The target chord with all of its chord tones, in any normal open voicing.
+- The target with an **extra open string that is a chord tone**. Examples: D with the open A ringing (x00232), Dm with the open A (x00231), C with the open low E (032010). These are credited on the first strum. They do not wait for the old three-strike "stuck" escape. The tip reads "Got it · next time mute the A string".
+- The target with **one string out of tune**, provided the note is still nearer the right semitone than the neighbouring one (within about 48 cents). The chord is credited and the tip reads "Got it · tune the high e string". Strumming from the wrong string also counts when the extra note is a chord tone.
+- A quiet strum, a hot or clipped input, or a strum on a different mic route (44.1 or 48 kHz) is credited when the chord tones are present. Level is never a reason to fail a chord.
+
+## What earns a tip, with no credit ("Almost · ...")
+
+- One fretted note that is wrong but does not turn the chord into another chord, such as a buzzing or a half-muted string. After three strums in a row with the same fault the strum is credited anyway with the tip. This is the existing stuck escape, so nobody gets locked out of a drill.
+
+## What is a real miss
+
+- **The wrong chord.** That includes the parallel major or minor: Dm played for D, D for Dm, Am for A, Em for E. This holds even when the third is a little out of tune, as long as it is nearer the other chord's third. These strums never count. They are the whole point of the drill.
+- A missing third, such as D played as xx023x (a D5 power chord). With no third, the quality cannot be judged, so the strum is not credited.
+- A non-chord-tone extra (for example a low E under a D chord) or a wrong fret that adds a foreign note.
+
+## Why this line
+
+Yousician, Fender Play and Simply Guitar all grade a chord on whether the chord sounds, not on how clean each string is. Partial and messy strums pass, and string hygiene becomes coaching rather than a fail. Simply Guitar and Yousician still fail the wrong chord. The owner's brief was "fun, not rigid, but never credit the wrong chord", and we match that.
+
+The quality (major or minor) is the one thing we never relax, because confusing D with Dm is the mistake a beginner most needs to hear about. Everything else that a teacher would wave through, we wave through with a tip.
+
+## Measured cause behind this policy (16 Dec 2026 export)
+
+- On fresh D strums that the built-in detector also heard as D, the engine credited 90 and rejected 166 as "wrong-chord" at about 0.99 confidence. Synthetic repro: the same D with **only the high e string 35 to 50 cents flat** is rejected 100% as Dm. D's only third is the F# on that string, and the salience fit (semitone atoms with a single global tuning offset) splits a flat F# between F and F#, so Dm wins. Every other chord tested (Dm, A, G, C, Am, Em, E) survives any single string 50 cents off.
+- Dm Chord Perfect held back 49 strums as "partial wrong-string" because of a ringing open A. 18 of them were credited only through the three-strike stuck escape.
+
+Fix: `chords/third.ts` (third tie-break, nearest semitone decides, only when the parallel chord is in the pool) and the adapters' first-strum credit for chord-tone extras.

@@ -22,6 +22,8 @@ import type { ChordTarget } from './voicings.js';
 import { StringVeto, type SuspectString, type StringModel } from './strings.js';
 import { STRING_MODEL } from './strings-model.js';
 import { VERIFY_MODELS, type VerifyModels } from './verify-model.js';
+import { thirdTieBreak, type ThirdTieBreakOptions, type DetunedNote } from './third.js';
+export { thirdTieBreak, parallelStep, DEFAULT_THIRD_TIE_BREAK, type ThirdTieBreakOptions, type DetunedNote } from './third.js';
 
 // ---------------------------------------------------------------- judging
 
@@ -205,6 +207,13 @@ export interface VerifyOptions {
    * `suspectStrings` says which) instead of 'accept'. false = off. Default: on.
    */
   stringVeto?: false | { model?: StringModel; wrongAt?: number; extraAt?: number; deferWrongAt?: number; deferExtraAt?: number };
+  /**
+   * Third tie-break (third.ts): with a voiced target whose pool holds its parallel major/minor, a third string measured out of tune toward
+   * the rival's third but still nearer its own is judged as the target's third (and the string veto does not call that string a wrong
+   * note); the verdict then carries `detuned`. One nearer the rival's third is judged as the rival's (the parallel chord, out of tune
+   * toward the target, is not the target). false = off. Default: on.
+   */
+  thirdTieBreak?: false | ThirdTieBreakOptions;
 }
 export const DEFAULT_VERIFY = { acceptAt: [0.9, 0.85, 0.8], rejectBelow: 0.15, partialAt: 0.7, poolAcceptAt: [0.5, 0.35, 0.25], poolRatio: 2, poolMinAccept: 0, rejectFromCheckpoint: 2, poolClearMin: 0.1, poolClearRatio: 10, poolCleanCov: 0.72, poolCleanForeign: 0.15, poolCleanContra: 0.5, poolCleanFloor: 0.1, poolCleanAbsent: 0.3, poolCleanPcFloor: 0, vetoWrongAt: 0.9, vetoExtraAt: 0.6, deferFrac: 0.4 };
 
@@ -232,6 +241,8 @@ export interface StrumVerdict {
   reason: 'ok' | 'wrong-chord' | 'strings-missing' | 'wrong-string' | 'too-quiet' | 'too-short' | 'ambiguous';
   /** String-level suspects (strings.ts), most confident first; present on 'wrong-string' partials (and on accepts that carried a sub-threshold suspect is NOT reported). */
   suspectStrings?: SuspectString[];
+  /** Accepts only: voiced third strings the third tie-break measured out of tune (a "tune this string" hint). */
+  detuned?: DetunedNote[];
   /** 'strike': a detected strum; 'sustain': a chord sounding with no detected strike (see StrumListenerOptions.sustainSec). */
   source: 'strike' | 'sustain';
   /** Stream time (s) at which the player changed to / struck this chord: the detected strike time. null for 'sustain' verdicts (no strike was seen). */
@@ -269,19 +280,31 @@ class VoicingDecider {
   }
 
   private deferred = false;
+  /** Third strings the tie-break re-labelled for the evidence being judged (see VerifyOptions.thirdTieBreak). */
+  private detuned: DetunedNote[] | null = null;
   /** Accept, unless the string veto objects. Suspicious evidence waits for a later checkpoint (a longer window); at/after the second checkpoint a hard suspect turns the accept into 'partial'. */
   private accept(ev: StrumEvidence, j: Judgement, confidence: number): StrumVerdict | null {
     const vt = this.vetoed(ev);
+    const dt = this.detuned;
+    // the tie-break measured this string nearer the right fret than the one-off neighbour: out of tune, not a wrong note
+    if (vt && dt) vt.hard = vt.hard.filter((s) => !(s.kind === 'wrong-note' && dt.some((d) => d.string === s.string && d.midi === s.midi)));
     const last = ev.checkpoint >= DEFAULT_LISTENER.checkpoints.length - 1 || ev.cut;
     if (vt && vt.hard.length && ev.checkpoint >= 1) { const r = this.mk(ev, j, 'partial', j.pIdentity, 'wrong-string'); r.suspectStrings = vt.hard; return (this.result = r); }
     if (vt && (vt.hard.length || vt.soft) && !last) { this.deferred = true; return null; }
-    return (this.result = this.mk(ev, j, 'accept', confidence, 'ok'));
+    const r = this.mk(ev, j, 'accept', confidence, 'ok');
+    if (dt) r.detuned = dt;
+    return (this.result = r);
   }
 
   /** Feed the next evidence. Returns the verdict the first time one is reached. */
   add(ev: StrumEvidence): StrumVerdict | null {
     if (this.result) return null;
     this.deferred = false;
+    this.detuned = null;
+    if (this.o.thirdTieBreak !== false && this.o.pool?.length) {
+      const tb = thirdTieBreak(ev, this.target, this.o.pool, this.o.thirdTieBreak ?? {});
+      if (tb) { ev = tb.ev; this.detuned = tb.detuned.length ? tb.detuned : null; }
+    }
     const d = { ...DEFAULT_VERIFY, ...Object.fromEntries(Object.entries(this.o).filter(([, v]) => v !== undefined)) } as typeof DEFAULT_VERIFY;
     const j = ev.weak ? null : judge(ev, this.target, this.o.models);
     this.last = { ev, j };
@@ -393,7 +416,7 @@ export class ChordVerifier {
     this.sustainHoldSec = o.sustainHoldSec ?? 0.2;
     this.listener = new StrumListener(o);
     this.target = o.target ?? null;
-    this.vo = { models: o.models, acceptAt: o.acceptAt, rejectBelow: o.rejectBelow, partialAt: o.partialAt, pool: o.pool, poolAcceptAt: o.poolAcceptAt, poolRatio: o.poolRatio, poolMinAccept: o.poolMinAccept, stringVeto: o.stringVeto };
+    this.vo = { models: o.models, acceptAt: o.acceptAt, rejectBelow: o.rejectBelow, partialAt: o.partialAt, pool: o.pool, poolAcceptAt: o.poolAcceptAt, poolRatio: o.poolRatio, poolMinAccept: o.poolMinAccept, stringVeto: o.stringVeto, thirdTieBreak: o.thirdTieBreak };
     this.veto = o.stringVeto === false ? null : new StringVeto(this.listener.fsInt, o.stringVeto?.model ?? STRING_MODEL);
   }
   /**

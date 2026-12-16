@@ -1,0 +1,94 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ChordVerifier, GUITAR_SHAPES, parallelStep, targetFromName, voicingFromFrets, type VerifyEvent } from '../src/index.js';
+import { chunks, concat, mix, noise, pluck } from './synth.js';
+
+// m10: the third tie-break. One string out of tune must not turn a chord into its parallel major/minor, and the parallel chord itself
+// (in tune or out of tune but nearer its own third) must never be credited as the target.
+
+const SR = 44100;
+const hz = (m: number, cents = 0): number => 440 * 2 ** ((m - 69 + cents / 100) / 12);
+
+function soften(x: Float32Array): Float32Array {
+  const y = new Float32Array(x.length);
+  let s = 0;
+  for (let i = 0; i < x.length; i++) { s += 0.35 * (x[i]! - s); y[i] = s * Math.min(1, i / (0.003 * SR)); }
+  return y;
+}
+
+/** A plucked string at exactly `f` Hz: Karplus-Strong only hits integer delays (~15 cents apart up the neck), so resample to the asked pitch. */
+function tuned(f: number, sec: number, seed: number): Float32Array {
+  const p = pluck(f, sec + 0.1, SR, seed, 0.9985), r = f / p.actualHz, y = new Float32Array(Math.round(sec * SR));
+  for (let i = 0; i < y.length; i++) { const t = i * r, k = Math.floor(t), u = t - k; y[i] = (p.x[k] ?? 0) * (1 - u) + (p.x[k + 1] ?? 0) * u; }
+  return y;
+}
+
+/** A down-strum of `frets`; `cents[string]` detunes one string (0 = low E ... 5 = high E). */
+function strum(frets: readonly number[], sec: number, cents: Record<number, number> = {}, seed = 11): Float32Array {
+  const parts: Float32Array[] = [];
+  let i = 0;
+  frets.forEach((f, s) => {
+    if (f < 0) return;
+    const m = voicingFromFrets(frets.map((g, k) => (k === s ? g : -1)))[0]!;
+    parts.push(concat(new Float32Array(Math.round(i++ * 0.012 * SR)), soften(tuned(hz(m, cents[s] ?? 0), sec, seed + m))));
+  });
+  const len = Math.max(...parts.map((p) => p.length));
+  return mix(...parts.map((p) => concat(p, new Float32Array(len - p.length)))).map((v) => v * 0.5);
+}
+const lead = (sec: number): Float32Array => noise(sec, SR, 0.002, 5);
+const POOL = ['A', 'C', 'D', 'E', 'G', 'Am', 'Dm', 'Em', 'F'];
+const DM: number[] = [-1, -1, 0, 2, 3, 1];
+
+function verdicts(x: Float32Array, target: string, thirdTieBreak?: false): Array<Extract<VerifyEvent, { type: 'verdict' }>> {
+  const pool = POOL.map((n) => targetFromName(n, { anyVoicing: true }));
+  const v = new ChordVerifier({ sampleRate: SR, target: targetFromName(target), pool, ...(thirdTieBreak === false ? { thirdTieBreak: false as const } : {}) });
+  const out: VerifyEvent[] = [];
+  for (const c of chunks(x, 1024)) out.push(...v.push(c));
+  out.push(...v.flush());
+  return out.filter((e): e is Extract<VerifyEvent, { type: 'verdict' }> => e.type === 'verdict');
+}
+const take = (frets: readonly number[], cents: Record<number, number> = {}, seed = 11) => concat(lead(0.4), strum(frets, 1.3, cents, seed), lead(0.3));
+
+test('m10: parallelStep finds only the parallel major/minor', () => {
+  const t = (n: string) => targetFromName(n, { anyVoicing: true });
+  assert.equal(parallelStep(t('D'), t('Dm')), -1);
+  assert.equal(parallelStep(t('Dm'), t('D')), 1);
+  assert.equal(parallelStep(t('A'), t('Am')), -1);
+  assert.equal(parallelStep(t('Em'), t('E')), 1);
+  for (const [a, b] of [['D', 'G'], ['D', 'Em'], ['C', 'Am'], ['G', 'Em'], ['D', 'D']] as const) assert.equal(parallelStep(t(a), t(b)), 0, `${a}/${b}`);
+});
+
+test('m10: D with the high E 45 cents flat is accepted (and says which string), a D in tune is unchanged', () => {
+  for (const seed of [11, 23, 37]) {
+    const v = verdicts(take(GUITAR_SHAPES.D!, { 5: -45 }, seed), 'D');
+    const a = v.find((e) => e.verdict === 'accept');
+    assert.ok(a, `seed ${seed}: verdicts ${v.map((e) => `${e.verdict}:${e.reason}`)}`);
+    const flat = v.filter((e) => e.verdict === 'accept').flatMap((e) => e.detuned ?? []);
+    assert.ok(flat.some((d) => d.string === 5 && d.cents < -25 && d.cents > -55), `seed ${seed}: detuned ${JSON.stringify(flat)}`);
+  }
+  const clean = verdicts(take(GUITAR_SHAPES.D!), 'D');
+  assert.ok(clean.some((e) => e.verdict === 'accept'));
+  assert.ok(clean.every((e) => !e.detuned), 'an in-tune D reports no detuned string');
+});
+
+test('m10: Dm is never credited as D, in tune or with its F out of tune (nearer F than F#)', () => {
+  for (const c of [0, -45, -30, 20, 30, 40, 45]) {
+    for (const seed of [11, 23]) {
+      const v = verdicts(take(DM, { 5: c }, seed), 'D');
+      assert.ok(v.every((e) => e.verdict !== 'accept'), `Dm e${c} seed ${seed} accepted as D: ${v.map((e) => `${e.verdict}:${e.reason}`)}`);
+    }
+  }
+});
+
+test('m10: D is never credited as Dm, in tune or with its F# out of tune (nearer F# than F)', () => {
+  for (const c of [0, -45, -30, 30, 45]) {
+    const v = verdicts(take(GUITAR_SHAPES.D!, { 5: c }), 'Dm');
+    assert.ok(v.every((e) => e.verdict !== 'accept'), `D e${c} accepted as Dm`);
+  }
+});
+
+test('m10: D5 (no third) is not D, with or without the tie-break', () => {
+  const x = take([-1, -1, 0, 2, 3, -1]);
+  assert.ok(verdicts(x, 'D').every((e) => e.verdict !== 'accept'));
+  assert.ok(verdicts(x, 'D', false).every((e) => e.verdict !== 'accept'));
+});
