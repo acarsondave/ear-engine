@@ -154,6 +154,17 @@ export class StrumListener {
   get now(): number { return this.n / this.fsInt; }
   /** Running estimate of the noise floor RMS. */
   get noiseFloor(): number { return this.noise; }
+  /**
+   * The onset detector on the newest frame: its spectral flux and the threshold a strike there must beat (fluxFloor + fluxK x the
+   * median flux of the ~1 s before). For diagnostics traces, where a missed strum shows as flux under its threshold. Worked out on
+   * read, so the audio path pays nothing; the rise and refractory gates are not included.
+   */
+  get onsetStrength(): { flux: number; threshold: number } {
+    const t = this.odfCount - 1;
+    const win: number[] = [];
+    for (let i = Math.max(0, t - 86); i < t; i++) win.push(this.odfBuf[i & ODF_MASK]!);
+    return { flux: t < 0 ? 0 : this.odfBuf[t & ODF_MASK]!, threshold: this.opts.fluxFloor + this.opts.fluxK * median(win) };
+  }
   private readonly at = (i: number): number => this.ring[i & this.ringMask]!;
 
   push(x: ArrayLike<number>): StrumEvidence[] {

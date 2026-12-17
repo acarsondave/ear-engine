@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ChordVerifier, GUITAR_SHAPES, parallelStep, targetFromName, voicingFromFrets, type VerifyEvent } from '../src/index.js';
+import { ChordVerifier, GUITAR_SHAPES, StrumListener, parallelStep, targetFromName, voicingFromFrets, type VerifyEvent } from '../src/index.js';
 import { chunks, concat, mix, noise, pluck } from './synth.js';
 
 // m10: the third tie-break. One string out of tune must not turn a chord into its parallel major/minor, and the parallel chord itself
@@ -91,4 +91,23 @@ test('m10: D5 (no third) is not D, with or without the tie-break', () => {
   const x = take([-1, -1, 0, 2, 3, -1]);
   assert.ok(verdicts(x, 'D').every((e) => e.verdict !== 'accept'));
   assert.ok(verdicts(x, 'D', false).every((e) => e.verdict !== 'accept'));
+});
+
+// ---------------------------------------------------------------- listener: onsetStrength (diagnostics trace export)
+
+test('onsetStrength: flux stays under its threshold on a steady noise floor and crosses it on a pluck', () => {
+  const sr = 44100;
+  const L = new StrumListener({ sampleRate: sr });
+  const lead = noise(1.5, sr, 0.003, 5);
+  const strike = mix(pluck(146.83, 1, sr, 3).x, pluck(220, 1, sr, 4).x, pluck(293.66, 1, sr, 5).x);
+  const reads: Array<{ t: number; over: boolean }> = [];
+  for (const c of chunks(concat(lead, strike), 128)) {
+    L.push(c);
+    const s = L.onsetStrength;
+    assert.ok(Number.isFinite(s.flux) && Number.isFinite(s.threshold));
+    reads.push({ t: L.now, over: s.flux > s.threshold });
+  }
+  const quiet = reads.filter((r) => r.t > 1.2 && r.t < 1.45);
+  assert.ok(quiet.length > 0 && quiet.every((r) => !r.over), 'no crossing on the settled noise floor');
+  assert.ok(reads.some((r) => r.t >= 1.5 && r.t < 1.6 && r.over), 'a crossing within 0.1 s of the pluck');
 });
