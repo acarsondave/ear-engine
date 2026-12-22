@@ -291,8 +291,9 @@ class VoicingDecider {
   private deferred = false;
   /** Third strings the tie-break re-labelled for the evidence being judged (see VerifyOptions.thirdTieBreak). */
   private detuned: DetunedNote[] | null = null;
-  /** Accept, unless the string veto objects. Suspicious evidence waits for a later checkpoint (a longer window); at/after the second checkpoint a hard suspect turns the accept into 'partial'. */
+  /** Accept, unless the string veto objects. Suspicious evidence waits for a later checkpoint (a longer window); at/after the second checkpoint a hard suspect turns the accept into 'partial'. A strum that ends before the first checkpoint is never credited: that little sound can't show whether every string is right. */
   private accept(ev: StrumEvidence, j: Judgement, confidence: number): StrumVerdict | null {
+    if (ev.cut && ev.checkpoint === 0) { this.deferred = true; return null; }
     const vt = this.vetoed(ev);
     const dt = this.detuned;
     // the tie-break measured this string nearer the right fret than the one-off neighbour: out of tune, not a wrong note

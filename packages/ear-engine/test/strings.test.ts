@@ -132,3 +132,15 @@ test('a chord with one string two semitones off is not credited; turning the che
   assert.equal(go(cadd9, 'C'), false);
   assert.equal(go(c, 'C'), true);
 });
+
+test('a wrong note is not credited because the stream stopped right after the strum', () => {
+  const pool = ['A', 'Am', 'C', 'D', 'Dm', 'E', 'Em', 'F', 'G'].map((n) => targetFromName(n, { anyVoicing: true }));
+  for (const [name, frets] of [['C', [-1, 3, 2, 0, 2, 0]], ['C', [-1, 3, 2, 0, 1, 1]], ['A', [-1, 1, 2, 2, 2, 0]], ['Dm', [-1, -1, 0, 2, 2, 1]]] as const) {
+    const x = concat(lead(0.4), strumNotes(voicingFromFrets(frets)));
+    for (const stop of [0.49, 0.5, 0.51]) {
+      const v = new ChordVerifier({ sampleRate: SR, target: targetFromName(name), pool });
+      const got = [...[...chunks(x.subarray(0, Math.round(stop * SR)), 1024)].flatMap((c) => v.push(c)), ...v.flush()];
+      assert.ok(!got.some((e) => e.type === 'verdict' && e.verdict === 'accept'), `${frets.join(',')} counted as ${name} when the stream stops at ${stop} s`);
+    }
+  }
+});
