@@ -196,3 +196,29 @@ test('verify: a target with the same name and another capo is a new target', () 
   const got = verdicts([...chunks(x, 1024)].flatMap((c) => v.push(c)));
   assert.ok(got.some((e) => e.verdict === 'accept'), `verdicts ${got.map((e) => `${e.verdict}/${e.reason}`)}`);
 });
+
+test('verify: setting the target already in force again, before every block, changes nothing', () => {
+  const x = concat(lead(0.4), strum('G', 1.2), lead(0.2));
+  const go = (again: boolean) => {
+    const v = new ChordVerifier({ sampleRate: SR, target: targetFromName('G') });
+    return verdicts([...chunks(x, 1024)].flatMap((c) => { if (again) v.setTarget(targetFromName('G')); return v.push(c); }));
+  };
+  assert.ok(go(true).some((e) => e.verdict === 'accept'));
+  assert.deepEqual(go(true), go(false));
+});
+
+test('verify: a strum cut short is judged by how much of it was heard, not by which checkpoint it reached', () => {
+  const v = new ChordVerifier({ sampleRate: SR, target: targetFromName('D'), checkpoints: [0.28] });
+  const x = concat(lead(0.4), ...Array.from({ length: 6 }, () => strum('D', 0.2).subarray(0, 0.2 * SR)), lead(0.4));
+  const cut = verdicts([...chunks(x, 1024)].flatMap((c) => v.push(c))).filter((e) => e.latencySec < 0.25);
+  assert.equal(cut.length, 5);
+  assert.ok(cut.every((e) => e.verdict === 'accept'), `verdicts ${cut.map((e) => `${e.verdict}/${e.reason}`)}`);
+
+  // with the default checkpoints, a stream that stops 0.11 s into the strum: neither credited nor blamed for a string not heard yet
+  const stopped = (name: string, drop: number[] = []) => {
+    const early = new ChordVerifier({ sampleRate: SR, target: targetFromName(name) });
+    return verdicts([...[...chunks(concat(lead(0.4), strum(name, 1.2, drop)).subarray(0, 0.51 * SR), 1024)].flatMap((c) => early.push(c)), ...early.flush()]).at(-1)?.verdict;
+  };
+  assert.equal(stopped('D'), 'unclear');
+  assert.equal(stopped('Dm', [50]), 'unclear');
+});

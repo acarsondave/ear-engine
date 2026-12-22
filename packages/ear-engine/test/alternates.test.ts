@@ -24,7 +24,7 @@ test('targetFromName: alternates are opt-in, shifted by the capo, never repeat t
   assert.ok(GUITAR_SHAPES.G);
 });
 
-test('G with alternates on: a wrong fret on the A string never counts, muting that string still does', () => {
+test('G with alternates on: 310003 and 330003 do not count, the two-finger G 3x0003 still does', () => {
   const SR = 44100;
   const pool = ['A', 'Am', 'C', 'D', 'Dm', 'E', 'Em', 'F', 'G'].map((n) => targetFromName(n, { anyVoicing: true }));
   const counts = (frets: number[]): boolean => {
