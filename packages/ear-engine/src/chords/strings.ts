@@ -19,8 +19,8 @@
  *      Works through harmonics when a phone high-pass has killed the fundamental (the comb's h2..h6 carry the evidence).
  *   4. Per-string features -> two tiny logistic models (wrong-note, extra), fitted by packages/bench on corpus training
  *      seeds (see docs/DECISIONS.md M5). Output: a score in [0,1] per string and the suspect list.
- *   5. moved(): the same swap question two and three semitones away (Cadd9 against C), with its own logistic models: one for notes inside the
- *      chord's range, one for notes above it.
+ *   5. moved(): the same swap question two and three semitones away (Cadd9 against C), with its own logistic models: one for notes up to
+ *      the chord's top one, one for notes above it.
  *
  * Allocation: everything here runs once per checkpoint of a strum that is about to be accepted (never per audio frame);
  * atoms are cached per (window length, tuning step, pitch).
