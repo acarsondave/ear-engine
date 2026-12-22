@@ -5,8 +5,8 @@ from the research workspace; `manifest.json` carries per-file SHA256 and the ref
 
 | Files | Source | Licence |
 |---|---|---|
-| `guitar-*.wav` (8): first 2.2 s of single-note slots, electric guitar, DI and mic'd-amp views | **Guitar-TECHS** — Pedroza, Abreu, Corey, Roman, ICASSP 2025, Zenodo record 14963133, players P1/P2 single-note sets | CC BY 4.0 |
-| `vocal-vocadito10-0-8s.wav`: first 8 s of track 10, annotator A1 notes | **Vocadito** — Bittner, Pasalo, Bosch, Meseguer Brocal, Rubinstein, 2021, Zenodo record 5578807 | CC BY 4.0 |
+| `guitar-*.wav` (8): first 2.2 s of single-note slots, electric guitar, DI and mic'd-amp views | **Guitar-TECHS**: Pedroza, Abreu, Corey, Roman, ICASSP 2025, Zenodo record 14963133, players P1/P2 single-note sets | CC BY 4.0 |
+| `vocal-vocadito10-0-8s.wav`: first 8 s of track 10, annotator A1 notes | **Vocadito**: Bittner, Pasalo, Bosch, Meseguer Brocal, Rubinstein, 2021, Zenodo record 5578807 | CC BY 4.0 |
 
 Changes made: channel/crop to the first seconds, resampled to 22 050 Hz, re-encoded to PCM16. Reference
 notes in `manifest.json` are derived from the datasets' MIDI / annotation CSVs (vocal midi converted from Hz).
