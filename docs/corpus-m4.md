@@ -178,3 +178,6 @@ Reproduce one with `node packages/bench/dist/src/corpus/run.js --seed 1 --case <
 | 8 | false-accept | `learner/extra-low-2/Dm#r1` | 2367712392 | 5.96 | 0.91 | played Dm (open string(s) 2,1 strummed too) vs target Dm: accepted |
 | 9 | false-accept | `learner/extra-low-2/Dm#r2` | 2384488753 | 6.43 | 0.91 | played Dm (open string(s) 2,1 strummed too) vs target Dm: accepted |
 | 10 | false-accept | `learner/wrong-finger/C#r1` | 2983125213 | 3.08 | 0.91 | played C (string 3 fretted +1 semitone) vs target C: accepted |
+
+## Refit
+The voicing model (`verify-model.ts`), from corpus seeds 101 and 102 plus the old synthetic set: `node packages/bench/dist/src/corpus/train-fit.js fit --bases 101,102 --near 20 --oldw 20 --out m.json`, then paste the voicing arrays. The pitch-class model is padded with two zeros.

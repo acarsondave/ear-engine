@@ -59,7 +59,7 @@ All numbers: `node packages/bench/dist/src/lopo.js` (leave-one-player-out over t
 - **Tuning search in the note-salience fit** (`salience.ts`): a global offset (grid, cents) is estimated and the fit/chroma follow it, so a whole guitar a few tens of cents off still lands on the right notes. Review case: Em with shapes passed 0/8 at +15 c (+12 c 7/8); now all open chords pass at +-30 c.
 - **Alternative grips** (`ALTERNATE_SHAPES`, opt in with `targetFromName(.., {alternates: true})`): a displayed shape also accepts the listed grips (chord tones only, correct bass). G 320003/3x0003/320033/3x0033, C x32010/332010, D xx0232/200232, A x02220/002220, Am x02210/002210. The decider scores every voicing and takes the best. An open string the shape mutes that is NOT in the list (C with low E open) is still a named fault.
 - **Suspects carry the competing pitch** (`altMidi`): lets an adapter tell "this is a note the previous chord left ringing" from a real fault.
-- Not changed: models, thresholds, LOPO path (see HANDOFF-m6 for numbers).
+- Not changed: models, thresholds, LOPO path. LOPO after M6: pure accept 0.951, false accept 0.008 (0.962 and 0.009 before); all comping 0.680 and 0.016.
 
 ## M8 (branch m8): strums held back on very quiet strings and nylon-sloppy playing
 Bench: `robust.mjs` (9 chords x 12 takes, shapes passed = veto on vs off). Starting point (m6): weak10 97 (off 106), nylonSloppy 86 (off 98). The listener is unchanged from m6 (see "Merge removed"); m8 is two verify.ts changes, each credited below only with what it was measured to do.

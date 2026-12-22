@@ -5,6 +5,8 @@
  *   node packages/bench/dist/src/corpus/string-lab.js collect --base 101 [--reps 1] [--family learner,synth] [--case sub] --out rows.jsonl
  */
 import { appendFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { StringVeto, STRING_MODEL, extraCandidates, targetFromName, type ChordTarget, type StrumEvidence } from 'ear-engine';
 import { runListener } from '../verify-data.js';
 import { groupByOnset, matchEvidence } from '../verify-corpus.js';
@@ -102,7 +104,7 @@ if (process.argv[1]?.endsWith('string-lab.js') && process.argv[2] === 'collect')
   let specs = process.argv.includes('--aug-only') ? augSpecs(base, reps) : listCases(base, reps).filter((s) => fams.includes(s.family));
   if (process.argv.includes('--aug')) specs.push(...augSpecs(base, reps));
   if (only) specs = specs.filter((s) => only.split(',').some((o) => s.id.includes(o)));
-  const out = arg('out', '/root/.hermes/cache/scratch/m5/rows.jsonl')!;
+  const out = arg('out', join(tmpdir(), 'string-rows.jsonl'))!;
   writeFileSync(out, '');
   const veto = new Map<number, StringVeto>();
   let n = 0, rows = 0;

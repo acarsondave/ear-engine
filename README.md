@@ -4,7 +4,7 @@ An open music-detection engine, built one measured step at a time. Goal: a reusa
 what a person sings or plays, starting from [Spotify's Basic Pitch](https://github.com/spotify/basic-pitch) (Apache-2.0) and
 adding what real-instrument research shows is missing.
 
-**Status: everything described here is on `main`: M0 foundation, the realtime pitch track, the M1 accuracy work, and closed-set chord verification for drills (chords-1, chords-2).** A foundation with real held-out guitar measurements, not a finished recogniser. It does not recognise "any instrument" yet; every number below is GuitarSet (acoustic guitar, 6 players, mic recordings) and says nothing about other instruments or voices.
+**Status: everything described here is on `main`: M0 foundation, the realtime pitch track, the M1 accuracy work, and closed-set chord verification for drills, with string-level faults and alternative grips (chords-1 to chords-6), then grades and a check for a string two or three semitones off.** Arpely ships a vendored build of it. A foundation with real held-out guitar measurements, not a finished recogniser. It does not recognise "any instrument" yet; every number below is GuitarSet (acoustic guitar, 6 players, mic recordings) and says nothing about other instruments or voices.
 
 ## Principles
 - **Uncertainty is data.** Every event has `confidence` and `confidenceKind` (what that number actually is; none is a calibrated probability yet). The engine can **abstain** ("silence", "aperiodic", "too-short"…) which is different from "nothing there".
@@ -19,7 +19,7 @@ adding what real-instrument research shows is missing.
 | 1 Monophonic pitch | `PitchTracker` (FFT-based, MPM default or YIN, abstain, octave guard, presets `TRACKER_PRESETS.guitar` / `.voice`), plus the earlier `YinPitchTracker`, note segmenter, energy onset detector, `MonophonicStream`. Allocation-free per frame, independent of chunk size (AudioWorklet-friendly). | tested on synthetic tones, plucks and a few real recordings |
 | 2 Polyphonic | Basic Pitch ONNX via `onnxruntime-node` + TS port of the decoder; matches the pinned Python decoder on the fixtures. `ear-engine transcribe file.wav --json`. Optional `profile: 'guitar'`. | offline / by-chunks, Node only |
 | 3 Pitch checks | `checkPitch`, `checkInterval`, `checkSungInterval` (octave `exact` / `direction` / `register-free`), `CHECK_PROFILES`, `stableNoteStatus` / `StableNoteDetector`, `TargetHoldTracker` | unit-tested on synthetic frame sequences |
-| 4 Chords | Note-derived chord labels with abstain (`ear-engine chords`), and `ChordVerifier`: closed-set accept / partial / reject / unclear per strum with per-string status (`ear-engine verify`) | see the two chord sections below |
+| 4 Chords | Note-derived chord labels with abstain (`ear-engine chords`), and `ChordVerifier`: closed-set accept / partial / reject / unclear per strum with per-string status (`ear-engine verify`), graded clean / partial / close by `gradeStrum` | see the two chord sections below |
 | Bench | `npm run bench` (GuitarSet + fixtures); `node packages/bench/dist/src/lopo.js` (chord verification); `npm run measure -w ear-engine-realtime-bench` | see below; the fixtures are a regression tripwire only |
 
 The core entry (`ear-engine`) imports nothing from `node:` (a test walks its import graph), so the pitch tracker, checks and chord verifier run in the browser. File IO and the onnxruntime-node adapter live in `ear-engine/node`. There is no browser ONNX runtime yet, so the polyphonic model does not run in the browser. The source is erasable-syntax-only TypeScript so consumers can vendor it.
@@ -44,20 +44,20 @@ Chords (`ear-engine chords`, maj/min/7 x 12 roots + N.C., abstain): frame accura
 
 Spectral-flux onsets (`detectOnsetsFlux`) are standalone-usable but did **not beat** Basic Pitch's own onsets: F1 0.830 dev / 0.784 held-out vs 0.832 / 0.839. Latency-free of the model, so useful where the model is absent.
 
-## Chord verification for drills (chords-1)
-Closed-set: the target chord is known, the verifier says accept / partial / reject / unclear for each strum, with per-string status. Leave-one-player-out over the 6 GuitarSet players (fit on 5, score the 6th, `node packages/bench/dist/src/lopo.js`). Pool = Daily Fret's 9 chords; DF = its current detector (uncalibrated) on the identical strums. Cells: mean over players (min); false accept = wrong chords accepted / wrong chords offered.
+## Chord verification for drills
+Closed-set: the target chord is known, the verifier says accept / partial / reject / unclear for each strum, with per-string status. Leave-one-player-out over the 6 GuitarSet players (fit on 5, score the 6th, `node packages/bench/dist/src/lopo.js`; needs the GuitarSet download and the DF bundle from `scripts/bundle-df.sh`). Pool = Daily Fret's 9 chords; DF = its current detector (uncalibrated) on the identical strums. Cells: mean over players (min); false accept = wrong chords accepted / wrong chords offered.
 
 | strums | system | accept | false accept | median latency |
 |---|---|---|---|---|
-| pure (n=244) | **ear-engine** | **0.962** (min 0.882) | **0.009** (max 0.021) | **120 ms** |
+| pure (n=244) | **ear-engine** | **0.951** (min 0.882) | **0.008** (max 0.021) | **120 ms** |
 | pure | DF detector | 0.860 (min 0.707) | 0.012 (max 0.029) | 205 ms |
-| all comping (n=505) | ear-engine | 0.684 (min 0.423) | 0.017 | 159 ms |
+| all comping (n=505) | ear-engine | 0.680 (min 0.408) | 0.016 | 120 ms |
 | all comping | DF detector | 0.696 (min 0.554) | 0.030 | 215 ms |
-| pure, open vocab (36 chords, no pool) | ear-engine | 0.713 (min 0.58) | 0.001 | 190 ms |
+| pure, open vocab (36 chords, no pool) | ear-engine | 0.689 (min 0.540) | 0.001 | 190 ms |
 
 'Pure' = strums whose sounded notes are all in the labelled chord. On 'all' the engine does **not** beat DF on accept (worse on players 03 and 05). The verifier is stateful: `setTarget(t)` cancels checks in flight (a verdict from the previous target is not emitted after the drill moves on; strikes within a 0.15 s grace belong to the new target), sustain accepts are held 0.2 s and cancelled by a late-reported strike, and the strum listener keeps a bounded 512-frame ODF history so it can run for hours (`docs/DECISIONS.md`, chords-2). LOPO does not exercise `ChordVerifier`, so those changes are covered by unit tests, not by the table above.
 
-Strike-time error (shipped weights; strike detection does not use them): synthetic median 7 ms, p90 12 ms; GuitarSet players 03-05 median 17 ms, p90 145 ms. Per-string missing-note P/R on synthetic dropped strings is weak: 0.42 / 0.65. See `docs/DECISIONS.md`.
+Strike-time error (shipped weights; strike detection does not use them): synthetic median 7 ms, p90 12 ms; GuitarSet players 03-05 median 17 ms, p90 145 ms. Per-string missing-note P/R on synthetic dropped strings was 0.42 / 0.65 at chords-1. On the simulated corpus (seed 1), where few strings are missing, this code gets 0.04 / 0.55: treat `missing` as a hint, never as fact. See `docs/DECISIONS.md`.
 
 ## Quick start
 ```
@@ -96,11 +96,11 @@ const result = await transcribe(mono, sampleRate, await createNodeRuntime());
 - Contour: bias removed on average (median error ~-1 c), but the fitted constant comes from GuitarSet nominal pitches; individual notes still have ~3-4 c median absolute error (p90 ~9-11 c).
 - YIN tracks **one** pitch; with chords it abstains or locks onto one partial. Resampling to 22.05 kHz is our own windowed-sinc, not librosa/soxr.
 - WAV input only for the polyphonic module, and Node only (no onnxruntime-web yet); the pitch tracker, checks and chord verifier are browser-safe. GuitarSet labels are strongly aligned but are still human/hexaphonic derived: scores near ceiling are not meaningful.
-- Subset audio/annotations are not in git (download with the fetch script). CI runs locally (`npm run ci`: 53 + 2 tests pass, plus the bench); GitHub Actions is intentionally not used.
+- Subset audio/annotations are not in git (download with the fetch script). CI runs locally (`npm run ci`: typecheck, tests and the bench); GitHub Actions is intentionally not used.
 
 ## Used by
 - Daily Fret (guitar practice app) runs its live chord drills on `ChordVerifier` from this repo.
-- Arpely, an app in development by the same author, vendors ear-engine at 0fc28b5.
+- Arpely, a guitar practice app by the same author, ships a vendored build.
 
 ## Roadmap
 - **Open from M1:** onnxruntime-web browser runtime, chord quality on held-out, quiet same-pitch re-attack wiring, hdim7/dim/aug chords.
@@ -108,8 +108,6 @@ const result = await transcribe(mono, sampleRate, await createNodeRuntime());
 - **M3** Technique/expressive layer (bends, slides, vibrato) on the cents contour; reattack handling.
 - **M4** More instruments (voice, bass, keys, drums), with per-instrument evidence, never one pooled claim.
 Each step ships with a bench row and a documented failure list before it is called done.
-
-## Handoff notes
 
 ## Licence
 Apache-2.0 (see LICENSE, NOTICE). Includes the unmodified Basic Pitch ONNX model (Apache-2.0, Spotify AB). Fixtures are CC BY 4.0 excerpts; see `fixtures/PROVENANCE.md`.
