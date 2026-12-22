@@ -2,7 +2,7 @@
 //   N=30 BASE=50000 OUT=train.jsonl node scripts/moved-note/collect.mjs          training strums
 //   REAL=1 N=12 BASE=1000 OUT=dev.jsonl node scripts/moved-note/collect.mjs      synthetic check strums + GuitarSet (the GuitarSet rows are also fitted)
 //   APP=1 N=1 OUT=app.jsonl node scripts/moved-note/collect.mjs                 right chords in running playing
-//   REAL=1 N=20 BASE=3000000 MOVED=2|0.9 OUT=x.jsonl ...                        verdicts with the check off | on (UP=0: on, but not above the top note)
+//   REAL=1 N=20 BASE=3000000 MOVED=2|0.9 OUT=x.jsonl ...                        verdicts with the check off | on (UP=0 MOVED=0.9: on, but not above the top note)
 import { readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 const E=await import('../../packages/ear-engine/dist/index.js');
@@ -26,7 +26,7 @@ function run(ev,fs,tg,pool,meta){
 // synthetic: every drill chord + every near neighbour
 const SH={...GUITAR_SHAPES,G6:[3,2,0,0,0,0],Cmaj7:[-1,3,2,0,0,0],Bb:[-1,1,3,3,3,1],
   // the high e on a note above the chord's top one
-  A7top:[-1,0,2,2,2,3],A6:[-1,0,2,2,2,2],Am7top:[-1,0,2,2,1,3],Am6:[-1,0,2,2,1,2],Eadd9:[0,2,2,1,0,2],Etop:[0,2,2,1,0,3],Em9:[0,2,2,0,0,2],C9:[-1,3,2,0,1,2],Gtop:[3,2,0,0,0,5],F9:[1,3,3,2,1,3],Dtop4:[-1,-1,0,2,3,4],Dtop5:[-1,-1,0,2,3,5]};
+  A7top:[-1,0,2,2,2,3],A6:[-1,0,2,2,2,2],Am7top:[-1,0,2,2,1,3],Am6:[-1,0,2,2,1,2],Eadd9:[0,2,2,1,0,2],Etop:[0,2,2,1,0,3],Em9:[0,2,2,0,0,2],Ctop2:[-1,3,2,0,1,2],Gtop:[3,2,0,0,0,5],Fadd9:[1,3,3,2,1,3],Dtop4:[-1,-1,0,2,3,4],Dtop5:[-1,-1,0,2,3,5]};
 const N=+process.env.N||12, base=+process.env.BASE||1000; let seed=base;
 for(const [name,fr] of Object.entries(SH)) for(let i=0;i<N;i++){
   seed++; const r=S.rng(seed*7919); const f=[...fr]; const on=f.map((x,i)=>x<0?-1:i).filter(i=>i>=0);

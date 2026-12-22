@@ -5,7 +5,7 @@
 import {readFileSync,writeFileSync} from 'node:fs';
 import {GUITAR_SHAPES as G,STANDARD_TUNING as O} from '../../packages/ear-engine/dist/index.js';
 const SH={...G,G6:[3,2,0,0,0,0],Cmaj7:[-1,3,2,0,0,0],Bb:[-1,1,3,3,3,1],
-  A7top:[-1,0,2,2,2,3],A6:[-1,0,2,2,2,2],Am7top:[-1,0,2,2,1,3],Am6:[-1,0,2,2,1,2],Eadd9:[0,2,2,1,0,2],Etop:[0,2,2,1,0,3],Em9:[0,2,2,0,0,2],C9:[-1,3,2,0,1,2],Gtop:[3,2,0,0,0,5],F9:[1,3,3,2,1,3],Dtop4:[-1,-1,0,2,3,4],Dtop5:[-1,-1,0,2,3,5]};
+  A7top:[-1,0,2,2,2,3],A6:[-1,0,2,2,2,2],Am7top:[-1,0,2,2,1,3],Am6:[-1,0,2,2,1,2],Eadd9:[0,2,2,1,0,2],Etop:[0,2,2,1,0,3],Em9:[0,2,2,0,0,2],Ctop2:[-1,3,2,0,1,2],Gtop:[3,2,0,0,0,5],Fadd9:[1,3,3,2,1,3],Dtop4:[-1,-1,0,2,3,4],Dtop5:[-1,-1,0,2,3,5]};
 const WA=+(process.env.WA??1);const UP=process.env.UP==='1';
 // Keep only the notes this model scores: above the target's top one, or the rest.
 const L=f=>readFileSync(f,'utf8').trim().split('\n').map(JSON.parse).map(r=>({...r,m:r.m.filter(m=>(m[2]>r.top)===UP)}));

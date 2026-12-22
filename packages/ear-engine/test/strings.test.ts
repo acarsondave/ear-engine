@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_SALIENCE, noteAtom, ChordVerifier, GUITAR_SHAPES, StringVeto, STRING_MODEL, targetFromName, voicingFromFrets, extraCandidates, type VerifyEvent } from '../src/index.js';
+import { DEFAULT_SALIENCE, noteAtom, ChordVerifier, GUITAR_SHAPES, StrumDecider, StringVeto, STRING_MODEL, targetFromName, voicingFromFrets, extraCandidates, type SuspectString, type VerifyEvent } from '../src/index.js';
 import { chunks, concat, mix, noise, pluck } from './synth.js';
 
 const SR = 44100;
@@ -140,12 +140,13 @@ test('moved: the high e on a note above the top of the chord is named (Am with i
   }
 });
 
-test('an open A ringing under D or Dm is the only string named, not the high e its overtone lands on', () => {
-  for (const name of ['D', 'Dm']) {
-    const v = run(concat(lead(0.4), strumNotes([45, ...voicingFromFrets(GUITAR_SHAPES[name]!)]), lead(0.2)), name).filter((e) => e.reason === 'wrong-string');
-    assert.ok(v.length > 0, `${name}: no wrong-string verdict`);
-    for (const e of v) assert.deepEqual(e.suspectStrings?.map((q) => [q.string, q.kind]), [[1, 'extra']], name);
-  }
+test('next to a ringing open A, a real wrong high e under D stays named and a right one is cleared', () => {
+  type Recheck = { withoutOvertones(ev: { spec: Float32Array; specL: number }, hard: SuspectString[]): SuspectString[] };
+  const { variants: [d] } = new StrumDecider(targetFromName('D'), {}, new StringVeto(11025, STRING_MODEL)) as unknown as { variants: [Recheck] };
+  const flagged: SuspectString[] = [{ string: 1, midi: 45, kind: 'extra', confidence: 0.9 }, { string: 5, midi: 66, kind: 'wrong-note', altMidi: 64, confidence: 0.95 }];
+  const named = (frets: number[]) => d.withoutOvertones({ spec: modelSpec(voicingFromFrets(frets)), specL: 1300 }, flagged).map((q) => q.string);
+  assert.deepEqual(named([-1, 0, 0, 2, 3, 2]), [1], 'right D over the open A');
+  for (const fret of [0, 1, 3]) assert.deepEqual(named([-1, 0, 0, 2, 3, fret]), [1, 5], `high e at fret ${fret}`);
 });
 
 test('one veto kept across strums and chords answers as a fresh one does', () => {
