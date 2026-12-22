@@ -4,7 +4,7 @@ An open music-detection engine, built one measured step at a time. Goal: a reusa
 what a person sings or plays, starting from [Spotify's Basic Pitch](https://github.com/spotify/basic-pitch) (Apache-2.0) and
 adding what real-instrument research shows is missing.
 
-**Status: everything described here is on `main`, and `main` is what Arpely ships: M0 foundation, the realtime pitch track, the M1 accuracy work, and closed-set chord verification for drills, with string-level faults, alternative grips and grades (chords-1 to chords-5).** A foundation with real held-out guitar measurements, not a finished recogniser. It does not recognise "any instrument" yet; every number below is GuitarSet (acoustic guitar, 6 players, mic recordings) and says nothing about other instruments or voices.
+**Status: everything described here is on `main`: M0 foundation, the realtime pitch track, the M1 accuracy work, and closed-set chord verification for drills, with string-level faults and alternative grips (chords-1 to chords-6), then grades and a check for a string two or three semitones off.** Arpely ships a vendored build of it. A foundation with real held-out guitar measurements, not a finished recogniser. It does not recognise "any instrument" yet; every number below is GuitarSet (acoustic guitar, 6 players, mic recordings) and says nothing about other instruments or voices.
 
 ## Principles
 - **Uncertainty is data.** Every event has `confidence` and `confidenceKind` (what that number actually is; none is a calibrated probability yet). The engine can **abstain** ("silence", "aperiodic", "too-short"…) which is different from "nothing there".
@@ -45,7 +45,7 @@ Chords (`ear-engine chords`, maj/min/7 x 12 roots + N.C., abstain): frame accura
 Spectral-flux onsets (`detectOnsetsFlux`) are standalone-usable but did **not beat** Basic Pitch's own onsets: F1 0.830 dev / 0.784 held-out vs 0.832 / 0.839. Latency-free of the model, so useful where the model is absent.
 
 ## Chord verification for drills
-Closed-set: the target chord is known, the verifier says accept / partial / reject / unclear for each strum, with per-string status. Leave-one-player-out over the 6 GuitarSet players (fit on 5, score the 6th, `node packages/bench/dist/src/lopo.js`). Pool = Daily Fret's 9 chords; DF = its current detector (uncalibrated) on the identical strums. Cells: mean over players (min); false accept = wrong chords accepted / wrong chords offered.
+Closed-set: the target chord is known, the verifier says accept / partial / reject / unclear for each strum, with per-string status. Leave-one-player-out over the 6 GuitarSet players (fit on 5, score the 6th, `node packages/bench/dist/src/lopo.js`; needs the GuitarSet download and the DF bundle from `scripts/bundle-df.sh`). Pool = Daily Fret's 9 chords; DF = its current detector (uncalibrated) on the identical strums. Cells: mean over players (min); false accept = wrong chords accepted / wrong chords offered.
 
 | strums | system | accept | false accept | median latency |
 |---|---|---|---|---|
@@ -57,7 +57,7 @@ Closed-set: the target chord is known, the verifier says accept / partial / reje
 
 'Pure' = strums whose sounded notes are all in the labelled chord. On 'all' the engine does **not** beat DF on accept (worse on players 03 and 05). The verifier is stateful: `setTarget(t)` cancels checks in flight (a verdict from the previous target is not emitted after the drill moves on; strikes within a 0.15 s grace belong to the new target), sustain accepts are held 0.2 s and cancelled by a late-reported strike, and the strum listener keeps a bounded 512-frame ODF history so it can run for hours (`docs/DECISIONS.md`, chords-2). LOPO does not exercise `ChordVerifier`, so those changes are covered by unit tests, not by the table above.
 
-Strike-time error (shipped weights; strike detection does not use them): synthetic median 7 ms, p90 12 ms; GuitarSet players 03-05 median 17 ms, p90 145 ms. Per-string missing-note P/R on synthetic dropped strings is weak: 0.42 / 0.65. See `docs/DECISIONS.md`.
+Strike-time error (shipped weights; strike detection does not use them): synthetic median 7 ms, p90 12 ms; GuitarSet players 03-05 median 17 ms, p90 145 ms. Per-string missing-note P/R on synthetic dropped strings was 0.42 / 0.65 at chords-1. On the simulated corpus (seed 1), where few strings are missing, this code gets 0.04 / 0.55: treat `missing` as a hint, never as fact. See `docs/DECISIONS.md`.
 
 ## Quick start
 ```
@@ -108,8 +108,6 @@ const result = await transcribe(mono, sampleRate, await createNodeRuntime());
 - **M3** Technique/expressive layer (bends, slides, vibrato) on the cents contour; reattack handling.
 - **M4** More instruments (voice, bass, keys, drums), with per-instrument evidence, never one pooled claim.
 Each step ships with a bench row and a documented failure list before it is called done.
-
-## Handoff notes
 
 ## Licence
 Apache-2.0 (see LICENSE, NOTICE). Includes the unmodified Basic Pitch ONNX model (Apache-2.0, Spotify AB). Fixtures are CC BY 4.0 excerpts; see `fixtures/PROVENANCE.md`.
