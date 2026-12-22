@@ -56,21 +56,28 @@ On isolated GuitarSet strums with one expected note shifted, 30 of 3530 were cre
 
 ### Notes above the top of the chord
 
-Until 22 Dec 2026 the check skipped every note above the chord's highest one, because the strings' own overtones read as higher notes there. So Am with the high e at the third fret (Am7) counted as Am. Those notes now have their own model, `movedUp`, with the same 0.9 bar. Everything below is on synthetic seeds from 4000001, not used in the fit, except the GuitarSet rows.
+Until 22 Dec 2026 the check skipped every note above the chord's highest one, because the strings' own overtones read as higher notes there. So Am with the high e at the third fret (Am7) nearly always counted as Am. Those notes now have their own model, `movedUp`, with the same 0.9 bar. It roughly halves these wrong credits; it doesn't end them.
 
-| Strums | Off | On |
+"Before" is the check above without the new part (`UP=0 MOVED=0.9`), "after" is with it (`MOVED=0.9`), both with `REAL=1 N=20 BASE=4000000`; the running row uses `APP=1 N=1`.
+
+| Strums | Before | After |
 |---|---|---|
-| Synthetic, high e on a foreign note above the chord, credited | 119 of 2104 | 56 of 2104 |
+| Synthetic, a drill chord with only its high e moved up to a foreign note, credited as that chord | 117 of 207 | 55 of 207 |
+| Synthetic, those same shapes asked as any chord they don't fit, credited | 119 of 2104 | 56 of 2104 |
 | Synthetic, every other wrong chord, credited | 29 of 5697 | 28 of 5697 |
 | Synthetic, right chord, credited | 157 of 180 | 152 of 180 |
 | GuitarSet running playing, right chord, credited | 466 of 695 | 466 of 695 |
 | GuitarSet isolated, one expected note shifted, credited | 26 of 3530 | 26 of 3530 |
 
-It costs some right strums: 5 of 180 here, four of them on the harshest tones with the chord before still sounding as the strum lands. The GuitarSet rows are in the fit; with each player left out in turn it flags 0 of 469. The last row shows no gain on real recordings, so the help is only shown on synthetic strums.
+- The synthetic takes are new, but the shapes and the synthesizer are the ones it was fitted on.
+- It costs right strums: 5 of 180, four of them among the 45 takes with both a harsh tone and a chord played just before.
+- The GuitarSet rows are in the fit. With each player left out in turn, it flags 0 of the 469 right strums that were credited with the whole check off. The fit's weighting (`WA=4`) was picked from that same table, so that is a little optimistic. As above, this set has no foreign notes left ringing from the chord before.
+- The last row is flat, so the help is only shown on synthetic strums.
+- It gets weaker with a capo. Six such shapes were credited 33 times of 120 with no capo, 66 at the third fret and 81 at the seventh (89, 90 and 104 before). Right chords were unchanged at every capo tried.
 
 When an extra open string is flagged too, the wrong notes are asked about again with that string counted in (`withoutOvertones`): the open A under D sounds an E that reads as the high e let go. The verifier's verdict stays the same and only the named strings change. An app that forgives a repeated chord-tone extra (Arpely counts the third in a row) will therefore forgive more of these strums.
 
-Still credited at times: G6 as G, Cadd9 as C, Am7 as Am or C, Dm7 as F, Em7 as Em. Regenerate with `scripts/moved-note`.
+Still credited at times, worst first: E with F# on top (Eadd9) as E, G with the high e at the fifth fret as G, Fadd9 as F, Am7 as Am, Am6 as Am. Also G6 as G, Cadd9 as C, Am7 as C, Dm7 as F, Em7 as Em. Regenerate with `scripts/moved-note`.
 
 ## Why this line
 
