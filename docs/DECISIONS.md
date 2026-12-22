@@ -101,3 +101,19 @@ Found by the two reviews of the catch-up merge (#3). Each fix has a test that fa
 - **Not fixed: a wrong fret on an outer string the shape leaves out.** Nothing checks it either: `102220` counts as A 16 times in 20, `x10232` as D 15, `132010` as C 17 (pool, `alternates: true`).
 - **`ChordVerifier` passes every decision option on.** It copied a hand-written list, so `rejectFromCheckpoint` and the eight `poolClear*` and `poolClean*` options were silently ignored.
 - **The same chord name with another capo or grip is a new target.** `setTarget` compared names only and kept judging the old one. The `pool` stays as it was given: with a new capo, D counted 6 times in 12 with the old pool and 12 with one built for that capo.
+
+# Decisions (timing strums: `StrumDetector`)
+
+What it does, how well and where it fails: [STRUM-DETECTOR.md](STRUM-DETECTOR.md). Every number below is from what the settings were chosen on: GuitarSet comping of players 00-02 (482 strums, the first 20 s of 18 takes) and 72 single chords of Guitar-TECHS P1. Both are real recordings; room noise, clicks and quiet microphones are simulated on top. "Synthetic" means a simulated guitar.
+
+- **Problem**: the level detector (`EnergyOnsetDetector` under 800 Hz) heard 38% of the strums, none on a microphone 30 dB quieter, and took a loud metronome click for a strum in 111 of 172 places. `StrumListener` finds more (88%) but is made to judge chords: 18% on the quiet microphone, 85 clicks of 172, five times the CPU.
+- **Kept: `StrumListener`'s strike test on its own**, the summed rise of log levels per bin, compared with neighbouring bins too. Without the neighbours, strums heard next to a loud fan fall from 84 to 61%.
+- **Kept: the scale follows the playing** (the loudest sound lately, which halves in 4 s). Without automatic gain, microphones differ by 30 dB and more. A longer memory (8 to 30 s) hears fewer strums in people talking after the guitar stops, but a tap on the phone 30 dB louder than the guitar then hides the strums after it: 70% heard with 4 s, 41% with 8 s (synthetic).
+- **Kept: how hard quiet sounds count** (`GAIN` 18) is a balance. Half of it loses soft up-strums at speed (synthetic, 90 bpm: 85% against 97%). At 30 there are 1 to 2 more false strums a minute for 1 more of 179 real up-strums.
+- **Kept: 3 times the usual rise, not 2.** The usual rise is what tells steady noise from strums: at 2, a steady hiss gave 47 to 70 strums a minute once the scale followed the level.
+- **Kept: a rise must also beat what is left of the rises before it.** After a silence nothing is "usual" yet, and the first chord ripples as it rings: 44 extra strums in the second after 72 single chords, 13 with the rule. It costs 1.6 points of the strums in running playing.
+- **Kept: two rises within 0.1 s are one strum.** A slow strum gets louder string by string; without this it counts twice (62 times in 72 slow chords, 2 with it).
+- **Kept: listen up to 2 kHz.** With 1.5 kHz up-strums at speed go first (synthetic, 90 bpm: 90% against 97%; real: 165 against 167 of 179). A metronome's click can sit just above.
+- **Rejected: `AttackDetector`-style rises in dB per band.** As many strums heard (90%), but 78 to 228 false ones a minute in a steady hiss.
+- **Rejected: a share of the last big rise** as the bar for the next. At 10% it drops 6 of 442 strums and 6 of 33 false ones, and after a silence it would drop the strums that follow the first.
+- **Rejected: a least level.** A floor at -60 or -50 dB changed nothing measurable: the usual rise does that work.
