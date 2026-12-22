@@ -42,15 +42,18 @@ export const GUITAR_SHAPES: Readonly<Record<string, ShapeFrets>> = {
  * fingers the same chord another standard way. Rule: every sounding string is a tone of the chord, the bass is the root or the fifth
  * of the open-position shape's bass family, and the grip is one a teacher shows for that chord. Not included on purpose: an open
  * string that the displayed shape mutes and that merely rings (C with the low E, D with the open A): that is a fault to name, not a grip.
- *   G  : 320003 (full), 3x0003 (two-finger), 320033 (high-string D), 3x0033 (rock G: root + fifth + octave, no third)
+ *   G  : 320003 (full), 320033 (high-string D)
  *   C  : x32010, 332010 (C/G: low G is the fifth)
  *   D  : xx0232, 200232 (D/F#: low F# is the third, thumb over the neck)
  *   A  : x02220, 002220 (A/E: low open E is the fifth)
  *   Am : x02210, 002210 (Am/E: low open E is the fifth)
+ * A grip never leaves out a string between two it sounds: nothing would check what that string plays, so 310003 would count as the
+ * two-finger G. 3x0003 needs no entry if the decider has a `pool`, which forgives one silent string; the rock G 3x0033 (no third)
+ * counts less often. Without a pool both rarely count. A silent string at the edge is not checked either: 102220 still counts as A.
  * E, Em, Dm, F have no second standard grip here. Chords not listed accept only the displayed shape.
  */
 export const ALTERNATE_SHAPES: Readonly<Record<string, readonly ShapeFrets[]>> = {
-  G: [[3, 2, 0, 0, 0, 3], [3, -1, 0, 0, 0, 3], [3, 2, 0, 0, 3, 3], [3, -1, 0, 0, 3, 3]],
+  G: [[3, 2, 0, 0, 0, 3], [3, 2, 0, 0, 3, 3]],
   C: [[-1, 3, 2, 0, 1, 0], [3, 3, 2, 0, 1, 0]],
   D: [[-1, -1, 0, 2, 3, 2], [2, 0, 0, 2, 3, 2]],
   A: [[-1, 0, 2, 2, 2, 0], [0, 0, 2, 2, 2, 0]],
