@@ -34,6 +34,23 @@ Credit the chord the player meant whenever the notes that define it are present.
 
 Measured on 22 Dec 2026 on accepted strums: 4% of clean synthetic strums (47) and 3% of clean GuitarSet strums (36) grade partial. Of the faulty ones that are accepted, 38% with two muted strings, 16% with one wrong fret and 39% of GuitarSet strums with dropped strings grade partial. So "partial" is trustworthy and "clean" is generous. A higher confidence bar catches more faults but marks good strums down (at 0.7, 15% of clean synthetic strums). Per-string presence alone doesn't separate the two on real audio (AUC 0.60). Doing better needs a stronger string model, not another threshold.
 
+## One string on another chord's note
+
+Cadd9 is C with one string two semitones up, Am7 is Am with one string two down. The one-fret check never looked that far, so these counted. `StringVeto.moved` now tries each string two and three semitones either way, skipping notes of the chord and notes above its top one, and a string at 0.6 or more turns the accept into 'wrong-string' (`stringVeto.movedAt`, above 1 = off).
+
+Measured on 22 Dec 2026, check off and then on:
+
+| Strums | Off | On |
+|---|---|---|
+| Synthetic, strum has a note the target doesn't, credited | 62 of 5708 | 16 of 5708 |
+| Synthetic, right chord, credited | 156 of 180 | 153 of 180 |
+| GuitarSet, right chord, credited | 61 of 353 | 60 of 353 |
+| GuitarSet, one expected note shifted, credited | 30 of 3530 | 21 of 3530 |
+
+The synthetic seeds were used for nothing else. An earlier set of fresh seeds lost 7 of 154 right chords, nearly all to the note above the top string, which is why that note is skipped. The GuitarSet strums were also in the fit, so read those two rows as optimistic: with each player left out of the fit, the model (before the top-note rule) caught 11 of the 30 and lost 2 of the 61. Nobody has tried it on a guitar in a room yet.
+
+Still credited at times: G7 and G6 for G, Cadd9 for C, D7 for D. Regenerate with `scripts/moved-note`.
+
 ## Why this line
 
 Yousician, Fender Play and Simply Guitar all grade a chord on whether the chord sounds, not on how clean each string is. Partial and messy strums pass, and string hygiene becomes coaching rather than a fail. Simply Guitar and Yousician still fail the wrong chord. The owner's brief was "fun, not rigid, but never credit the wrong chord", and we match that.

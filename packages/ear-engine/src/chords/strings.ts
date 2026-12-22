@@ -33,7 +33,7 @@ export interface SuspectString {
   /** The pitch the target expects on this string (for 'extra': the open pitch of the string that should be silent). */
   midi: number;
   kind: SuspectKind;
-  /** 'wrong-note' only: the neighbouring pitch (p +- 1) that fits the spectrum better than `midi`. A caller can tell a note still ringing from the previous chord from a real wrong fret. */
+  /** 'wrong-note' only: the pitch one to three semitones away that fits the spectrum better than `midi`. A caller can tell a note still ringing from the previous chord from a real wrong fret. */
   altMidi?: number;
   /** P(this string is wrong) from the fitted per-string model, 0..1. */
   confidence: number;
@@ -42,7 +42,7 @@ export interface SuspectString {
 export const STRING_FEATURE_NAMES = ['bias', 'own', 'swap', 'swapLoss', 'nbr', 'nbrRel', 'uniq', 'ownRel', 'tuneAbs', 'ownU', 'nbrU', 'fracU', 'gainU', 'nU', 'dU', 'low', 'mid', 'dUlow', 'dUmid', 'fracLow', 'fracNU', 'noU', 'gainLow', 'swapLow', 'pitch'] as const;
 export const EXTRA_FEATURE_NAMES = ['bias', 'gain', 'amp', 'gainU', 'ampU', 'residU', 'nU', 'wU', 'low', 'tuneAbs'] as const;
 
-export interface StringModel { wrong: number[]; extra: number[] }
+export interface StringModel { wrong: number[]; extra: number[]; /** moved(); a model without it never flags a moved note. */ moved?: number[] }
 
 export interface StringScore {
   string: number; midi: number;
@@ -59,6 +59,10 @@ export interface StringAnalysis {
   score: number;
   suspects: SuspectString[];
 }
+
+/** How far moved() looks for a string's real note, semitones. One semitone is the swap test's job. */
+const MOVED_STEPS = [-3, -2, 2, 3];
+export interface MovedScore { string: number; midi: number; alt: number; /** P(the string holds `alt`, not `midi`), 0 without a fitted model. */ moved: number; f: number[] }
 
 interface Atom { bins: Int32Array; vals: Float64Array; self: number }
 const sigmoid = (z: number): number => 1 / (1 + Math.exp(-z));
@@ -300,6 +304,54 @@ export class StringVeto {
     for (const e of extras) { score = Math.max(score, e.extra); suspects.push({ string: e.string, midi: e.midi, kind: 'extra', confidence: e.extra }); }
     suspects.sort((a, b) => b.confidence - a.confidence);
     return { tuningCents: TUNE_GRID_CENTS[ti]!, strings, extras, score, suspects };
+  }
+  /**
+   * A string holding a note two or three semitones from the one asked for (C with the B string on D is Cadd9, Am with the G string open is Am7).
+   * The swap test in analyze() only looks one fret either way. Notes of the chord itself are not tried: those are doublings, not another chord.
+   * Returns one entry per string and foreign note, with the features the moved-note model reads.
+   */
+  moved(spec: Float32Array, winLen: number, target: ChordTarget): MovedScore[] {
+    const voicing = target.voicing;
+    if (!voicing || !voicing.length || spec.length === 0) return [];
+    const pitches = [...new Set(voicing)].sort((a, b) => a - b);
+    let bb = 0;
+    for (let k = 0; k < spec.length; k++) bb += spec[k]! * spec[k]!;
+    if (bb <= 0) return [];
+    const nz = this.noiseAtoms(spec.length), x = new Float64Array(pitches.length + 4);
+    let ti = 4, R0 = Infinity;
+    for (let i = 0; i < TUNE_GRID_CENTS.length; i++) {
+      const r = this.fit([...pitches.map((m) => this.atom(winLen, i, m)), ...nz], spec, bb, x);
+      if (r < R0 - 1e-12) { R0 = r; ti = i; }
+    }
+    const base = pitches.map((m) => this.atom(winLen, ti, m));
+    this.fit([...base, ...nz], spec, bb, x);
+    const amp0 = Array.from(x.subarray(0, pitches.length)), top = amp0.slice().sort((a, b) => b - a).slice(0, Math.max(1, Math.ceil(amp0.length / 2)));
+    const ref = Math.max(top.reduce((a, b) => a + b, 0) / top.length, 1e-9);
+    const cents = TUNE_GRID_CENTS[ti]!, out: MovedScore[] = [];
+    pitches.forEach((p, k) => {
+      const rest = base.filter((_, i) => i !== k), others = pitches.filter((_, i) => i !== k);
+      const partials: number[] = [];
+      for (const o of others) for (let h = 1; h <= this.params.partials; h++) partials.push(440 * Math.pow(2, (o - 69) / 12 + cents / 1200) * h);
+      for (const d of MOVED_STEPS) {
+        const q = p + d;
+        // Above the chord's top note there is nothing but the strings' own overtones, which read as a higher note on clean strums.
+        if (q > pitches[pitches.length - 1]! || target.pcs.includes(((q % 12) + 12) % 12)) continue;
+        const aq = this.atom(winLen, ti, q);
+        const Rswap = this.fit([...rest, aq, ...nz], spec, bb, x);
+        const Radd = this.fit([...base, aq, ...nz], spec, bb, x);
+        const own = x[k]! / ref, amp = x[base.length]! / ref;
+        const uq = this.uniqueAtom(winLen, cents, q, partials), up = this.uniqueAtom(winLen, cents, p, partials);
+        let ampU = 0, ownU = 0;
+        if (uq.atom.bins.length) {
+          this.fit([...rest, up.atom, uq.atom, ...nz], spec, bb, x);
+          ownU = x[rest.length]! / ref; ampU = x[rest.length + 1]! / ref;
+        }
+        const f = [1, 10 * Math.min((R0 - Rswap) / bb, 0.1), 10 * Math.min((R0 - Radd) / bb, 0.1), Math.min(amp, 2), Math.min(own, 2), amp / (amp + own + 0.05), Math.min(ampU, 2), Math.min(ownU, 2), ampU / (ampU + ownU + 0.05), Math.min(uq.n, up.n) / 8, Math.abs(cents) / 40, (p - 60) / 12];
+        const w = this.models.moved;
+        out.push({ string: target.strings?.[voicing.indexOf(p)] ?? -1, midi: p, alt: q, moved: w ? sigmoid(dotp(w, f)) : 0, f });
+      }
+    });
+    return out;
   }
 }
 

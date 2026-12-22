@@ -106,3 +106,29 @@ test('a treble-only strum of the right chord is never flagged as a wrong note', 
   const v = run(concat(lead(0.4), strumNotes(G.slice(3)), lead(0.2)), 'G');
   assert.ok(v.every((e) => e.reason !== 'wrong-string'), `verdicts ${v.map((e) => e.verdict + '/' + e.reason)}`);
 });
+
+const NEAR: ReadonlyArray<readonly [string, string, number, number, number]> = [['Cadd9', 'C', 4, 60, 62], ['Am7', 'Am', 3, 57, 55], ['Em7', 'Em', 2, 52, 50]];
+
+test('moved: one string two semitones off is named with the note it holds; the chord itself flags nothing', () => {
+  const v = new StringVeto(11025, STRING_MODEL);
+  for (const [played, asked, string, midi, alt] of NEAR) {
+    const t = targetFromName(asked);
+    const clean = v.moved(modelSpec(voicingFromFrets(GUITAR_SHAPES[asked]!)), 1300, t);
+    assert.ok(clean.length > 0 && clean.every((m) => m.moved < 0.5), `${asked} flagged on a clean ${asked}`);
+    const top = v.moved(modelSpec(voicingFromFrets(GUITAR_SHAPES[played]!)), 1300, t).sort((a, b) => b.moved - a.moved)[0]!;
+    assert.deepEqual([top.string, top.midi, top.alt], [string, midi, alt], `${played} for ${asked}`);
+    assert.ok(top.moved > 0.6, `${played} for ${asked}: ${top.moved}`);
+  }
+});
+
+test('a chord with one string two semitones off is not credited; turning the check off credits it again', () => {
+  const go = (notes: number[], target: string, movedAt: number) => {
+    const v = new ChordVerifier({ sampleRate: SR, target: targetFromName(target), pool: ['C', 'Am', 'G', 'Em', 'F', 'D', 'Dm', 'E', 'A'].map((n) => targetFromName(n, { anyVoicing: true })), stringVeto: { movedAt } });
+    const evs = [...chunks(concat(lead(0.4), strumNotes(notes)), 1024)].flatMap((c) => v.push(c)).concat(v.flush());
+    return evs.some((e) => e.type === 'verdict' && e.verdict === 'accept');
+  };
+  const cadd9 = voicingFromFrets(GUITAR_SHAPES.Cadd9!), c = voicingFromFrets(GUITAR_SHAPES.C!);
+  assert.equal(go(cadd9, 'C', 2), true);
+  assert.equal(go(cadd9, 'C', 0.6), false);
+  assert.equal(go(c, 'C', 0.6), true);
+});
