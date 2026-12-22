@@ -291,8 +291,9 @@ class VoicingDecider {
   private deferred = false;
   /** Third strings the tie-break re-labelled for the evidence being judged (see VerifyOptions.thirdTieBreak). */
   private detuned: DetunedNote[] | null = null;
-  /** Accept, unless the string veto objects. Suspicious evidence waits for a later checkpoint (a longer window); at/after the second checkpoint a hard suspect turns the accept into 'partial'. */
+  /** Accept, unless the string veto objects. Suspicious evidence waits for a later checkpoint (a longer window); at/after the second checkpoint a hard suspect turns the accept into 'partial'. A strum cut short in its first 0.12 s (the default first checkpoint) is never credited: that little sound can't show whether every string is right. */
   private accept(ev: StrumEvidence, j: Judgement, confidence: number): StrumVerdict | null {
+    if (ev.cut && ev.checkpoint === 0 && ev.time - ev.onsetTime < DEFAULT_LISTENER.checkpoints[0]!) { this.deferred = true; return null; }
     const vt = this.vetoed(ev);
     const dt = this.detuned;
     // the tie-break measured this string nearer the right fret than the one-off neighbour: out of tune, not a wrong note
@@ -431,18 +432,18 @@ export class ChordVerifier {
     this.sustainHoldSec = o.sustainHoldSec ?? 0.2;
     this.listener = new StrumListener(o);
     this.target = o.target ?? null;
-    this.vo = { models: o.models, acceptAt: o.acceptAt, rejectBelow: o.rejectBelow, partialAt: o.partialAt, pool: o.pool, poolAcceptAt: o.poolAcceptAt, poolRatio: o.poolRatio, poolMinAccept: o.poolMinAccept, stringVeto: o.stringVeto, thirdTieBreak: o.thirdTieBreak };
+    this.vo = { ...o };
     this.veto = o.stringVeto === false ? null : new StringVeto(this.listener.fsInt, o.stringVeto?.model ?? STRING_MODEL);
   }
   /**
    * Aim at a different chord. Checks already in flight were started for the old target, so they are cancelled: a strike that
    * began more than `graceSec` before this call is never judged (a strike inside the grace is reported late and belongs to the
    * new target). Without this a verdict for the old target could still arrive under its name after the switch.
-   * Setting the target already in force changes nothing.
+   * Setting the target already in force changes nothing; the same name with another capo or grip is a different target.
+   * The `pool` stays as it was given: after a change of capo, use a new verifier with a pool built for that capo.
    */
   setTarget(t: ChordTarget | null, graceSec = RETARGET_GRACE_SEC): void {
-    if (t && this.target && t.name === this.target.name) return;
-    if (!t && !this.target) return;
+    if (JSON.stringify(t) === JSON.stringify(this.target)) return;
     this.target = t;
     this.deciders.clear();
     this.pendingSustain = null;
