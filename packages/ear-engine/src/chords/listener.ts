@@ -159,8 +159,23 @@ export class StrumListener {
    * median flux of the ~1 s before). For diagnostics traces, where a missed strum shows as flux under its threshold. Worked out on
    * read, so the audio path pays nothing; the rise and refractory gates are not included.
    */
-  get onsetStrength(): { flux: number; threshold: number } {
-    const t = this.odfCount - 1;
+  get onsetStrength(): { flux: number; threshold: number } { return this.onsetAt(this.odfCount - 1); }
+  private onsetTaken = 0;
+  /**
+   * The strongest onset frame (flux over its threshold) since the last call, or flux 0 when no frame has finished since. A block can
+   * span several frames, and onsetStrength, read once per block, misses a peak between two reads. Frames that have already left the
+   * buffer (seconds without a call) are skipped.
+   */
+  takeOnsetPeak(): { flux: number; threshold: number } {
+    let best = { flux: 0, threshold: this.opts.fluxFloor };
+    for (let t = Math.max(this.onsetTaken, this.odfCount - ODF_KEEP + 86, 0); t < this.odfCount; t++) {
+      const o = this.onsetAt(t);
+      if (o.flux * best.threshold > best.flux * o.threshold) best = o;
+    }
+    this.onsetTaken = this.odfCount;
+    return best;
+  }
+  private onsetAt(t: number): { flux: number; threshold: number } {
     const win: number[] = [];
     for (let i = Math.max(0, t - 86); i < t; i++) win.push(this.odfBuf[i & ODF_MASK]!);
     return { flux: t < 0 ? 0 : this.odfBuf[t & ODF_MASK]!, threshold: this.opts.fluxFloor + this.opts.fluxK * median(win) };
