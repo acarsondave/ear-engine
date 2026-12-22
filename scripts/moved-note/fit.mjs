@@ -5,7 +5,7 @@ import {readFileSync,writeFileSync} from 'node:fs';
 import {GUITAR_SHAPES as G,STANDARD_TUNING as O} from '../../packages/ear-engine/dist/index.js';
 const SH={...G,G6:[3,2,0,0,0,0],Cmaj7:[-1,3,2,0,0,0],Bb:[-1,1,3,3,3,1]};
 const WA=+(process.env.WA??1);const L=f=>readFileSync(f,'utf8').trim().split('\n').map(JSON.parse);
-const tr=L(process.argv[2]),te=L(process.argv[3]);for(const r of [...tr,...te]){const top=Math.max(...r.m.map(m=>m[1]));r.m=r.m.filter(m=>m[2]<=top);}
+const tr=L(process.argv[2]),te=L(process.argv[3]);
 const app=L(process.argv[4]).filter(r=>r.set==='app');
 const real=te.filter(r=>r.set==='real'),syn=te.filter(r=>r.set==='syn');
 const X=(m)=>m.slice(3);

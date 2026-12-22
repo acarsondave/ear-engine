@@ -65,7 +65,7 @@ export interface StringAnalysis {
 const MOVED_STEPS = [-3, -2, 2, 3];
 export interface MovedScore { string: number; midi: number; alt: number; /** P(the string holds `alt`, not `midi`), 0 without a fitted model. */ moved: number; f: number[] }
 
-interface Atom { bins: Int32Array; vals: Float64Array; self: number }
+interface Atom { bins: Int32Array; vals: Float64Array; self: number; /** Overlap with other kept atoms (see overlap()); absent on one-off atoms. */ dots?: Map<Atom, number> }
 const sigmoid = (z: number): number => 1 / (1 + Math.exp(-z));
 export const TUNE_GRID_CENTS = [-40, -30, -20, -10, 0, 10, 20, 30, 40];
 
@@ -108,7 +108,7 @@ export class StringVeto {
       const r = noteAtom(this.params, this.fs, L, this.kLo, this.kHi, f0);
       let s = 0;
       for (let j = 0; j < r.vals.length; j++) s += r.vals[j]! * r.vals[j]!;
-      a = { bins: r.bins, vals: r.vals, self: s };
+      a = { bins: r.bins, vals: r.vals, self: s, dots: new Map() };
       this.atoms.set(key, a);
     }
     return a;
@@ -120,7 +120,7 @@ export class StringVeto {
     const flat = new Float64Array(nb).fill(0.5), tilt = new Float64Array(nb);
     const binHz = this.fs / this.params.nfft;
     for (let k = 0; k < nb; k++) tilt[k] = 0.5 * Math.min(1, 400 / ((k + this.kLo) * binHz));
-    const mk = (v: Float64Array): Atom => { let s = 0; for (let i = 0; i < nb; i++) s += v[i]! * v[i]!; return { bins, vals: v, self: s }; };
+    const mk = (v: Float64Array): Atom => { let s = 0; for (let i = 0; i < nb; i++) s += v[i]! * v[i]!; return { bins, vals: v, self: s, dots: new Map() }; };
     this.noise = [mk(flat), mk(tilt)]; this.noiseNb = nb;
     return this.noise;
   }
@@ -136,6 +136,14 @@ export class StringVeto {
     return s;
   }
 
+  /** dot() remembered between atoms that are themselves kept: the fits below pair the same few dozen again and again. */
+  private static overlap(a: Atom, b: Atom): number {
+    if (!a.dots || !b.dots) return StringVeto.dot(a, b);
+    let s = a.dots.get(b);
+    if (s === undefined) { s = StringVeto.dot(a, b); a.dots.set(b, s); }
+    return s;
+  }
+
   /** Fit amplitudes; returns residual energy (|b|^2 - 2 x.c + x'Gx) and fills x. */
   private fit(set: Atom[], spec: Float32Array, bb: number, x: Float64Array): number {
     const n = set.length;
@@ -148,7 +156,7 @@ export class StringVeto {
       c[a] = s;
       if (a < n - 2 && s > cmax) cmax = s; // last two are the noise atoms
     }
-    for (let a = 0; a < n; a++) { G[a * n + a] = set[a]!.self + 1e-9; for (let b = a + 1; b < n; b++) { const g = StringVeto.dot(set[a]!, set[b]!); G[a * n + b] = g; G[b * n + a] = g; } }
+    for (let a = 0; a < n; a++) { G[a * n + a] = set[a]!.self + 1e-9; for (let b = a + 1; b < n; b++) { const g = StringVeto.overlap(set[a]!, set[b]!); G[a * n + b] = g; G[b * n + a] = g; } }
     const lam = this.params.lambda * cmax;
     x.fill(0, 0, n);
     for (let sweep = 0; sweep < 80; sweep++) {
@@ -184,6 +192,21 @@ export class StringVeto {
     return { atom: { bins: r.bins, vals: r.vals, self: s }, n };
   }
 
+  private lastTuning: { spec: Float32Array; winLen: number; target: ChordTarget; ti: number } | null = null;
+  /** The tuning step that leaves the target's own notes the least residual. moved() asks right after analyze() on the same window, so the last answer is kept. */
+  private tuning(spec: Float32Array, winLen: number, target: ChordTarget, pitches: number[], nz: Atom[], bb: number): number {
+    const l = this.lastTuning;
+    if (l && l.spec === spec && l.winLen === winLen && l.target === target) return l.ti;
+    const x = new Float64Array(pitches.length + 2);
+    let ti = 4, best = Infinity;
+    for (let i = 0; i < TUNE_GRID_CENTS.length; i++) {
+      const r = this.fit([...pitches.map((m) => this.atom(winLen, i, m)), ...nz], spec, bb, x);
+      if (r < best - 1e-12) { best = r; ti = i; }
+    }
+    this.lastTuning = { spec, winLen, target, ti };
+    return ti;
+  }
+
   /**
    * Analyse one strum window against a voiced target. `spec`/`winLen` are StrumEvidence.spec / .specL.
    * Returns null when the target has no voicing or the window carries no energy.
@@ -199,12 +222,7 @@ export class StringVeto {
     const nz = this.noiseAtoms(spec.length);
     const x = new Float64Array(pitches.length + 16);
     // 1. global tuning offset
-    let bestT = 4, bestR = Infinity;
-    for (let ti = 0; ti < TUNE_GRID_CENTS.length; ti++) {
-      const r = this.fit([...pitches.map((m) => this.atom(winLen, ti, m)), ...nz], spec, bb, x);
-      if (r < bestR - 1e-12) { bestR = r; bestT = ti; }
-    }
-    const ti = bestT;
+    const ti = this.tuning(spec, winLen, target, pitches, nz, bb);
     const at = (m: number): Atom => this.atom(winLen, ti, m);
     const base = pitches.map(at);
     const R0 = this.fit([...base, ...nz], spec, bb, x);
@@ -235,7 +253,7 @@ export class StringVeto {
         const an = x[base.length]! / ref;
         // uniqueness: share of the neighbour comb NOT already carried by the other voiced strings (harmonic overlap bookkeeping)
         let shared = 0;
-        for (const o of rest) shared = Math.max(shared, StringVeto.dot(aq, o) / Math.sqrt(aq.self * o.self + 1e-12));
+        for (const o of rest) shared = Math.max(shared, StringVeto.overlap(aq, o) / Math.sqrt(aq.self * o.self + 1e-12));
         if (gain > bestGain) { bestGain = gain; side = sd; swapLoss = (Rdrop - Rswap) / bb; nbrAmp = an; uniq = 1 - shared; }
       }
       if (side === 0) bestGain = 0;
@@ -319,13 +337,9 @@ export class StringVeto {
     for (let k = 0; k < spec.length; k++) bb += spec[k]! * spec[k]!;
     if (bb <= 0) return [];
     const nz = this.noiseAtoms(spec.length), x = new Float64Array(pitches.length + 4);
-    let ti = 4, R0 = Infinity;
-    for (let i = 0; i < TUNE_GRID_CENTS.length; i++) {
-      const r = this.fit([...pitches.map((m) => this.atom(winLen, i, m)), ...nz], spec, bb, x);
-      if (r < R0 - 1e-12) { R0 = r; ti = i; }
-    }
+    const ti = this.tuning(spec, winLen, target, pitches, nz, bb);
     const base = pitches.map((m) => this.atom(winLen, ti, m));
-    this.fit([...base, ...nz], spec, bb, x);
+    const R0 = this.fit([...base, ...nz], spec, bb, x);
     const amp0 = Array.from(x.subarray(0, pitches.length)), top = amp0.slice().sort((a, b) => b - a).slice(0, Math.max(1, Math.ceil(amp0.length / 2)));
     const ref = Math.max(top.reduce((a, b) => a + b, 0) / top.length, 1e-9);
     const cents = TUNE_GRID_CENTS[ti]!, out: MovedScore[] = [];
@@ -333,6 +347,7 @@ export class StringVeto {
       const rest = base.filter((_, i) => i !== k), others = pitches.filter((_, i) => i !== k);
       const partials: number[] = [];
       for (const o of others) for (let h = 1; h <= this.params.partials; h++) partials.push(440 * Math.pow(2, (o - 69) / 12 + cents / 1200) * h);
+      const up = this.uniqueAtom(winLen, cents, p, partials);
       for (const d of MOVED_STEPS) {
         const q = p + d;
         // Above the chord's top note there is nothing but the strings' own overtones, which read as a higher note on clean strums.
@@ -341,7 +356,7 @@ export class StringVeto {
         const Rswap = this.fit([...rest, aq, ...nz], spec, bb, x);
         const Radd = this.fit([...base, aq, ...nz], spec, bb, x);
         const own = x[k]! / ref, amp = x[base.length]! / ref;
-        const uq = this.uniqueAtom(winLen, cents, q, partials), up = this.uniqueAtom(winLen, cents, p, partials);
+        const uq = this.uniqueAtom(winLen, cents, q, partials);
         let ampU = 0, ownU = 0;
         if (uq.atom.bins.length) {
           this.fit([...rest, up.atom, uq.atom, ...nz], spec, bb, x);
