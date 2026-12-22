@@ -1,7 +1,8 @@
 // Strums for the moved-note model (strings.ts moved()) and its before/after check. Build both packages first.
 //   N=30 BASE=50000 OUT=train.jsonl node scripts/moved-note/collect.mjs          training strums
 //   REAL=1 N=12 BASE=1000 OUT=dev.jsonl node scripts/moved-note/collect.mjs      development strums + GuitarSet
-//   REAL=1 N=20 BASE=<unused> MOVED=2|0.6 OUT=x.jsonl ...                        verdicts with the check off | on
+//   APP=1 N=1 OUT=app.jsonl node scripts/moved-note/collect.mjs                 right chords over ringing strings
+//   REAL=1 N=20 BASE=<unused> MOVED=2|0.9 OUT=x.jsonl ...                        verdicts with the check off | on
 import { readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 const E=await import('../../packages/ear-engine/dist/index.js');
@@ -47,4 +48,20 @@ if(process.env.REAL) for(const e of sub){ if(!e.id.includes('_comp')||!str[e.id]
     run(mine,fs,mk(midi),[],{set:'real',id:e.id,t:t0,kind:'honest',n:midi.length});
     midi.forEach((m,k)=>{for(const d of [-3,-2,2,3]){const v=[...midi];v[k]=m+d;const tg=mk(v);if(tg.pcs.includes(m%12)||new Set(v).size<v.length)continue;run(mine,fs,tg,[],{set:'real',id:e.id,t:t0,kind:'moved',n:midi.length,k:c[k].s,want:m+d,got:m});}});
   }}
+// As an app hears it: GuitarSet strums over whatever still rings, judged against the open shape of the chord sounding. Isolated strums alone
+// hide false alarms on ringing strings, so never judge a change without this set.
+if(process.env.APP){
+const APP=['C','A','G','E','D','Am','Em','Dm','F'];
+for(const e of sub){ if(!e.id.includes('_comp')||!str[e.id])continue;
+  const a=decodeWav(readFileSync(DATA+'/guitarset/audio/'+e.file)); const {ev,fs}=listen(toMono(a.channels),a.sampleRate);
+  const by=new Map(); for(const z of ev){ if(z.sustain)continue; const k=z.onsetTime.toFixed(3); if(!by.has(k))by.set(k,[]); by.get(k).push(z);}
+  for(const mine of by.values()){ const t0=mine[0].onsetTime;
+    const snd=str[e.id].filter(n=>n.onset<t0+0.3&&n.offset>t0+0.03); const fresh=snd.filter(n=>Math.abs(n.onset-t0)<0.08); if(fresh.length<2)continue;
+    const pcs=new Set(snd.map(n=>Math.round(n.midi)%12)); if(pcs.size!==3)continue;
+    let hit=null; for(let capo=0;capo<8&&!hit;capo++)for(const n of APP){const t=E.targetFromName(n,{capo}); if(t.pcs.length===3&&t.pcs.every(p=>pcs.has(p))){hit=[n,capo,t];break;}}
+    if(!hit)continue; const [n,capo,tg]=hit;
+    const pool=APP.map(x=>E.targetFromName(x,{capo,anyVoicing:true}));
+    run(mine,fs,tg,pool,{set:'app',id:e.id,t:t0,kind:'honest',T:n,capo,fresh:fresh.length});
+  }}
+}
 writeFileSync(process.env.OUT,out.join('\n')+'\n');console.log(out.length);

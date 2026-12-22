@@ -1,13 +1,14 @@
-// Fits the moved-note logistic and prints held-out rates (GuitarSet: one player left out at a time).
-//   node scripts/moved-note/fit.mjs train.jsonl dev.jsonl [weights.json]
-// The weights in strings-model.ts were fitted before moved() stopped trying notes above the chord's top one, so a refit differs slightly.
+// Fits the moved-note logistic and prints held-out rates (one GuitarSet player left out at a time).
+//   node scripts/moved-note/fit.mjs train.jsonl dev.jsonl app.jsonl [weights.json]
 import {readFileSync,writeFileSync} from 'node:fs';
 import {GUITAR_SHAPES as G,STANDARD_TUNING as O} from '../../packages/ear-engine/dist/index.js';
 const SH={...G,G6:[3,2,0,0,0,0],Cmaj7:[-1,3,2,0,0,0],Bb:[-1,1,3,3,3,1]};
-const L=f=>readFileSync(f,'utf8').trim().split('\n').map(JSON.parse);
-const tr=L(process.argv[2]),te=L(process.argv[3]);const real=te.filter(r=>r.set==='real'),syn=te.filter(r=>r.set==='syn');
+const WA=+(process.env.WA??1);const L=f=>readFileSync(f,'utf8').trim().split('\n').map(JSON.parse);
+const tr=L(process.argv[2]),te=L(process.argv[3]);for(const r of [...tr,...te]){const top=Math.max(...r.m.map(m=>m[1]));r.m=r.m.filter(m=>m[2]<=top);}
+const app=L(process.argv[4]).filter(r=>r.set==='app');
+const real=te.filter(r=>r.set==='real'),syn=te.filter(r=>r.set==='syn');
 const X=(m)=>m.slice(3);
-function rows(rs){const o=[];for(const r of rs){
+function rows(rs){const o=[];for(const r of rs){ if(r.set==='app'){for(const m of r.m)o.push([X(m),0,WA]);continue;}
   if(r.set==='syn'){ if(r.name===r.T){for(const m of r.m)o.push([X(m),0,1]);continue;}
     if(!r.foreign||r.drop)continue; const a=SH[r.name],b=SH[r.T];const df=a.map((x,i)=>x!==b[i]?i:-1).filter(i=>i>=0); if(df.length>2)continue;
     for(const m of r.m){const s=m[0];if(df.includes(s)&&a[s]>=0&&O[s]+a[s]===m[2])o.push([X(m),1,3]);} }
@@ -21,15 +22,11 @@ function fit(R,l2=1e-3,it=400){const n=R[0][0].length;const mu=Array(n).fill(0),
   for(let i=0;i<n;i++){g[i]+=i?l2*w[i]:0;m[i]=.9*m[i]+.1*g[i];v[i]=.999*v[i]+.001*g[i]**2;w[i]-=.05*(m[i]/(1-.9**t))/(Math.sqrt(v[i]/(1-.999**t))+1e-8);}}
  const o=w.map((a,i)=>a/sd[i]);o[0]=w[0]-w.slice(1).reduce((s,a,i)=>s+a*mu[i+1]/sd[i+1],0);return o;}
 const score=(w,r)=>Math.max(0,...r.m.map(m=>sig(X(m).reduce((s,v,i)=>s+v*w[i],0))));
+
+const sr=rows(tr),P=[...new Set([...real,...app].map(r=>r.id.slice(0,2)))],lo=new Map();
+for(const p of P){const o=r=>r.id.slice(0,2)!==p;const w=fit([...sr,...rows(real.filter(o)),...rows(app.filter(o))]);for(const r of [...real,...app])if(r.id.slice(0,2)===p)lo.set(r,score(w,r));}
+const w=fit([...sr,...rows(real),...rows(app)]);
 const pct=(a,t)=>`${a.filter(v=>v>=t).length}/${a.length}`;
-const sr=rows(tr);const w=fit([...sr,...rows(real)]);const wsyn=fit(sr);
-const pl=[...new Set(real.map(r=>r.id.slice(0,2)))];const lo=new Map();for(const p of pl){const ww=fit([...sr,...rows(real.filter(r=>r.id.slice(0,2)!==p))]);for(const r of real)if(r.id.slice(0,2)===p)lo.set(r,score(ww,r));}
-console.log('rows',sr.length,rows(real).length,'players',pl.length);
-for(const t of [.3,.4,.5,.6,.7,.8,.9]){
- const S=(f)=>syn.filter(f).map(r=>score(w,r)), Sy=(f)=>syn.filter(f).map(r=>score(wsyn,r)),Q=f=>real.filter(f).map(r=>lo.get(r)),Qs=f=>real.filter(f).map(r=>score(wsyn,r));
- const wr=r=>r.acc&&r.foreign>0,ho=r=>r.acc&&r.name===r.T;
- console.log(t,'both: syn caught',pct(S(wr),t),'honest lost',pct(S(ho),t),'| real(LOPO) caught acc',pct(Q(r=>r.kind==='moved'&&r.acc),t),'honest acc lost',pct(Q(r=>r.kind==='honest'&&r.acc),t),'honest any',pct(Q(r=>r.kind==='honest'),t),'|| syn-only: ',pct(Sy(wr),t),pct(Sy(ho),t),'real',pct(Qs(r=>r.kind==='moved'&&r.acc),t),pct(Qs(r=>r.kind==='honest'&&r.acc),t));
-}
-const miss={};for(const r of syn)if(r.acc&&r.foreign>0&&score(w,r)<.6){const k=`${r.name}/${r.drop}->${r.T}`;miss[k]=(miss[k]??0)+1;}console.log('missed@.6',miss);
-for(const r of syn)if(r.acc&&r.name===r.T&&score(w,r)>=.5)console.log('lost',r.T,r.drop,r.seed,score(w,r).toFixed(2),r.grade);
-writeFileSync(process.argv[4]??'moved-weights.json',JSON.stringify(w.map(v=>+v.toFixed(4))));console.log(w.map(v=>+v.toFixed(3)).join(' '));
+console.log('WA',WA,'thr | syn wrong caught | syn right lost | real moved caught (LOPO) | app right lost (LOPO)');
+for(const t of [.5,.6,.7,.8,.9,.95,.98])console.log(t,'|',pct(syn.filter(r=>r.acc&&r.foreign>0).map(r=>score(w,r)),t),'|',pct(syn.filter(r=>r.acc&&r.name===r.T).map(r=>score(w,r)),t),'|',pct(real.filter(r=>r.kind==='moved'&&r.acc).map(r=>lo.get(r)),t),'|',pct(app.filter(r=>r.acc).map(r=>lo.get(r)),t));
+writeFileSync(process.argv[5]??'moved-weights.json',JSON.stringify(w.map(v=>+v.toFixed(4))));
