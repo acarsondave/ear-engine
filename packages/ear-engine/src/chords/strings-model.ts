@@ -10,4 +10,6 @@ export const STRING_MODEL: StringModel = {
   // moved(): fitted on synthetic strums, isolated GuitarSet strums, and GuitarSet strums where all that sounds belongs to the chord (scripts/moved-note).
   // Fitted without that last set and cut at 0.6, it turned down 132 of 470 right chords there. Rates: docs/STRICTNESS-POLICY.md.
   moved: [-3.8421, 1.5992, 7.2878, -0.1152, -0.4843, 3.0232, 0.1835, -0.0484, 3.3937, 0.4681, -2.2692, 1.3999],
+  // The same for a note above the chord's top one (Am with the high e at the third fret is Am7), fitted apart: scripts/moved-note/fit.mjs, UP=1 WA=4.
+  movedUp: [-2.446, 4.9425, 2.971, 1.4965, 0.8089, 3.7573, 0.1551, 0.4287, 2.8238, 1.839, -6.5571, -4.0285],
 };

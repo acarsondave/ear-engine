@@ -295,7 +295,21 @@ class VoicingDecider {
       for (const m of moved) if (!hard.some((s) => s.string === m.string && s.midi === m.midi)) hard.push({ string: m.string, midi: m.midi, kind: 'wrong-note', altMidi: m.alt, confidence: m.moved });
       hard.sort((x, y) => y.confidence - x.confidence);
     }
-    return { hard, soft };
+    return { hard: this.withoutOvertones(v, ev.spec, ev.specL, hard, wAt, mAt), soft };
+  }
+
+  /**
+   * An extra open string's third harmonic can pass for a wrong note on another string: the open A under D sounds E4, which reads as the high e
+   * let go. So when both are flagged, the wrong notes are asked about again with the extra string counted as part of the shape, and only those
+   * still flagged stay. The extra string is always kept, so this never turns a refused strum into an accepted one.
+   */
+  private withoutOvertones(v: StringVeto, spec: Float32Array, winLen: number, hard: SuspectString[], wAt: number, mAt: number): SuspectString[] {
+    const extras = hard.filter((s) => s.kind === 'extra');
+    if (!extras.length || extras.length === hard.length) return hard;
+    const t = this.target, all: ChordTarget = { ...t, voicing: [...t.voicing!, ...extras.map((s) => s.midi)], strings: undefined };
+    const wrong = new Set((v.analyze(spec, winLen, all)?.strings ?? []).filter((s) => s.wrong >= wAt).map((s) => s.midi));
+    if (mAt <= 1) for (const m of v.moved(spec, winLen, all)) if (m.moved >= mAt) wrong.add(m.midi);
+    return hard.filter((s) => s.kind === 'extra' || wrong.has(s.midi));
   }
 
   private deferred = false;
