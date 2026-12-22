@@ -121,6 +121,25 @@ test('moved: one string two semitones off is named with the note it holds; the c
   }
 });
 
+test('moved: a string three semitones off is named too (C with the A string left open)', () => {
+  const v = new StringVeto(11025, STRING_MODEL), t = targetFromName('C');
+  const c = voicingFromFrets(GUITAR_SHAPES.C!);
+  const top = v.moved(modelSpec([45, ...c.slice(1)]), 1300, t).sort((a, b) => b.moved - a.moved)[0]!;
+  assert.deepEqual([top.string, top.midi, top.alt], [1, 48, 45]);
+  assert.ok(top.moved > 0.9, `${top.moved}`);
+});
+
+test('one veto kept across strums and chords answers as a fresh one does', () => {
+  const kept = new StringVeto(11025, STRING_MODEL);
+  const sharp = (notes: number[], cents: number): Float32Array => modelSpec(notes.map((m) => m + cents / 100));
+  const specs = [modelSpec(G), sharp(G, 30), sharp(voicingFromFrets(GUITAR_SHAPES.C!), -20), modelSpec(voicingFromFrets(GUITAR_SHAPES.Cadd9!))];
+  for (const spec of [...specs, ...specs]) for (const L of [1300, 2048]) for (const name of ['G', 'C']) {
+    const t = targetFromName(name), fresh = new StringVeto(11025, STRING_MODEL);
+    assert.deepEqual(kept.analyze(spec, L, t), fresh.analyze(spec, L, t));
+    assert.deepEqual(kept.moved(spec, L, t), new StringVeto(11025, STRING_MODEL).moved(spec, L, t));
+  }
+});
+
 test('a chord with one string two semitones off is not credited; turning the check off credits it again', () => {
   const go = (notes: number[], target: string, movedAt?: number) => {
     const v = new ChordVerifier({ sampleRate: SR, target: targetFromName(target), pool: ['C', 'Am', 'G', 'Em', 'F', 'D', 'Dm', 'E', 'A'].map((n) => targetFromName(n, { anyVoicing: true })), stringVeto: movedAt === undefined ? {} : { movedAt } });
