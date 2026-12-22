@@ -15,8 +15,8 @@ function soften(x: Float32Array): Float32Array {
 }
 
 /** A down-strum of the named open shape; `drop` removes strings by MIDI pitch. */
-function strum(name: string, sec: number, drop: number[] = [], gap = 0.012): Float32Array {
-  const notes = voicingFromFrets(GUITAR_SHAPES[name]!).filter((m) => !drop.includes(m));
+function strum(name: string | number[], sec: number, drop: number[] = [], gap = 0.012): Float32Array {
+  const notes = voicingFromFrets(typeof name === 'string' ? GUITAR_SHAPES[name]! : name).filter((m) => !drop.includes(m));
   const parts = notes.map((m, i) => concat(new Float32Array(Math.round(i * gap * SR)), soften(pluck(hz(m), sec, SR, 11 + m, 0.9985).x)));
   const len = Math.max(...parts.map((p) => p.length));
   return mix(...parts.map((p) => concat(p, new Float32Array(len - p.length)))).map((v) => v * 0.5);
@@ -172,4 +172,34 @@ test('verify: ODF history is bounded (10 minutes of stream) and strikes are stil
   const s = ev.find((e) => e.type === 'strum');
   assert.ok(s && Math.abs(s.time - t0) < 0.1, `strum at ${s?.time} expected ${t0}`);
   assert.ok(verdicts(ev).some((e) => e.verdict === 'accept'));
+});
+
+/** `from` strummed, then `to` 1.1 s later with `from` never stopped. */
+function over(from: string | number[], to: string | number[]): Float32Array {
+  const next = concat(new Float32Array(Math.round(1.1 * SR)), strum(to, 1.4)), old = strum(from, 2.4);
+  const len = Math.max(old.length, next.length), pad = (x: Float32Array) => concat(x, new Float32Array(len - x.length));
+  return concat(lead(0.4), mix(pad(old), pad(next)));
+}
+function overVerdict(from: string | number[], to: string | number[], target: string, ringLookAt?: number) {
+  const pool = ['C', 'G', 'D', 'A', 'E', 'Am', 'Em', 'Dm', 'F'].map((n) => targetFromName(n, { anyVoicing: true }));
+  const v = new ChordVerifier({ sampleRate: SR, target: targetFromName(target), pool, ringLookAt });
+  const out: VerifyEvent[] = [];
+  for (const c of chunks(over(from, to), 1024)) out.push(...v.push(c));
+  out.push(...v.flush());
+  return verdicts(out).filter((e) => Math.abs(e.onsetTime - 1.5) < 0.12)[0];
+}
+
+test('verify: the right chord counts over the last one still ringing', () => {
+  for (const [from, to] of [['E', 'Dm'], ['Em', 'Dm'], ['Dm', 'C']] as const) {
+    assert.notEqual(overVerdict(from, to, to, 2)?.verdict, 'accept', `${from} to ${to} needs no second look`);
+    assert.equal(overVerdict(from, to, to)?.verdict, 'accept', `${from} to ${to}`);
+  }
+});
+
+test('verify: the second look credits neither a named wrong string nor the parallel chord', () => {
+  // The D here is the wrong note, and it rings on from the D or Dm before: taken out, only a clean C would be left.
+  for (const from of ['D', 'Dm']) assert.notEqual(overVerdict(from, [-1, 3, 2, 0, 3, 0], 'C')?.verdict, 'accept', `Cadd9 after ${from}`);
+  for (const [from, to] of [['E', 'Em'], ['Em', 'E'], ['A', 'Am'], ['Am', 'A'], ['D', 'Dm'], ['Dm', 'D']] as const) {
+    assert.notEqual(overVerdict(from, to, from)?.verdict, 'accept', `${to} played for ${from}`);
+  }
 });
