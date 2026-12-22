@@ -29,7 +29,7 @@ Credit the chord the player meant whenever the notes that define it are present.
 
 - **clean**: accepted with confidence 0.5 or more, and at most one string silent.
 - **partial**: accepted, but below that confidence or with two or more strings silent.
-- **close**: not accepted because a string is silent, though every note of the chord sounds. Only a forgiving setting may count it.
+- **close**: not accepted because a string is silent, though every note of the chord sounds, no string looks wrong and no other chord of the pool fits about as well. Only a forgiving setting may count it.
 - No grade: everything else. A wrong chord never gets one, in any setting.
 
 Measured on 22 Dec 2026 on accepted strums: 4% of clean synthetic strums (47) and 3% of clean GuitarSet strums (36) grade partial. Of the faulty ones that are accepted, 38% with two muted strings, 16% with one wrong fret and 39% of GuitarSet strums with dropped strings grade partial. So "partial" is trustworthy and "clean" is generous. A higher confidence bar catches more faults but marks good strums down (at 0.7, 15% of clean synthetic strums). Per-string presence alone doesn't separate the two on real audio (AUC 0.60). Doing better needs a stronger string model, not another threshold.

@@ -19,6 +19,7 @@ test('an unsure accept, or two silent strings, is partial', () => {
 
 test('a silent string is close while every note still sounds', () => {
   assert.equal(gradeStrum(v('partial', 'strings-missing', 0.8, [1, 1, 0, 1, 0])), 'close');
+  assert.equal(gradeStrum({ ...v('partial', 'strings-missing', 0.8, [1, 1, 0, 1, 0]), contested: true }), null);
 });
 
 test('no third, a wrong string or a wrong chord has no grade', () => {

@@ -241,6 +241,8 @@ export interface StrumVerdict {
   reason: 'ok' | 'wrong-chord' | 'strings-missing' | 'wrong-string' | 'too-quiet' | 'too-short' | 'ambiguous';
   /** String-level suspects (strings.ts), most confident first; present on 'wrong-string' partials (and on accepts that carried a sub-threshold suspect is NOT reported). */
   suspectStrings?: SuspectString[];
+  /** 'strings-missing' only: a string looks wrong or extra, or another chord of the pool fits about as well, so the strum may be another chord. */
+  contested?: boolean;
   /** Accepts only: voiced third strings the third tie-break measured out of tune (a "tune this string" hint). */
   detuned?: DetunedNote[];
   /** 'strike': a detected strum; 'sustain': a chord sounding with no detected strike (see StrumListenerOptions.sustainSec). */
@@ -311,9 +313,9 @@ class VoicingDecider {
     if (j) {
       const acc = d.acceptAt[Math.min(ev.checkpoint, d.acceptAt.length - 1)]!;
       if (j.pAccept >= acc) { const r = this.accept(ev, j, j.pAccept); if (r || this.deferred) return r; }
+      let rival = 0;
       const rivals = (this.o.pool ?? []).filter((r) => r.name !== this.target.name);
       if (rivals.length) {
-        let rival = 0;
         for (const r of rivals) rival = Math.max(rival, judge(ev, r, this.o.models).pIdentity);
         const pa = d.poolAcceptAt[Math.min(ev.checkpoint, d.poolAcceptAt.length - 1)]!;
         const clear = d.poolClearMin > 0 && ev.checkpoint >= 1 && j.pIdentity >= d.poolClearMin && j.pIdentity >= d.poolClearRatio * rival
@@ -324,7 +326,13 @@ class VoicingDecider {
         if (ev.checkpoint >= (d.rejectFromCheckpoint ?? 1) && rival > 0.5 && rival >= d.poolRatio * j.pIdentity) return (this.result = this.mk(ev, j, 'reject', rival, 'wrong-chord'));
       }
       if (ev.checkpoint >= 1 || ev.cut) {
-        if (j.mode === 'voicing' && j.pIdentity >= d.partialAt && j.strings.some((s) => s.status === 'missing')) return (this.result = this.mk(ev, j, 'partial', j.pIdentity, 'strings-missing'));
+        if (j.mode === 'voicing' && j.pIdentity >= d.partialAt && j.strings.some((s) => s.status === 'missing')) {
+          const r = this.mk(ev, j, 'partial', j.pIdentity, 'strings-missing');
+          // Never checked on the way here: an accept meets both the string veto and the rivals, this verdict neither.
+          const vt = this.vetoed(ev);
+          if (vt?.hard.length || vt?.soft || j.pIdentity < d.poolRatio * rival) r.contested = true;
+          return (this.result = r);
+        }
         if (j.pIdentity <= d.rejectBelow) return (this.result = this.mk(ev, j, 'reject', 1 - j.pIdentity, 'wrong-chord'));
       }
     }
