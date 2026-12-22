@@ -126,10 +126,10 @@ test('takeOnsetPeak: one read per long block sees the peak that per-frame reads 
       fine.push(c);
       if (fine.odfHistory.seen === frames) continue;
       frames = fine.odfHistory.seen;
-      best = Math.max(best, ratio(fine.onsetStrength));
+      if (frames > 8) best = Math.max(best, ratio(fine.onsetStrength)); // the detector never calls its first 8 frames an onset
     }
     coarse.push(block);
-    if (best > 1 && ratio(coarse.onsetStrength) <= 1) missed++;
+    if (coarse.now > 1.5 && best > 1 && ratio(coarse.onsetStrength) <= 1) missed++;
     assert.equal(ratio(coarse.takeOnsetPeak()), best);
     assert.equal(coarse.takeOnsetPeak().flux, 0);
   }
