@@ -111,3 +111,27 @@ test('onsetStrength: flux stays under its threshold on a steady noise floor and 
   assert.ok(quiet.length > 0 && quiet.every((r) => !r.over), 'no crossing on the settled noise floor');
   assert.ok(reads.some((r) => r.t >= 1.5 && r.t < 1.6 && r.over), 'a crossing within 0.1 s of the pluck');
 });
+
+test('takeOnsetPeak: one read per long block sees the peak that per-frame reads see, then starts over', () => {
+  const sr = 16000;
+  const audio = concat(noise(1.5, sr, 0.003, 5), mix(pluck(146.83, 1, sr, 3).x, pluck(220, 1, sr, 4).x, pluck(293.66, 1, sr, 5).x));
+  const ratio = (o: { flux: number; threshold: number }) => o.flux / o.threshold;
+  const fine = new StrumListener({ sampleRate: sr });
+  const coarse = new StrumListener({ sampleRate: sr });
+  let missed = 0;
+  for (const block of chunks(audio, 2048)) {
+    let best = 0;
+    let frames = fine.odfHistory.seen;
+    for (const c of chunks(block, 32)) {
+      fine.push(c);
+      if (fine.odfHistory.seen === frames) continue;
+      frames = fine.odfHistory.seen;
+      if (frames > 8) best = Math.max(best, ratio(fine.onsetStrength)); // the detector never calls its first 8 frames an onset
+    }
+    coarse.push(block);
+    if (coarse.now > 1.5 && best > 1 && ratio(coarse.onsetStrength) < best / 2) missed++;
+    assert.equal(ratio(coarse.takeOnsetPeak()), best);
+    assert.equal(coarse.takeOnsetPeak().flux, 0);
+  }
+  assert.ok(missed > 0, 'after the strum, the newest frame alone reads under half the peak at least once');
+});

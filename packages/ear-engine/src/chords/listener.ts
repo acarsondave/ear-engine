@@ -72,6 +72,8 @@ export const DEFAULT_LISTENER = {
 };
 
 const ODF_FRAME = 512, ODF_HOP = 128, ODF_GAMMA = 30;
+/** Frames in the running median behind the onset threshold (~1 s), and the first frame the detector will call an onset. */
+const ODF_MEDIAN = 86, ODF_FIRST = 8;
 const ODF_KEEP = 512, ODF_MASK = ODF_KEEP - 1; // frames of ODF history kept (~5.9 s at hop 128 / 11 kHz)
 
 function median(v: number[]): number {
@@ -159,10 +161,25 @@ export class StrumListener {
    * median flux of the ~1 s before). For diagnostics traces, where a missed strum shows as flux under its threshold. Worked out on
    * read, so the audio path pays nothing; the rise and refractory gates are not included.
    */
-  get onsetStrength(): { flux: number; threshold: number } {
-    const t = this.odfCount - 1;
+  get onsetStrength(): { flux: number; threshold: number } { return this.onsetAt(this.odfCount - 1); }
+  private onsetTaken = 0;
+  /**
+   * The strongest onset frame (flux over its threshold) since the last call, or flux 0 when no frame has finished since. A block can
+   * span several frames, and onsetStrength, read once per block, misses a peak between two reads. Skips the start-up
+   * frames the detector never calls an onset, and frames whose median window has left the buffer (seconds without a call).
+   */
+  takeOnsetPeak(): { flux: number; threshold: number } {
+    let best = { flux: 0, threshold: this.opts.fluxFloor };
+    for (let t = Math.max(this.onsetTaken, this.odfCount - ODF_KEEP + ODF_MEDIAN, ODF_FIRST); t < this.odfCount; t++) {
+      const o = this.onsetAt(t);
+      if (o.flux > 0 && (best.flux === 0 || o.flux * best.threshold > best.flux * o.threshold)) best = o;
+    }
+    this.onsetTaken = this.odfCount;
+    return best;
+  }
+  private onsetAt(t: number): { flux: number; threshold: number } {
     const win: number[] = [];
-    for (let i = Math.max(0, t - 86); i < t; i++) win.push(this.odfBuf[i & ODF_MASK]!);
+    for (let i = Math.max(0, t - ODF_MEDIAN); i < t; i++) win.push(this.odfBuf[i & ODF_MASK]!);
     return { flux: t < 0 ? 0 : this.odfBuf[t & ODF_MASK]!, threshold: this.opts.fluxFloor + this.opts.fluxK * median(win) };
   }
   private readonly at = (i: number): number => this.ring[i & this.ringMask]!;
@@ -219,10 +236,10 @@ export class StrumListener {
     const odf = (i: number): number => this.odfBuf[i & ODF_MASK]!;
     const oldest = Math.max(0, this.odfCount - ODF_KEEP); // first absolute index still held
     const t = this.odfCount - 2; // candidate frame; needs one future frame
-    if (t >= 8) {
+    if (t >= ODF_FIRST) {
       const v = odf(t);
       if (v >= odf(t - 1) && v > odf(t + 1)) {
-        const lo = Math.max(0, t - 86);
+        const lo = Math.max(0, t - ODF_MEDIAN);
         const win: number[] = [];
         for (let i = lo; i < t; i++) win.push(odf(i));
         const mean = median(win);
