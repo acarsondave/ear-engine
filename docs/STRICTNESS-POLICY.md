@@ -58,7 +58,7 @@ On isolated GuitarSet strums with one expected note shifted, 30 of 3530 were cre
 
 Until 22 Dec 2026 the check skipped every note above the chord's highest one, because the strings' own overtones read as higher notes there. So Am with the high e at the third fret (Am7) nearly always counted as Am. Those notes now have their own model, `movedUp`, with the same 0.9 bar. It roughly halves these wrong credits; it doesn't end them.
 
-"Before" is the check above without the new part (`UP=0 MOVED=0.9`), "after" is with it (`MOVED=0.9`), both with `REAL=1 N=20 BASE=4000000`; the running row uses `APP=1 N=1`.
+"Before" is the check above without the new part (`UP=0 MOVED=0.9`), "after" is with it (`MOVED=0.9`), both with `REAL=1 N=20 BASE=4000000`; the running row uses `APP=1 N=1`. The rows are counted from `acc` in the output, grouped by `name` (played) and `T` (asked).
 
 | Strums | Before | After |
 |---|---|---|
@@ -73,11 +73,11 @@ Until 22 Dec 2026 the check skipped every note above the chord's highest one, be
 - It costs right strums: 5 of 180, four of them among the 45 takes with both a harsh tone and a chord played just before.
 - The GuitarSet rows are in the fit. With each player left out in turn, it flags 0 of the 469 right strums that were credited with the whole check off. The fit's weighting (`WA=4`) was picked from that same table, so that is a little optimistic. As above, this set has no foreign notes left ringing from the chord before.
 - The last row is flat, so the help is only shown on synthetic strums.
-- It gets weaker with a capo. Six such shapes were credited 33 times of 120 with no capo, 66 at the third fret and 81 at the seventh (89, 90 and 104 before). Right chords were unchanged at every capo tried.
+- It gets weaker with a capo. Six such shapes were credited 33 times of 120 with no capo, 66 at the third fret and 81 at the seventh (89, 90 and 104 before). That is a separate, easier probe (typical tones, no chord before), and there right chords were unchanged at every capo tried. The model also leans on tuning, so expect it to catch less on a guitar that is off pitch; that is not measured.
 
 When an extra open string is flagged too, the wrong notes are asked about again with that string counted in (`withoutOvertones`): the open A under D sounds an E that reads as the high e let go. The verifier's verdict stays the same and only the named strings change. An app that forgives a repeated chord-tone extra (Arpely counts the third in a row) will therefore forgive more of these strums.
 
-Still credited at times, worst first: E with F# on top (Eadd9) as E, G with the high e at the fifth fret as G, Fadd9 as F, Am7 as Am, Am6 as Am. Also G6 as G, Cadd9 as C, Am7 as C, Dm7 as F, Em7 as Em. Regenerate with `scripts/moved-note`.
+Still credited at times, worst first: E with F# on top (Eadd9) as E, G with the high e at the fifth fret as G, Fadd9 as F, Am7 as Am, Am6 as Am, A6 as A, Em9 as Em. Also G6 as G, Cadd9 as C, Am7 as C, Dm7 as F, Em7 as Em. Regenerate with `scripts/moved-note`.
 
 ## Why this line
 
