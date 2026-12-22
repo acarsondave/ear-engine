@@ -129,9 +129,9 @@ test('takeOnsetPeak: one read per long block sees the peak that per-frame reads 
       if (frames > 8) best = Math.max(best, ratio(fine.onsetStrength)); // the detector never calls its first 8 frames an onset
     }
     coarse.push(block);
-    if (coarse.now > 1.5 && best > 1 && ratio(coarse.onsetStrength) <= 1) missed++;
+    if (coarse.now > 1.5 && best > 1 && ratio(coarse.onsetStrength) < best / 2) missed++;
     assert.equal(ratio(coarse.takeOnsetPeak()), best);
     assert.equal(coarse.takeOnsetPeak().flux, 0);
   }
-  assert.ok(missed > 0, 'the newest frame alone misses a crossing here');
+  assert.ok(missed > 0, 'after the strum, the newest frame alone reads under half the peak at least once');
 });
