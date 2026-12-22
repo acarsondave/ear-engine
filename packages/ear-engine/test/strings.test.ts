@@ -133,9 +133,9 @@ test('one veto kept across strums and chords answers as a fresh one does', () =>
   const kept = new StringVeto(11025, STRING_MODEL);
   const sharp = (notes: number[], cents: number): Float32Array => modelSpec(notes.map((m) => m + cents / 100));
   const specs = [modelSpec(G), sharp(G, 30), sharp(voicingFromFrets(GUITAR_SHAPES.C!), -20), modelSpec(voicingFromFrets(GUITAR_SHAPES.Cadd9!))];
-  for (const spec of [...specs, ...specs]) for (const L of [1300, 2048]) for (const name of ['G', 'C']) {
-    const t = targetFromName(name), fresh = new StringVeto(11025, STRING_MODEL);
-    assert.deepEqual(kept.analyze(spec, L, t), fresh.analyze(spec, L, t));
+  // Each target object is held across windows, as a decider holds it across checkpoints.
+  for (const t of ['G', 'C'].map((n) => targetFromName(n))) for (const L of [1300, 2048]) for (const spec of [...specs, ...specs]) {
+    assert.deepEqual(kept.analyze(spec, L, t), new StringVeto(11025, STRING_MODEL).analyze(spec, L, t));
     assert.deepEqual(kept.moved(spec, L, t), new StringVeto(11025, STRING_MODEL).moved(spec, L, t));
   }
 });

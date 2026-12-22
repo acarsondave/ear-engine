@@ -225,7 +225,7 @@ export function judge(ev: Pick<StrumEvidence, 'act' | 'residual' | 'noiseShare' 
   return { pAccept: sigmoid(za), pIdentity: sigmoid(zi), strings, features: f, mode };
 }
 
-/** Each rival's identity on one strum's evidence. Every candidate chord meets the same rivals, so they are judged once per window, not once per candidate. */
+/** Each rival's identity on one strum's evidence. Every candidate chord meets the same rivals, so they are judged once per evidence, not once per candidate. Evidence is not changed after it is emitted. */
 const rivalScores = new WeakMap<StrumEvidence, { models: VerifyModels; ids: Map<ChordTarget, number> }>();
 function rivalIdentity(ev: StrumEvidence, rival: ChordTarget, models: VerifyModels = VERIFY_MODELS): number {
   let s = rivalScores.get(ev);
