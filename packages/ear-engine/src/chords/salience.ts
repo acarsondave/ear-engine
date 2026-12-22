@@ -85,7 +85,7 @@ function hannKernel(d: number): number {
 /** Harmonic-comb atom of a note with fundamental f0 for a window of L samples: sparse bins (relative to kLo) and values. Shared with the string veto (strings.ts). */
 export function noteAtom(p: SalienceParams, fs: number, L: number, kLo: number, kHi: number, f0: number, keep?: (h: number, f: number) => boolean): { bins: Int32Array; vals: Float64Array } {
   const n = p.nfft, binHz = fs / n;
-  const acc = new Map<number, number>();
+  const acc = new Float64Array(kHi - kLo + 1);
   for (let h = 1; h <= p.partials; h++) {
     const f = f0 * h;
     if (f > p.bandHiHz + 100) break;
@@ -95,11 +95,14 @@ export function noteAtom(p: SalienceParams, fs: number, L: number, kLo: number, 
     for (let k = Math.max(kLo, Math.floor(kc - 3 * (n / L) - (p.tolRel * f) / binHz)); k <= Math.min(kHi, Math.ceil(kc + 3 * (n / L) + (p.tolRel * f) / binHz)); k++) {
       const dlt = ((k - kc) * binHz * L) / fs;
       const kv = hannKernel(Math.max(0, Math.abs(dlt) - (p.tolRel * f * L) / fs));
-      if (kv > 0) acc.set(k - kLo, (acc.get(k - kLo) ?? 0) + w * Math.pow(kv, p.power));
+      if (kv > 0) acc[k - kLo]! += w * Math.pow(kv, p.power);
     }
   }
-  const ks = [...acc.keys()].sort((a, b) => a - b);
-  return { bins: Int32Array.from(ks), vals: Float64Array.from(ks.map((k) => acc.get(k)!)) };
+  let count = 0;
+  for (let k = 0; k < acc.length; k++) if (acc[k]! > 0) count++;
+  const bins = new Int32Array(count), vals = new Float64Array(count);
+  for (let k = 0, j = 0; k < acc.length; k++) if (acc[k]! > 0) { bins[j] = k; vals[j++] = acc[k]!; }
+  return { bins, vals };
 }
 
 /** Solves for note activations from a windowed audio segment at one sample rate. Reuses buffers; not re-entrant. */

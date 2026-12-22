@@ -225,6 +225,16 @@ export function judge(ev: Pick<StrumEvidence, 'act' | 'residual' | 'noiseShare' 
   return { pAccept: sigmoid(za), pIdentity: sigmoid(zi), strings, features: f, mode };
 }
 
+/** Each rival's identity on one strum's evidence. Every candidate chord meets the same rivals, so they are judged once per evidence, not once per candidate. Evidence is not changed after it is emitted. */
+const rivalScores = new WeakMap<StrumEvidence, { models: VerifyModels; ids: Map<ChordTarget, number> }>();
+function rivalIdentity(ev: StrumEvidence, rival: ChordTarget, models: VerifyModels = VERIFY_MODELS): number {
+  let s = rivalScores.get(ev);
+  if (!s || s.models !== models) rivalScores.set(ev, (s = { models, ids: new Map() }));
+  let p = s.ids.get(rival);
+  if (p === undefined) s.ids.set(rival, (p = judge(ev, rival, models).pIdentity));
+  return p;
+}
+
 export type Verdict = 'accept' | 'partial' | 'reject' | 'unclear';
 export interface StrumVerdict {
   verdict: Verdict;
@@ -324,7 +334,7 @@ class VoicingDecider {
       let rival = 0;
       const rivals = (this.o.pool ?? []).filter((r) => r.name !== this.target.name);
       if (rivals.length) {
-        for (const r of rivals) rival = Math.max(rival, judge(ev, r, this.o.models).pIdentity);
+        for (const r of rivals) rival = Math.max(rival, rivalIdentity(ev, r, this.o.models));
         const pa = d.poolAcceptAt[Math.min(ev.checkpoint, d.poolAcceptAt.length - 1)]!;
         const clear = d.poolClearMin > 0 && ev.checkpoint >= 1 && j.pIdentity >= d.poolClearMin && j.pIdentity >= d.poolClearRatio * rival
           && j.mode === 'voicing' && j.features[1]! >= d.poolCleanCov && j.features[2]! <= d.poolCleanForeign && j.features[24]! <= d.poolCleanContra

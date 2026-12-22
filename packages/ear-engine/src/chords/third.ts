@@ -69,10 +69,16 @@ export function parallelStep(target: Pick<ChordTarget, 'pcs' | 'root'>, rival: P
 }
 
 const SIZE = 8192;
-const caches = new Map<number, { fft: FFT; re: Float64Array; im: Float64Array; mag: Float64Array; dfc: DfChroma }>();
-function tools(fs: number) {
+/**
+ * Work buffers per sample rate. A strum is judged against every candidate chord on the same window, so `spectrumOf` and `chromaOf` name
+ * the window whose spectra they hold and the next chord reads them instead of transforming it again. A window is never written after
+ * the listener emits it.
+ */
+interface Tools { fft: FFT; re: Float64Array; im: Float64Array; mag: Float64Array; dfc: DfChroma; spectrumOf: Float32Array | null; chromaOf: Float32Array | null }
+const caches = new Map<number, Tools>();
+function tools(fs: number): Tools {
   let t = caches.get(fs);
-  if (!t) { t = { fft: new FFT(SIZE), re: new Float64Array(SIZE), im: new Float64Array(SIZE), mag: new Float64Array(SIZE / 2 + 1), dfc: new DfChroma(fs) }; caches.set(fs, t); }
+  if (!t) { t = { fft: new FFT(SIZE), re: new Float64Array(SIZE), im: new Float64Array(SIZE), mag: new Float64Array(SIZE / 2 + 1), dfc: new DfChroma(fs), spectrumOf: null, chromaOf: null }; caches.set(fs, t); }
   return t;
 }
 
@@ -81,10 +87,12 @@ const hz = (m: number, tune: number): number => 440 * 2 ** ((m - 69 + tune / 100
 /** Magnitude spectrum of `seg` (Hann, zero-padded to 8192) into the shared buffer. */
 function spectrum(seg: Float32Array, fs: number): Float64Array {
   const t = tools(fs), L = Math.min(seg.length, SIZE);
+  if (t.spectrumOf === seg) return t.mag;
   t.re.fill(0); t.im.fill(0);
   for (let j = 0; j < L; j++) t.re[j] = seg[seg.length - L + j]! * (0.5 - 0.5 * Math.cos((2 * Math.PI * (j + 0.5)) / L));
   t.fft.transform(t.re, t.im);
   for (let i = 0; i < t.mag.length; i++) t.mag[i] = Math.hypot(t.re[i]!, t.im[i]!);
+  t.spectrumOf = seg;
   return t.mag;
 }
 
@@ -159,6 +167,8 @@ export function thirdTieBreak(ev: StrumEvidence, target: ChordTarget, pool: read
   }
   const pcCents = new Float64Array(12);
   pcCents[toRival ? mod12(third + step) : third] = moveTo.reduce((t, d) => t + d.cents, 0) / moveTo.length;
-  const chroma = tools(fs).dfc.analyze(ev.seg, tune, pcCents);
+  const t = tools(fs);
+  if (t.chromaOf !== ev.seg) { t.dfc.load(ev.seg); t.chromaOf = ev.seg; }
+  const chroma = t.dfc.read(tune, pcCents);
   return { ev: { ...ev, act, chroma }, detuned: toRival ? [] : detuned, rival: toRival ? rivals : [] };
 }
