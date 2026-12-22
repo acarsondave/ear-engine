@@ -1,0 +1,295 @@
+import { CHECK_PROFILES, StableNoteDetector } from '../checks.js';
+import type { PitchFrame } from '../events.js';
+import { midiToHz } from '../music.js';
+import { AttackDetector } from '../onset/attack.js';
+import { nextPow2 } from './fft.js';
+import { PitchTracker, TRACKER_PRESETS } from './tracker.js';
+
+export interface NoteListenerOptions {
+  sampleRate: number;
+  /** Tuning reference, Hz. Default 440. */
+  a4Hz?: number;
+}
+
+export interface HeardNote {
+  /** The nearest note, MIDI. */
+  midi: number;
+  /** How far from it the string rang, cents (minus is flat). */
+  cents: number;
+  /** When it was played, seconds from the first sample fed: its attack, or for a note without one (a hammer-on, a slide, a bend) where its pitch arrived. */
+  at: number;
+}
+
+const GUITAR = CHECK_PROFILES.guitar;
+/** A struck note is read from this long after its attack, and given up on after `STRUCK_WITHIN_SEC`. */
+const SETTLE_SEC = 0.015, STRUCK_WITHIN_SEC = 0.25;
+/** It is named once this many pitch frames in a row are this sure and agree within this many cents. A string holds its pitch; a voice slides. */
+const STRUCK_FRAMES = 6, STRUCK_CONFIDENCE = 0.8, STRUCK_CENTS = 12;
+/** A note without an attack also needs this many of the last `LEGATO_OF` frames to agree, on top of the guitar profile's steadiness. */
+const LEGATO_FRAMES = 8, LEGATO_OF = 12, LEGATO_CENTS = 15;
+/** Noise makes a held pitch jitter. They may be further apart once the sound is less than this many times (20 dB) over the room, up to so many cents. */
+const CLEAR_OF_ROOM = 10, LEGATO_NOISY_CENTS = 40;
+/** The same note again, or one without an attack, must have grown by this much, dB: otherwise it is the old one still ringing. */
+const NEW_DB = 3;
+/** A bend does not grow. It is known by its pitch, which got there from the last note in steps under this many cents a frame, over at most this many semitones. */
+const BEND_STEP_CENTS = 70, BEND_SEMITONES = 2;
+/** A string shaken or bent this little, in semitones, is still on the same note. */
+const SAME_NOTE = 0.6;
+/** A note is compared just before and just after its attack over windows this long; its partials are read over a longer one. */
+const RISE_SEC = 0.045, PARTIALS_SEC = 0.06;
+/** Partials this far under the loudest don't count, as power. */
+const AUDIBLE = 1e-3, AUDIBLE_PAIR = 3e-3;
+/** A note whose pitch took long to settle may still have started at an attack this long ago, if no other note has claimed it. */
+const CLAIM_SEC = 0.4;
+/** Reads reach back this far: the oldest attack, the window before it, and half a pitch frame. */
+const KEEP_SEC = 0.48;
+
+/**
+ * Two strings ringing together repeat at a period they share, and a pitch tracker names that: a low note nobody played.
+ * It gives itself away by having no partials of its own, only the multiples [a, b] the real notes sit on ([a, a]: one real
+ * note, an octave or a twelfth up).
+ */
+const SHARED: readonly (readonly [number, number])[] = [[2, 2], [3, 3], [2, 3], [3, 4], [4, 4], [4, 5], [3, 5], [2, 5], [5, 6], [4, 6], [4, 7], [5, 7], [5, 8], [3, 8], [6, 8]];
+/** How far under the loudest partial its own must all be, dB: for one real note, and for two. */
+const NO_OWN_ONE_DB = -20, NO_OWN_TWO_DB = -17;
+
+const db = (power: number) => 10 * Math.log10(power);
+const hann = (n: number) => Float64Array.from({ length: n }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n));
+
+const middle = (values: number[]): number | undefined => values.sort((a, b) => a - b)[values.length >> 1];
+
+/** The middle of the `count` closest pitches among `frames`, or null when even those are more than `cents` apart. */
+function agreed(frames: readonly (number | null)[], count: number, cents: number): number | null {
+  const pitches = frames.filter((m) => m !== null).sort((a, b) => a - b);
+  let middle: number | null = null, width = cents / 100 + 1e-9;
+  for (let i = 0; i + count <= pitches.length; i++) {
+    const w = pitches[i + count - 1]! - pitches[i]!;
+    if (w > width) continue;
+    width = w;
+    middle = pitches[i + (count >> 1)]!;
+  }
+  return middle;
+}
+
+/**
+ * Hears single guitar notes in a live signal and reports each once, when it is played.
+ *
+ * - A struck note is named from the first pitch frames that agree after its attack, about 0.1 s after the pluck. The same
+ *   note struck again counts again, even while the first still rings.
+ * - A note without an attack (hammer-on, pull-off, slide, bend) is named once its pitch has held for 0.15 s. Vibrato is
+ *   not a new note.
+ * - A note already ringing when listening starts is not a note played, so it is not reported.
+ * - Talk, chords and notes between two semitones name nothing, most of the time: measured in docs/NOTE-LISTENER.md.
+ * - Feed blocks of any size; the result does not depend on it. Works from 8 to 192 kHz.
+ */
+export class NoteListener {
+  private readonly sr: number;
+  private readonly a4: number;
+  private readonly tracker: PitchTracker;
+  private readonly attacks: AttackDetector;
+  private readonly steady = new StableNoteDetector(GUITAR);
+  /** The last `KEEP_SEC` of audio, as a ring. */
+  private readonly audio: Float32Array;
+  private readonly riseWindow: Float64Array;
+  private readonly partialsWindow: Float64Array;
+  private fed = 0;
+  /** The pitch of the last frames, fractional MIDI, null where there was none; and their levels, RMS. */
+  private pitches: (number | null)[] = [];
+  private levels: number[] = [];
+  /** The attack still waiting for its note, how many sure pitch frames in a row it has now, and the pitch just before it. */
+  private struck: { at: number; sure: number; before: number | undefined } | null = null;
+  /** The last attack no note has claimed. */
+  private unclaimed: number | null = null;
+  private ringing: number | null = null;
+  /** The pitch has not broken off or jumped since the last note. */
+  private unbroken = false;
+  /** The note the pitch is on, from when it got there. */
+  private on: HeardNote | null = null;
+  /** Nothing yet but what was ringing when listening started. */
+  private opening = true;
+
+  constructor(o: NoteListenerOptions) {
+    this.sr = o.sampleRate;
+    this.a4 = o.a4Hz ?? 440;
+    this.tracker = new PitchTracker({ ...TRACKER_PRESETS.guitar, sampleRate: o.sampleRate, a4Hz: this.a4, followRoom: true });
+    this.attacks = new AttackDetector({ sampleRate: o.sampleRate });
+    this.audio = new Float32Array(nextPow2(KEEP_SEC * o.sampleRate));
+    this.riseWindow = hann(Math.round(RISE_SEC * o.sampleRate));
+    this.partialsWindow = hann(Math.round(PARTIALS_SEC * o.sampleRate));
+  }
+
+  /** Forget everything heard; time starts again at 0. */
+  reset(): void {
+    this.tracker.reset();
+    this.attacks.reset();
+    this.steady.reset();
+    this.fed = 0;
+    this.pitches = [];
+    this.levels = [];
+    this.struck = null;
+    this.unclaimed = null;
+    this.ringing = null;
+    this.unbroken = false;
+    this.on = null;
+    this.opening = true;
+  }
+
+  /** Feed samples; `onNote` gets each note as soon as it is sure of it. */
+  push(samples: Float32Array, onNote: (note: HeardNote) => void): void {
+    const { audio, attacks, tracker } = this, grid = attacks.hop;
+    // In steps on the attack detector's own grid, so an attack is always known before the pitch frames that follow it.
+    for (let i = 0; i < samples.length; ) {
+      const step = samples.subarray(i, i + grid - (this.fed % grid));
+      for (let j = 0; j < step.length; j++) audio[(this.fed + j) % audio.length] = step[j]!;
+      this.fed += step.length;
+      i += step.length;
+      attacks.push(step, (at) => {
+        this.struck = { at, sure: 0, before: middle(this.pitches.slice(-3).filter((m) => m !== null)) };
+        this.unclaimed = at;
+        this.opening = false;
+      });
+      tracker.push(step, (frame) => {
+        const note = this.hear(frame);
+        if (!note) return;
+        this.ringing = note.midi;
+        this.unbroken = true;
+        this.opening = false;
+        onNote(note);
+      });
+    }
+  }
+
+  private hear(frame: PitchFrame): HeardNote | null {
+    const steady = this.steady.push(frame);
+    this.follow(frame);
+    const struck = this.hearStruck(frame);
+    if (struck) return struck;
+
+    if (!steady.stable) {
+      if (steady.reason === 'too-much-abstention') this.opening = false;
+      return null;
+    }
+    const pitch = steady.medianMidiFloat!, from = frame.time - GUITAR.windowSec, note = this.named(pitch, from);
+    if (!note || note.midi === this.ringing) return null;
+    const bent = this.unbroken && this.ringing !== null && Math.abs(note.midi - this.ringing) <= BEND_SEMITONES;
+    if ((!bent && agreed(this.pitches, LEGATO_FRAMES, this.legatoCents()) === null) || this.realNotes(pitch, from)) return null;
+    if (this.opening) {
+      this.ringing = note.midi;
+      return null;
+    }
+    // It grew where its pitch settled, or else at an earlier attack that no note has claimed. An attack makes one note.
+    const could = (at: number | undefined | null) => at !== undefined && at !== null && at <= from + GUITAR.windowSec / 2;
+    let attack = could(this.struck?.at) ? this.struck!.at : null;
+    if (!bent && this.riseOf(pitch, from - 0.02) < NEW_DB) {
+      const { unclaimed } = this;
+      if (unclaimed === null || !could(unclaimed) || frame.time - unclaimed > CLAIM_SEC || this.riseOf(pitch, unclaimed) < NEW_DB) return null;
+      attack = unclaimed;
+    }
+    if (attack === null) return bent && this.on?.midi === note.midi ? { ...note, at: this.on.at } : note;
+    this.claim();
+    return { ...note, at: attack };
+  }
+
+  /** Take in one more frame. */
+  private follow({ midiFloat: pitch, rms, time }: PitchFrame): void {
+    const was = this.pitches[this.pitches.length - 1] ?? null;
+    this.pitches.push(pitch);
+    this.levels.push(rms);
+    if (this.pitches.length > LEGATO_OF) {
+      this.pitches.shift();
+      this.levels.shift();
+    }
+    if (pitch === null || was === null || Math.abs(pitch - was) * 100 > BEND_STEP_CENTS) this.unbroken = false;
+    const note = pitch === null ? null : this.named(pitch, time);
+    if (pitch === null || (note && note.midi !== this.on?.midi)) this.on = note;
+  }
+
+  /** How far apart the pitches of a held note may be, cents: noise moves them by its share of the sound. */
+  private legatoCents(): number {
+    const overRoom = middle([...this.levels])! / this.tracker.roomRms;
+    return Math.min(LEGATO_NOISY_CENTS, LEGATO_CENTS * Math.max(1, CLEAR_OF_ROOM / overRoom));
+  }
+
+  private claim(): void {
+    this.struck = null;
+    this.unclaimed = null;
+  }
+
+  /** The note the last attack started, once enough frames agree on it. */
+  private hearStruck({ time, confidence }: PitchFrame): HeardNote | null {
+    const { struck } = this;
+    if (!struck || time < struck.at + SETTLE_SEC) return null;
+    if (time > struck.at + STRUCK_WITHIN_SEC) {
+      this.struck = null;
+      return null;
+    }
+    struck.sure = confidence >= STRUCK_CONFIDENCE ? struck.sure + 1 : 0;
+    if (struck.sure < STRUCK_FRAMES) return null;
+    let pitch = agreed(this.pitches.slice(-STRUCK_FRAMES), STRUCK_FRAMES, STRUCK_CENTS);
+    if (pitch === null) return null;
+    let rise = 0, needs = 0;
+    const real = this.realNotes(pitch, struck.at);
+    if (real) {
+      // Of the notes really ringing, the one just struck is the one that grew.
+      const grew = real.map((midi) => ({ midi, rise: this.riseOf(midi, struck.at) })).reduce((a, b) => (b.rise > a.rise ? b : a));
+      pitch = grew.midi;
+      rise = grew.rise;
+      needs = 1;
+    } else {
+      const { before } = struck, same = before !== undefined && Math.abs(before - pitch) < SAME_NOTE;
+      rise = this.riseOf(pitch, struck.at, same ? before : pitch);
+    }
+    const note = this.named(pitch, struck.at);
+    if (!note || rise < (note.midi === this.ringing ? NEW_DB : needs)) return null;
+    this.claim();
+    return note;
+  }
+
+  /** `pitch` as a note, or null when it sits between two. */
+  private named(pitch: number, at: number): HeardNote | null {
+    const midi = Math.round(pitch), cents = (pitch - midi) * 100;
+    return Math.abs(cents) <= GUITAR.toleranceCents ? { midi, cents, at } : null;
+  }
+
+  /**
+   * How much a note's audible partials grew across `at`, dB (their median). `was` is its pitch before `at`: read at one
+   * pitch, a string that is only being shaken would seem to grow as its partials move into place.
+   */
+  private riseOf(pitch: number, at: number, was = pitch): number {
+    const window = this.riseWindow, hz = midiToHz(pitch, this.a4), hzWas = midiToHz(was, this.a4);
+    const after = Math.round((at + 0.01) * this.sr), before = Math.round((at - 0.005) * this.sr) - window.length;
+    const now: number[] = [], then: number[] = [];
+    for (let h = 1; h <= 6 && hz * h < 5000; h++) {
+      now.push(this.power(after, window, hz * h));
+      then.push(this.power(before, window, hzWas * h));
+    }
+    const top = Math.max(...now), quiet = top * 1e-4 + 1e-9;
+    return middle(now.flatMap((p, i) => (p > top * AUDIBLE ? [db((p + quiet) / (then[i]! + quiet))] : []))) ?? 0;
+  }
+
+  /** The notes really ringing when `pitch` is only the period they share, else null. */
+  private realNotes(pitch: number, at: number): number[] | null {
+    const hz = midiToHz(pitch, this.a4), start = Math.round((at + 0.01) * this.sr), partials: number[] = [0];
+    for (let h = 1; h <= 10 && hz * h < 6000; h++) partials.push(this.power(start, this.partialsWindow, hz * h));
+    const top = Math.max(...partials) + 1e-12;
+    for (const [a, b] of SHARED) {
+      if (!(partials[a]! > top * AUDIBLE_PAIR && partials[b]! > top * AUDIBLE_PAIR)) continue;
+      const own = Math.max(...partials.filter((_, h) => h % a && h % b)) + 1e-12;
+      if (db(own / top) < (a === b ? NO_OWN_ONE_DB : NO_OWN_TWO_DB)) return (a === b ? [a] : [a, b]).map((h) => pitch + 12 * Math.log2(h));
+    }
+    return null;
+  }
+
+  /** Power at `hz` in one window of the audio from sample `start` (Goertzel's algorithm); 0 before the first sample. */
+  private power(start: number, window: Float64Array, hz: number): number {
+    if (start < 0) return 0;
+    const { audio } = this, turn = 2 * Math.cos((2 * Math.PI * hz) / this.sr);
+    let a = 0, b = 0;
+    for (let i = 0, k = start % audio.length; i < window.length; i++, k = k + 1 === audio.length ? 0 : k + 1) {
+      const next = audio[k]! * window[i]! + turn * a - b;
+      b = a;
+      a = next;
+    }
+    return a * a + b * b - turn * a * b;
+  }
+}

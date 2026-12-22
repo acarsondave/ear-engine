@@ -26,6 +26,11 @@ export interface PitchTrackerOptions {
   mpmK?: number;
   /** Below this RMS the frame is `silence`. Default 0.004 (~ -48 dBFS). */
   silenceRms?: number;
+  /**
+   * Let that level follow the room: 8 dB over the room's own noise (`roomRms`), from -64 dBFS up to `silenceRms`. For a
+   * mic without automatic gain, where a guitar a metre away can sit under a fixed level in a silent room. Default false.
+   */
+  followRoom?: boolean;
   /** Frames whose confidence is below this abstain as `low-confidence`. Default 0.7. */
   minConfidence?: number;
   /** Promote to the lower octave when the period two times longer fits clearly better than the chosen one. Deliberately stateless: a continuity rule ("stay in the previous octave") was tried and rejected because every periodic signal is also periodic at 2x its period, so it would also suppress genuine octave leaps (sung P8). Default true. */
@@ -37,6 +42,8 @@ export interface PitchTrackerOptions {
 const PROMOTE_MIN_MISS = 0.05; // never promote when tau already fits almost perfectly (ties between tau and 2*tau are noise)
 const WINDOW_SEC = 0.0426;
 const PROMOTE_RATIO = 0.5; // 2*tau is the period if its dip is less than half as deep a miss as tau's
+/** `followRoom`: lowest silence level, how far over the room it sits (8 dB), and how fast the room's level may rise (1.1 dB a second). */
+const ROOM_MIN_RMS = 0.0006, OVER_ROOM = 10 ** (8 / 20), ROOM_UP_PER_SEC = 1.138;
 
 /**
  * Streaming monophonic pitch tracker, FFT-based (O(N log N) per frame), for the browser main
@@ -70,6 +77,8 @@ export class PitchTracker {
   private readonly yinThreshold: number;
   private readonly mpmK: number;
   private readonly silenceRms: number;
+  private readonly followRoom: boolean;
+  private readonly roomUp: number;
   private readonly minConfidence: number;
   private readonly octaveGuard: boolean;
   private readonly a4: number;
@@ -88,6 +97,7 @@ export class PitchTracker {
 
   private filled = 0;
   private samplesConsumed = 0;
+  private room = 0;
   private readonly out: PitchFrame = { time: 0, hz: null, midiFloat: null, confidence: 0, rms: 0, abstain: null };
 
   constructor(opts: PitchTrackerOptions) {
@@ -107,6 +117,8 @@ export class PitchTracker {
     this.yinThreshold = opts.yinThreshold ?? 0.15;
     this.mpmK = opts.mpmK ?? 0.9;
     this.silenceRms = opts.silenceRms ?? 0.004;
+    this.followRoom = opts.followRoom ?? false;
+    this.roomUp = ROOM_UP_PER_SEC ** (this.hop / this.sampleRate);
     this.minConfidence = opts.minConfidence ?? 0.7;
     this.octaveGuard = opts.octaveGuard ?? true;
     this.a4 = opts.a4Hz ?? 440;
@@ -131,9 +143,15 @@ export class PitchTracker {
     return this.sampleRate / (this.tauMax - 1);
   }
 
+  /** With `followRoom`: how loud the room's own noise is, RMS. 0 before the first frame. */
+  get roomRms(): number {
+    return this.room;
+  }
+
   reset(): void {
     this.filled = 0;
     this.samplesConsumed = 0;
+    this.room = 0;
   }
 
   /** Feed samples; `onFrame` is called once per completed hop. The frame object is REUSED between calls: copy what you need (or use `pushCollect`). */
@@ -146,6 +164,7 @@ export class PitchTracker {
       i += take;
       if (this.filled === this.frameSize) {
         this.analyse();
+        if (this.followRoom) this.hearRoom();
         onFrame(this.out);
         this.buf.copyWithin(0, this.hop, this.frameSize);
         this.filled = this.frameSize - this.hop;
@@ -170,6 +189,22 @@ export class PitchTracker {
     o.rms = rms;
   }
 
+  /** The level under which a frame is silence. */
+  private silenceLevel(): number {
+    return this.followRoom ? Math.min(this.silenceRms, Math.max(ROOM_MIN_RMS, this.room * OVER_ROOM)) : this.silenceRms;
+  }
+
+  /**
+   * Take in the room's noise from the last frame: the part of it that does not repeat, at its quietest lately. The
+   * confidence is the share of the power that does, so a string that is ringing is not taken for the room.
+   */
+  private hearRoom(): void {
+    const level = Math.max(this.out.rms * Math.sqrt(1 - this.out.confidence), 1e-6);
+    if (this.room === 0) this.room = level;
+    else if (level < this.room) this.room += 0.2 * (level - this.room);
+    else this.room *= this.roomUp;
+  }
+
   private analyse(): void {
     const { buf, x, W, tauMin, tauMax, score, prefix, M } = this;
     const N = this.frameSize;
@@ -188,7 +223,7 @@ export class PitchTracker {
       prefix[j + 1] = energy;
     }
     const rms = Math.sqrt(energy / N);
-    if (rms < this.silenceRms) return this.fail('silence', 0, rms);
+    if (rms < this.silenceLevel()) return this.fail('silence', 0, rms);
 
     // c(tau) = sum_{j<W} x[j] x[j+tau], tau = 0..tauMax via one packed complex FFT + one inverse.
     const { re, im, pr, pi } = this;
