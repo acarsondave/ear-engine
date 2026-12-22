@@ -432,7 +432,7 @@ export class ChordVerifier {
     this.sustainHoldSec = o.sustainHoldSec ?? 0.2;
     this.listener = new StrumListener(o);
     this.target = o.target ?? null;
-    this.vo = { models: o.models, acceptAt: o.acceptAt, rejectBelow: o.rejectBelow, partialAt: o.partialAt, pool: o.pool, poolAcceptAt: o.poolAcceptAt, poolRatio: o.poolRatio, poolMinAccept: o.poolMinAccept, stringVeto: o.stringVeto, thirdTieBreak: o.thirdTieBreak };
+    this.vo = { ...o };
     this.veto = o.stringVeto === false ? null : new StringVeto(this.listener.fsInt, o.stringVeto?.model ?? STRING_MODEL);
   }
   /**

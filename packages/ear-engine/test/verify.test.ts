@@ -173,3 +173,14 @@ test('verify: ODF history is bounded (10 minutes of stream) and strikes are stil
   assert.ok(s && Math.abs(s.time - t0) < 0.1, `strum at ${s?.time} expected ${t0}`);
   assert.ok(verdicts(ev).some((e) => e.verdict === 'accept'));
 });
+
+test('verify: the verifier passes every decision option on, not only some', () => {
+  const x = concat(lead(0.4), strum('G', 1.2), lead(0.2));
+  const pool = ['C', 'G'].map((n) => targetFromName(n, { anyVoicing: true }));
+  const first = (rejectFromCheckpoint?: number) => {
+    const v = new ChordVerifier({ sampleRate: SR, target: targetFromName('C'), pool, rejectFromCheckpoint });
+    return verdicts([...chunks(x, 1024)].flatMap((c) => v.push(c))).find((e) => e.verdict === 'reject' && e.source === 'strike')!;
+  };
+  assert.equal(first().checkpoint, 1);
+  assert.equal(first(0).checkpoint, 0);
+});
