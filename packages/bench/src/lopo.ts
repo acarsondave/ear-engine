@@ -22,7 +22,7 @@ export function loadAll(listener: Partial<StrumListenerOptions> = {}, tag = ''):
   return { synth, gs };
 }
 
-export interface FitConfig { pos: number; near: number; l2: number; trainOn: 'pure' | 'all' }
+export interface FitConfig { pos: number; near: number; l2: number; trainOn: 'pure' | 'ext' | 'all' }
 export const FIT: FitConfig = { pos: 6, near: 6, l2: 1, trainOn: 'pure' };
 
 /** Fit the pc-mode model pair on the given items (hook for rowsFor variants lives in verify-eval). */
@@ -72,7 +72,7 @@ export async function lopo(o: LopoOpts = {}): Promise<LopoOut> {
   const out: LopoOut = { engine: { pure: [], all: [] }, df: { pure: [], all: [] }, openVocab: [] };
   const dec = o.withDf === false ? null : await dfDecisions(gs);
   for (const p of PLAYERS) {
-    const trainGs = gs.filter((i) => i.guitar !== p && (cfg.trainOn === 'all' || i.pure));
+    const trainGs = gs.filter((i) => i.guitar !== p && (cfg.trainOn === 'all' || i.pure || (cfg.trainOn === 'ext' && i.ext)));
     const models = fitPc([...synth, ...trainGs], cfg, o.rowFn);
     const mine = gs.filter((i) => i.guitar === p && i.dfName);
     for (const [name, set] of [['pure', mine.filter((i) => i.pure)], ['all', mine]] as const) {

@@ -1,0 +1,75 @@
+# Chord strictness policy
+
+Decided 16 Dec 2026 after the owner's laptop sessions (Daily Fret build 9248a85). It applies to every app that uses the chord verifier, which today means Daily Fret and Arpely.
+
+## The rule in one line
+
+Credit the chord the player meant whenever the notes that define it are present. Show a tip for anything a teacher would mention but not mark down. Never credit a different chord.
+
+## What earns credit
+
+- The target chord with all of its chord tones, in any normal open voicing.
+- The target with an **extra open string that is a chord tone**. Examples: D with the open A ringing (x00232), Dm with the open A (x00231), C with the open low E (032010). The tip reads "Got it · next time mute the A string". The goal is credit on the first strum. **Today it is still credited only on the third such strum** (the stuck escape). The reason: the string model reports an extra string by its open pitch, so it cannot yet tell an open A from a fretted A#. A first-strum credit built on that report put Fmaj7 down as Am and Bbmaj7 as Dm (review of 16 Dec, 16 of 16 against 7 of 16 on main). That step waits until the engine measures the pitch the extra string actually sounds.
+- The target with **one string out of tune**, provided the note is still nearer the right semitone than the neighbouring one (within about 48 cents). The chord is credited and the tip reads "Got it · tune the high e string". Strumming from the wrong string is treated the same way when the extra note is a chord tone, with the same caveat as above.
+- A quiet strum, a hot or clipped input, or a strum on a different mic route (44.1 or 48 kHz) is credited when the chord tones are present. Level is never a reason to fail a chord.
+
+## What earns a tip, with no credit ("Almost · ...")
+
+- One fretted note that is wrong but does not turn the chord into another chord, such as a buzzing or a half-muted string. After three strums in a row with the same fault the strum is credited anyway with the tip. This is the existing stuck escape, so nobody gets locked out of a drill.
+
+## What is a real miss
+
+- **The wrong chord.** That includes the parallel major or minor: Dm played for D, D for Dm, Am for A, Em for E. This holds even when the third is a little out of tune, as long as it is nearer the other chord's third. These strums never count. They are the whole point of the drill.
+- A missing third, such as D played as xx023x (a D5 power chord). With no third, the quality cannot be judged, so the strum is not credited.
+- A non-chord-tone extra (for example a low E under a D chord) or a wrong fret that adds a foreign note.
+
+## Grades: clean, partial, close
+
+`gradeStrum(verdict)` (`chords/grade.ts`) says how well a strum of the target was played. Every app uses it, so a clean strum means the same thing everywhere.
+
+- **clean**: accepted with confidence 0.5 or more, and at most one string silent.
+- **partial**: accepted, but below that confidence or with two or more strings silent.
+- **close**: not accepted because a string is silent, though every note of the chord sounds, no string looks wrong and no other chord of the pool fits about as well. Only a forgiving setting may count it.
+- No grade: everything else. A wrong chord never gets one, in any setting.
+
+Measured on 22 Dec 2026 on accepted strums: 4% of clean synthetic strums (47) and 3% of clean GuitarSet strums (36) grade partial. Of the faulty ones that are accepted, 38% with two muted strings, 16% with one wrong fret and 39% of GuitarSet strums with dropped strings grade partial. So "partial" is trustworthy and "clean" is generous. A higher confidence bar catches more faults but marks good strums down (at 0.7, 15% of clean synthetic strums). Per-string presence alone doesn't separate the two on real audio (AUC 0.60). Doing better needs a stronger string model, not another threshold.
+
+## One string on another chord's note
+
+Cadd9 is C with one string two semitones up, Am7 is Am with one string two down. The one-fret check never looked that far, so these counted. `StringVeto.moved` tries each string two and three semitones either way, skipping notes of the chord and notes above its top one, and a string at 0.9 or more turns the accept into 'wrong-string' (`stringVeto.movedAt`, above 1 = off).
+
+Measured on 22 Dec 2026, check off and then on:
+
+| Strums | Off | On |
+|---|---|---|
+| Synthetic, strum has a note the target doesn't, credited | 59 of 5721 | 32 of 5721 |
+| Synthetic, right chord (one take in three has a string dropped), credited | 155 of 180 | 155 of 180 |
+| GuitarSet running playing, right chord, credited | 470 of 695 | about 462 of 695 |
+
+The synthetic seeds (from 3000001) were not used in the fit; 0.95 was also tried on them and let more wrong chords through (38). The GuitarSet row is an estimate with each player left out of the fit in turn: the model flagged 8 of the 470. The 0.9 was picked from that same table and the players share lead sheets, so expect somewhat worse. With those players in the fit it loses 3.
+
+That GuitarSet set keeps only strums where every note annotated as sounding, new or still ringing, belongs to the chord. A strum with a foreign note left ringing from the chord before is not in it, so chord changes with ring-over are not measured on real recordings.
+
+A first version was fitted on synthetic and isolated GuitarSet strums only and cut at 0.6. On a different batch of synthetic strums it left 16 wrong chords of 5708, and it lost 1 isolated real strum, but it turned down 132 of these 470. Ringing notes are the likely cause, not a proven one. The model was refitted with this set and the bar raised to 0.9. Judge any change here on this set (`APP=1`), not just the isolated one.
+
+On isolated GuitarSet strums with one expected note shifted, 30 of 3530 were credited before and 26 after. Those strums are in the fit too, so expect less help on a real guitar than the synthetic row suggests. Nobody has tried it on a guitar in a room yet.
+
+Still credited at times: G6 as G, Cadd9 as C, Am7 as Am or C, Dm7 as F, Em7 as Em. Regenerate with `scripts/moved-note`.
+
+## Why this line
+
+Yousician, Fender Play and Simply Guitar all grade a chord on whether the chord sounds, not on how clean each string is. Partial and messy strums pass, and string hygiene becomes coaching rather than a fail. Simply Guitar and Yousician still fail the wrong chord. The owner's brief was "fun, not rigid, but never credit the wrong chord", and we match that.
+
+The quality (major or minor) is the one thing we never relax, because confusing D with Dm is the mistake a beginner most needs to hear about. Everything else that a teacher would wave through, we wave through with a tip.
+
+## Measured cause behind this policy (16 Dec 2026 export)
+
+- On fresh D strums that the built-in detector also heard as D, the engine credited 90 and rejected 166 as "wrong-chord" at about 0.99 confidence. Synthetic repro: the same D with **only the high e string 35 to 50 cents flat** is rejected 100% as Dm. D's only third is the F# on that string, and the salience fit (semitone atoms with a single global tuning offset) splits a flat F# between F and F#, so Dm wins. Every other chord tested (Dm, A, G, C, Am, Em, E) survives any single string 50 cents off.
+- Dm Chord Perfect held back 49 strums as "partial wrong-string" because of a ringing open A. 18 of them were credited only through the three-strike stuck escape.
+
+Fix shipped in chords-5: `chords/third.ts` (third tie-break, nearest semitone decides, only when the parallel chord is in the pool).
+
+## Known gaps (same on chords-4 and chords-5)
+
+- Am played with its B-string C 35 to 45 cents sharp can be credited as A, and Em with its G string sharp as E. The tie-break skips B- and G-string thirds at the 0.17 s checkpoint where those accepts happen, because there are too few cycles there to place the pitch. Next step: a longer-window measurement for those strings.
+- First-strum credit for chord-tone extras needs a pitch check of the extra string (see above).

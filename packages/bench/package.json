@@ -7,7 +7,9 @@
     "build": "tsc -p tsconfig.json",
     "bench": "node dist/src/bench.js && node dist/src/guitarset.js",
     "test": "node --test dist/test/",
-    "bench:guitarset": "node dist/src/guitarset.js"
+    "bench:guitarset": "node dist/src/guitarset.js",
+    "corpus": "node dist/src/corpus/run.js",
+    "corpus:quick": "node dist/src/corpus/run.js --quick"
   },
   "dependencies": {
     "ear-engine": "*"
