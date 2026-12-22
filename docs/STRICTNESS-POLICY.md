@@ -36,7 +36,7 @@ Measured on 22 Dec 2026 on accepted strums: 4% of clean synthetic strums (47) an
 
 ## One string on another chord's note
 
-Cadd9 is C with one string two semitones up, Am7 is Am with one string two down. The one-fret check never looked that far, so these counted. `StringVeto.moved` tries each string two and three semitones either way, skipping notes of the chord and notes above its top one, and a string at 0.9 or more turns the accept into 'wrong-string' (`stringVeto.movedAt`, above 1 = off).
+Cadd9 is C with one string two semitones up, Am7 is Am with one string two down. The one-fret check never looked that far, so these counted. `StringVeto.moved` tries each string two and three semitones either way, skipping notes of the chord, and a string at 0.9 or more turns the accept into 'wrong-string' (`stringVeto.movedAt`, above 1 = off).
 
 Measured on 22 Dec 2026, check off and then on:
 
@@ -53,6 +53,22 @@ That GuitarSet set keeps only strums where every note annotated as sounding, new
 A first version was fitted on synthetic and isolated GuitarSet strums only and cut at 0.6. On a different batch of synthetic strums it left 16 wrong chords of 5708, and it lost 1 isolated real strum, but it turned down 132 of these 470. Ringing notes are the likely cause, not a proven one. The model was refitted with this set and the bar raised to 0.9. Judge any change here on this set (`APP=1`), not just the isolated one.
 
 On isolated GuitarSet strums with one expected note shifted, 30 of 3530 were credited before and 26 after. Those strums are in the fit too, so expect less help on a real guitar than the synthetic row suggests. Nobody has tried it on a guitar in a room yet.
+
+### Notes above the top of the chord
+
+Until 22 Dec 2026 the check skipped every note above the chord's highest one, because the strings' own overtones read as higher notes there. So Am with the high e at the third fret (Am7) counted as Am. Those notes now have their own model, `movedUp`, with the same 0.9 bar. Everything below is on synthetic seeds from 4000001, not used in the fit, except the GuitarSet rows.
+
+| Strums | Off | On |
+|---|---|---|
+| Synthetic, high e on a foreign note above the chord, credited | 119 of 2104 | 56 of 2104 |
+| Synthetic, every other wrong chord, credited | 29 of 5697 | 28 of 5697 |
+| Synthetic, right chord, credited | 157 of 180 | 152 of 180 |
+| GuitarSet running playing, right chord, credited | 466 of 695 | 466 of 695 |
+| GuitarSet isolated, one expected note shifted, credited | 26 of 3530 | 26 of 3530 |
+
+It costs some right strums: 5 of 180 here, four of them on the harshest tones with the chord before still sounding as the strum lands. The GuitarSet rows are in the fit; with each player left out in turn it flags 0 of 469. The last row shows no gain on real recordings, so the help is only shown on synthetic strums.
+
+When an extra open string is flagged too, the wrong notes are asked about again with that string counted in (`withoutOvertones`): the open A under D sounds an E that reads as the high e let go. The verifier's verdict stays the same and only the named strings change. An app that forgives a repeated chord-tone extra (Arpely counts the third in a row) will therefore forgive more of these strums.
 
 Still credited at times: G6 as G, Cadd9 as C, Am7 as Am or C, Dm7 as F, Em7 as Em. Regenerate with `scripts/moved-note`.
 

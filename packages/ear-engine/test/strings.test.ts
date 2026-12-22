@@ -129,6 +129,25 @@ test('moved: a string three semitones off is named too (C with the A string left
   assert.ok(top.moved > 0.9, `${top.moved}`);
 });
 
+test('moved: the high e on a note above the top of the chord is named (Am with its third fret is Am7)', () => {
+  const v = new StringVeto(11025, STRING_MODEL), without = new StringVeto(11025, { ...STRING_MODEL, movedUp: undefined });
+  for (const [asked, fret] of [['Am', 3], ['Em', 2], ['A', 3]] as const) {
+    const t = targetFromName(asked), spec = modelSpec(voicingFromFrets([...GUITAR_SHAPES[asked]!.slice(0, 5), fret]));
+    const top = v.moved(spec, 1300, t).sort((a, b) => b.moved - a.moved)[0]!;
+    assert.deepEqual([top.string, top.midi, top.alt], [5, 64, 64 + fret], asked);
+    assert.ok(top.moved > 0.9, `${asked}: ${top.moved}`);
+    assert.ok(without.moved(spec, 1300, t).every((m) => m.alt <= 64), 'a model without movedUp tries nothing above the top note');
+  }
+});
+
+test('an open A ringing under D or Dm is the only string named, not the high e its overtone lands on', () => {
+  for (const name of ['D', 'Dm']) {
+    const v = run(concat(lead(0.4), strumNotes([45, ...voicingFromFrets(GUITAR_SHAPES[name]!)]), lead(0.2)), name).filter((e) => e.reason === 'wrong-string');
+    assert.ok(v.length > 0, `${name}: no wrong-string verdict`);
+    for (const e of v) assert.deepEqual(e.suspectStrings?.map((q) => [q.string, q.kind]), [[1, 'extra']], name);
+  }
+});
+
 test('one veto kept across strums and chords answers as a fresh one does', () => {
   const kept = new StringVeto(11025, STRING_MODEL);
   const sharp = (notes: number[], cents: number): Float32Array => modelSpec(notes.map((m) => m + cents / 100));
