@@ -106,6 +106,28 @@ test('constructor rejects a frame too small for minHz, and reset() restarts fram
   assert.deepEqual(b.map((f) => f.hz), a.map((f) => f.hz));
 });
 
+test('the level of the room rises by about 1 dB a second when the room gets louder, and reset forgets it', () => {
+  const t = new PitchTracker({ sampleRate: SR, followRoom: true }), db = () => 20 * Math.log10(t.roomRms);
+  t.push(noise(1, SR, 0.001, 3), () => {});
+  const quiet = db();
+  t.push(noise(5, SR, 0.1, 4), () => {});
+  assert.ok(db() - quiet > 4 && db() - quiet < 7, `rose ${(db() - quiet).toFixed(1)} dB in 5 s`);
+  t.reset();
+  assert.equal(t.roomRms, 0);
+});
+
+test('a caller that sets only the frame size in samples keeps the hop of 512', () => {
+  const t = new PitchTracker({ sampleRate: SR, frameSize: 4096 });
+  assert.deepEqual([t.frameSize, t.hop], [4096, 512]);
+});
+
+test('one broken sample (NaN, infinity) in the first frame does not end the telling of silence from sound', () => {
+  // The level of the room is learnt from every frame, and starts with the first.
+  const x = noise(0.4, SR, 0.002, 3), after = (y: Float32Array) => new PitchTracker({ sampleRate: SR, followRoom: true }).pushCollect(y).slice(8).map((f) => f.abstain);
+  assert.ok(after(x).every((why) => why === 'silence'));
+  for (const bad of [NaN, Infinity]) assert.deepEqual(after(x.map((v, i) => (i === 1000 ? bad : v))), after(x), String(bad));
+});
+
 test('the presets work at every rate a mic can run at, over the same stretch of time', () => {
   for (const sr of [8000, 16000, 22050, 32000, 44100, 48000, 88200, 96000, 176400, 192000]) {
     for (const [name, preset, notes] of [['guitar', TRACKER_PRESETS.guitar, [82.407, 329.63, 987.77]], ['voice', TRACKER_PRESETS.voice, [110, 440]]] as const) {

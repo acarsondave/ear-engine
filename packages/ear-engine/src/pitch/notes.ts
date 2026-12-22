@@ -1,3 +1,4 @@
+import { finite } from '../audio/finite.js';
 import { CHECK_PROFILES, StableNoteDetector } from '../checks.js';
 import type { PitchFrame } from '../events.js';
 import { midiToHz } from '../music.js';
@@ -41,6 +42,8 @@ const RISE_SEC = 0.045, PARTIALS_SEC = 0.06;
 const AUDIBLE = 1e-3, AUDIBLE_PAIR = 3e-3;
 /** A note whose pitch took long to settle may still have started at an attack this long ago, if no other note has claimed it. */
 const CLAIM_SEC = 0.4;
+/** Attacks this close together are one note and something else: a metronome's click, a knock. The note started at the one where it grew most. */
+const TOGETHER_SEC = 0.07;
 /** Reads reach back this far: the oldest attack, the window before it, and half a pitch frame. */
 const KEEP_SEC = 0.48;
 
@@ -57,6 +60,20 @@ const db = (power: number) => 10 * Math.log10(power);
 const hann = (n: number) => Float64Array.from({ length: n }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n));
 
 const middle = (values: number[]): number | undefined => values.sort((a, b) => a - b)[values.length >> 1];
+
+/** An attack, and the pitch just before it. */
+interface Start {
+  at: number;
+  before: number | undefined;
+}
+/** What the sound at a pitch did at an attack: how much it grew, and how much it has to, dB. */
+interface Growth {
+  at: number;
+  pitch: number;
+  rise: number;
+  needs: number;
+}
+const most = (a: Growth, b: Growth): Growth => (b.rise > a.rise ? b : a);
 
 /** The middle of the `count` closest pitches among `frames`, or null when even those are more than `cents` apart. */
 function agreed(frames: readonly (number | null)[], count: number, cents: number): number | null {
@@ -98,9 +115,9 @@ export class NoteListener {
   private pitches: (number | null)[] = [];
   private levels: number[] = [];
   /** The attack still waiting for its note, how many sure pitch frames in a row it has now, and the pitch just before it. */
-  private struck: { at: number; sure: number; before: number | undefined } | null = null;
-  /** The last attack no note has claimed. */
-  private unclaimed: number | null = null;
+  private struck: { at: number; sure: number } | null = null;
+  /** The last attack no note has claimed, and any just before it. */
+  private unclaimed: Start[] = [];
   private ringing: number | null = null;
   /** The pitch has not broken off or jumped since the last note. */
   private unbroken = false;
@@ -127,8 +144,7 @@ export class NoteListener {
     this.fed = 0;
     this.pitches = [];
     this.levels = [];
-    this.struck = null;
-    this.unclaimed = null;
+    this.claim();
     this.ringing = null;
     this.unbroken = false;
     this.on = null;
@@ -138,6 +154,7 @@ export class NoteListener {
   /** Feed samples; `onNote` gets each note as soon as it is sure of it. */
   push(samples: Float32Array, onNote: (note: HeardNote) => void): void {
     const { audio, attacks, tracker } = this, grid = attacks.hop;
+    samples = finite(samples);
     // In steps on the attack detector's own grid, so an attack is always known before the pitch frames that follow it.
     for (let i = 0; i < samples.length; ) {
       const step = samples.subarray(i, i + grid - (this.fed % grid));
@@ -145,8 +162,8 @@ export class NoteListener {
       this.fed += step.length;
       i += step.length;
       attacks.push(step, (at) => {
-        this.struck = { at, sure: 0, before: middle(this.pitches.slice(-3).filter((m) => m !== null)) };
-        this.unclaimed = at;
+        this.unclaimed = [...this.unclaimed.filter((s) => at - s.at < TOGETHER_SEC), { at, before: middle(this.pitches.slice(-3).filter((m) => m !== null)) }];
+        this.struck = { at, sure: 0 };
         this.opening = false;
       });
       tracker.push(step, (frame) => {
@@ -179,16 +196,13 @@ export class NoteListener {
       return null;
     }
     // It grew where its pitch settled, or else at an earlier attack that no note has claimed. An attack makes one note.
-    const could = (at: number | undefined | null) => at !== undefined && at !== null && at <= from + GUITAR.windowSec / 2;
-    let attack = could(this.struck?.at) ? this.struck!.at : null;
+    const starts = this.unclaimed.filter(({ at }) => at <= from + GUITAR.windowSec / 2 && frame.time - at <= CLAIM_SEC);
+    const start = starts.length ? starts.map(({ at }) => ({ at, pitch, rise: this.riseOf(pitch, at), needs: NEW_DB })).reduce(most) : null;
     if (!bent && this.riseOf(pitch, from - 0.02) < NEW_DB) {
-      const { unclaimed } = this;
-      if (unclaimed === null || !could(unclaimed) || frame.time - unclaimed > CLAIM_SEC || this.riseOf(pitch, unclaimed) < NEW_DB) return null;
-      attack = unclaimed;
-    }
-    if (attack === null) return bent && this.on?.midi === note.midi ? { ...note, at: this.on.at } : note;
+      if (!start || start.rise < NEW_DB) return null;
+    } else if (!start || !this.struck) return bent && this.on?.midi === note.midi ? { ...note, at: this.on.at } : note;
     this.claim();
-    return { ...note, at: attack };
+    return { ...note, at: start.at };
   }
 
   /** Take in one more frame. */
@@ -213,7 +227,7 @@ export class NoteListener {
 
   private claim(): void {
     this.struck = null;
-    this.unclaimed = null;
+    this.unclaimed = [];
   }
 
   /** The note the last attack started, once enough frames agree on it. */
@@ -226,24 +240,20 @@ export class NoteListener {
     }
     struck.sure = confidence >= STRUCK_CONFIDENCE ? struck.sure + 1 : 0;
     if (struck.sure < STRUCK_FRAMES) return null;
-    let pitch = agreed(this.pitches.slice(-STRUCK_FRAMES), STRUCK_FRAMES, STRUCK_CENTS);
-    if (pitch === null) return null;
-    let rise = 0, needs = 0;
-    const real = this.realNotes(pitch, struck.at);
-    if (real) {
-      // Of the notes really ringing, the one just struck is the one that grew.
-      const grew = real.map((midi) => ({ midi, rise: this.riseOf(midi, struck.at) })).reduce((a, b) => (b.rise > a.rise ? b : a));
-      pitch = grew.midi;
-      rise = grew.rise;
-      needs = 1;
-    } else {
-      const { before } = struck, same = before !== undefined && Math.abs(before - pitch) < SAME_NOTE;
-      rise = this.riseOf(pitch, struck.at, same ? before : pitch);
-    }
-    const note = this.named(pitch, struck.at);
+    const heard = agreed(this.pitches.slice(-STRUCK_FRAMES), STRUCK_FRAMES, STRUCK_CENTS);
+    if (heard === null) return null;
+    const { at, pitch, rise, needs } = this.unclaimed.map((start) => this.growth(heard, start)).reduce(most), note = this.named(pitch, at);
     if (!note || rise < (note.midi === this.ringing ? NEW_DB : needs)) return null;
     this.claim();
     return note;
+  }
+
+  private growth(pitch: number, { at, before }: Start): Growth {
+    // Of the notes really ringing, the one just struck is the one that grew.
+    const real = this.realNotes(pitch, at);
+    if (real) return real.map((own) => ({ at, pitch: own, rise: this.riseOf(own, at), needs: 1 })).reduce(most);
+    const same = before !== undefined && Math.abs(before - pitch) < SAME_NOTE;
+    return { at, pitch, rise: this.riseOf(pitch, at, same ? before : pitch), needs: 0 };
   }
 
   /** `pitch` as a note, or null when it sits between two. */

@@ -6,7 +6,7 @@ export interface AttackDetectorOptions {
   minRiseDb?: number;
   /** ... plus this many times what is usual lately (a ringing, buzzing or noisy signal moves by itself). Default 2. */
   overUsual?: number;
-  /** Two attacks closer than this are one, seconds. Default 0.07. */
+  /** Two attacks closer than this are one, seconds. Default 0.03. */
   refractorySec?: number;
 }
 
@@ -63,7 +63,7 @@ export class AttackDetector {
     this.hop = this.size >> 2;
     this.minRise = o.minRiseDb ?? 2.2;
     this.overUsual = o.overUsual ?? 2;
-    this.refractory = o.refractorySec ?? 0.07;
+    this.refractory = o.refractorySec ?? 0.03;
     this.fft = new FFT(this.size);
     this.win = Float64Array.from({ length: this.size }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / this.size));
     this.re = new Float64Array(this.size);

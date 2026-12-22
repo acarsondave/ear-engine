@@ -77,6 +77,26 @@ test('listening may start while a string rings: that note is not reported, the n
   for (const gain of [1, 0.03]) assert.deepEqual(names(hear(scaled(mix(room(1.5), fade(ringing, 0, 0.02), scaled(next, 0.6)), gain), SR)), [57], `gain ${gain}`);
 });
 
+/** A metronome's click. */
+const click = Float32Array.from({ length: 0.03 * SR }, (_, i) => 0.25 * Math.exp(-i / (0.006 * SR)) * (Math.sin((2 * Math.PI * 2600 * i) / SR) + Math.sin((2 * Math.PI * 3900 * i) / SR)));
+
+test('a metronome click just before or after a pluck does not hide the note', () => {
+  const played = [0.5, 0.9, 1.3, 1.7, 2.1, 2.5];
+  // Under about 40 ms before the pluck the two are one jump in the sound, and the note is stamped with the click's time.
+  for (const midi of [45, 57, 69]) for (const [away, limit] of [[-0.05, 0.025], [-0.035, 0.045], [0.035, 0.025], [0.05, 0.025]] as const) {
+    // The same note over and over: a repeat is only told from the old note ringing on by how much it grew when it was struck.
+    const notes = played.map((t, i) => late(fade(pluck(midiToHz(midi), 0.4, SR, i + 1, 0.999).x, 0, 0.02), t)), clicks = played.map((t) => late(click, t + away));
+    const got = hear(mix(room(3.1), ...notes, ...clicks), SR), what = `note ${midi}, clicks ${away * 1000} ms from the plucks`;
+    assert.deepEqual(names(got), played.map(() => midi), what);
+    got.forEach((n, i) => assert.ok(Math.abs(n.at - played[i]!) < limit, `${what}: at ${n.at.toFixed(3)} s, played at ${played[i]} s`));
+  }
+});
+
+test('nor does a click after a real pluck whose pitch takes a while to settle', () => {
+  const file = 'scale-room.wav', x = resample(load(file), CLIP_SR, SR), { notes } = clips.find((c) => c.file === file)!, peak = x.reduce((max, v) => Math.max(max, Math.abs(v)), 0);
+  for (const away of [0.05, 0.065]) assert.deepEqual(names(hear(mix(x, ...notes.map(([t]) => late(scaled(click, peak), t + away))), SR)), [57, 58, 60], `clicks ${away * 1000} ms after the plucks`);
+});
+
 test('two strings left ringing are not a third, low note', () => {
   // E4 and the A4 a fourth above repeat together at the period of an A2 that nobody played.
   const e = pluck(midiToHz(64), 1.6, SR, 5, 0.999).x, a = pluck(midiToHz(69), 1.2, SR, 9, 0.999).x;
@@ -102,6 +122,13 @@ test('says how far out of tune the string is, by the tuning it is given', () => 
   const x = mix(room(1.4), late(fade(tone(midiToHz(60) * 2 ** (-20 / 1200), 0.9, SR, 0.2), 0.005, 0.05), 0.4));
   assert.ok(Math.abs(hear(x, SR)[0]!.cents + 20) < 2);
   assert.ok(Math.abs(hear(x, SR, 512, new NoteListener({ sampleRate: SR, a4Hz: 440 * 2 ** (-20 / 1200) }))[0]!.cents) < 2);
+});
+
+test('one broken sample (NaN, infinity) neither hides the notes after it nor makes notes of talking', () => {
+  for (const file of ['twice.wav', 'fast.wav', 'talk.wav']) {
+    const x = load(file), want = names(hear(x, CLIP_SR));
+    for (const bad of [NaN, Infinity, -Infinity]) assert.deepEqual(names(hear(x.map((v, i) => (i === 1000 ? bad : v)), CLIP_SR)), want, `${file}, ${bad}`);
+  }
 });
 
 test('reset forgets the last note and starts the clock again', () => {

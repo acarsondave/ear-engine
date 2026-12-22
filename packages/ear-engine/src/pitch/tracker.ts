@@ -1,3 +1,4 @@
+import { finite } from '../audio/finite.js';
 import type { AbstainReason, PitchFrame } from '../events.js';
 import { hzToMidi } from '../music.js';
 import { FFT, nextPow2 } from './fft.js';
@@ -16,7 +17,7 @@ export interface PitchTrackerOptions {
   windowSec?: number;
   /** The same in samples, for a caller that knows its rate; overrides `windowSec`. */
   frameSize?: number;
-  /** Samples between analyses. Default a quarter of the window (512 at 44.1 and 48 kHz). */
+  /** Samples between analyses. Default a quarter of the window (512 at 44.1 and 48 kHz), or 512 when `frameSize` is given. */
   hop?: number;
   minHz?: number; // default 60
   maxHz?: number; // default 1400
@@ -104,7 +105,7 @@ export class PitchTracker {
     this.sampleRate = opts.sampleRate;
     this.algorithm = opts.algorithm ?? 'mpm';
     this.frameSize = opts.frameSize ?? nextPow2((opts.windowSec ?? WINDOW_SEC) * opts.sampleRate);
-    this.hop = opts.hop ?? this.frameSize >> 2;
+    this.hop = opts.hop ?? (opts.frameSize === undefined ? this.frameSize >> 2 : 512);
     if (this.hop < 1 || this.hop > this.frameSize) throw new Error('hop must be in [1, frameSize]');
     this.minHz = opts.minHz ?? 60;
     this.maxHz = opts.maxHz ?? 1400;
@@ -156,6 +157,7 @@ export class PitchTracker {
 
   /** Feed samples; `onFrame` is called once per completed hop. The frame object is REUSED between calls: copy what you need (or use `pushCollect`). */
   push(samples: Float32Array, onFrame: (f: PitchFrame) => void): void {
+    samples = finite(samples);
     let i = 0;
     while (i < samples.length) {
       const take = Math.min(this.frameSize - this.filled, samples.length - i);
