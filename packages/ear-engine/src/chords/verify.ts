@@ -439,11 +439,10 @@ export class ChordVerifier {
    * Aim at a different chord. Checks already in flight were started for the old target, so they are cancelled: a strike that
    * began more than `graceSec` before this call is never judged (a strike inside the grace is reported late and belongs to the
    * new target). Without this a verdict for the old target could still arrive under its name after the switch.
-   * Setting the target already in force changes nothing.
+   * Setting the target already in force changes nothing; the same name with another capo or grip is a different target.
    */
   setTarget(t: ChordTarget | null, graceSec = RETARGET_GRACE_SEC): void {
-    if (t && this.target && t.name === this.target.name) return;
-    if (!t && !this.target) return;
+    if (JSON.stringify(t) === JSON.stringify(this.target)) return;
     this.target = t;
     this.deciders.clear();
     this.pendingSustain = null;

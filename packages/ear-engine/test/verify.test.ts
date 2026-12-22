@@ -184,3 +184,15 @@ test('verify: the verifier passes every decision option on, not only some', () =
   assert.equal(first().checkpoint, 1);
   assert.equal(first(0).checkpoint, 0);
 });
+
+test('verify: a target with the same name and another capo is a new target', () => {
+  const capo3 = targetFromName('G', { capo: 3 });
+  const v = new ChordVerifier({ sampleRate: SR, target: targetFromName('G') });
+  for (const c of chunks(lead(0.6), 1024)) v.push(c);
+  v.setTarget(capo3);
+  const parts = capo3.voicing!.map((m, i) => concat(new Float32Array(Math.round(i * 0.012 * SR)), soften(pluck(hz(m), 1.2, SR, 11 + m, 0.9985).x)));
+  const len = Math.max(...parts.map((p) => p.length));
+  const x = mix(...parts.map((p) => concat(p, new Float32Array(len - p.length)))).map((s) => s * 0.5);
+  const got = verdicts([...chunks(x, 1024)].flatMap((c) => v.push(c)));
+  assert.ok(got.some((e) => e.verdict === 'accept'), `verdicts ${got.map((e) => `${e.verdict}/${e.reason}`)}`);
+});
