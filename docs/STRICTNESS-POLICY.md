@@ -43,16 +43,18 @@ Measured on 22 Dec 2026, check off and then on:
 | Strums | Off | On |
 |---|---|---|
 | Synthetic, strum has a note the target doesn't, credited | 59 of 5721 | 32 of 5721 |
-| Synthetic, right chord, credited | 155 of 180 | 155 of 180 |
-| GuitarSet over ringing strings, right chord, credited | 470 of 695 | at least 462 of 695 |
+| Synthetic, right chord (one take in three has a string dropped), credited | 155 of 180 | 155 of 180 |
+| GuitarSet running playing, right chord, credited | 470 of 695 | about 462 of 695 |
 
-The synthetic seeds were used for nothing else. The GuitarSet row leaves each player out of the fit in turn: the model flagged 8 of the 470. The 0.9 was picked from that same table, so expect slightly worse. With those players in the fit it loses 3.
+The synthetic seeds (from 3000001) were not used in the fit; 0.95 was also tried on them and let more wrong chords through (38). The GuitarSet row is an estimate with each player left out of the fit in turn: the model flagged 8 of the 470. The 0.9 was picked from that same table and the players share lead sheets, so expect somewhat worse. With those players in the fit it loses 3.
 
-The first version was fitted and checked on isolated GuitarSet strums only. It looked better (16 wrong chords left on synthetic strums, 1 real strum lost) and turned down 132 of these 470 right chords, because notes still ringing read as a moved string. Any change here has to be judged on the ringing set (`APP=1`), not just the isolated one.
+That GuitarSet set keeps only strums where every note annotated as sounding, new or still ringing, belongs to the chord. A strum with a foreign note left ringing from the chord before is not in it, so chord changes with ring-over are not measured on real recordings.
 
-On isolated GuitarSet strums with one expected note shifted, 30 of 3530 were credited before and 26 after, so expect less help on a real guitar than the synthetic row suggests. Nobody has tried it on a guitar in a room yet.
+A first version was fitted on synthetic and isolated GuitarSet strums only and cut at 0.6. On a different batch of synthetic strums it left 16 wrong chords of 5708, and it lost 1 isolated real strum, but it turned down 132 of these 470. Ringing notes are the likely cause, not a proven one. The model was refitted with this set and the bar raised to 0.9. Judge any change here on this set (`APP=1`), not just the isolated one.
 
-Still credited at times: G6 for G, Cadd9 and Am7 for C, Dm7 for F, Em7 for Em. Regenerate with `scripts/moved-note`.
+On isolated GuitarSet strums with one expected note shifted, 30 of 3530 were credited before and 26 after. Those strums are in the fit too, so expect less help on a real guitar than the synthetic row suggests. Nobody has tried it on a guitar in a room yet.
+
+Still credited at times: G6 as G, Cadd9 as C, Am7 as Am or C, Dm7 as F, Em7 as Em. Regenerate with `scripts/moved-note`.
 
 ## Why this line
 

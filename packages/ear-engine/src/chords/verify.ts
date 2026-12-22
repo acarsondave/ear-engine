@@ -283,6 +283,7 @@ class VoicingDecider {
       // One suspect per string: its likeliest other note.
       const moved = v.moved(ev.spec, ev.specL, this.target).filter((m) => m.moved >= mAt).sort((x, y) => y.moved - x.moved);
       for (const m of moved) if (!hard.some((s) => s.string === m.string && s.midi === m.midi)) hard.push({ string: m.string, midi: m.midi, kind: 'wrong-note', altMidi: m.alt, confidence: m.moved });
+      hard.sort((x, y) => y.confidence - x.confidence);
     }
     return { hard, soft };
   }

@@ -1,8 +1,8 @@
 // Strums for the moved-note model (strings.ts moved()) and its before/after check. Build both packages first.
 //   N=30 BASE=50000 OUT=train.jsonl node scripts/moved-note/collect.mjs          training strums
-//   REAL=1 N=12 BASE=1000 OUT=dev.jsonl node scripts/moved-note/collect.mjs      development strums + GuitarSet
-//   APP=1 N=1 OUT=app.jsonl node scripts/moved-note/collect.mjs                 right chords over ringing strings
-//   REAL=1 N=20 BASE=<unused> MOVED=2|0.9 OUT=x.jsonl ...                        verdicts with the check off | on
+//   REAL=1 N=12 BASE=1000 OUT=dev.jsonl node scripts/moved-note/collect.mjs      synthetic check strums + GuitarSet (the GuitarSet rows are also fitted)
+//   APP=1 N=1 OUT=app.jsonl node scripts/moved-note/collect.mjs                 right chords in running playing
+//   REAL=1 N=20 BASE=3000000 MOVED=2|0.9 OUT=x.jsonl ...                        verdicts with the check off | on
 import { readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 const E=await import('../../packages/ear-engine/dist/index.js');
@@ -48,8 +48,8 @@ if(process.env.REAL) for(const e of sub){ if(!e.id.includes('_comp')||!str[e.id]
     run(mine,fs,mk(midi),[],{set:'real',id:e.id,t:t0,kind:'honest',n:midi.length});
     midi.forEach((m,k)=>{for(const d of [-3,-2,2,3]){const v=[...midi];v[k]=m+d;const tg=mk(v);if(tg.pcs.includes(m%12)||new Set(v).size<v.length)continue;run(mine,fs,tg,[],{set:'real',id:e.id,t:t0,kind:'moved',n:midi.length,k:c[k].s,want:m+d,got:m});}});
   }}
-// As an app hears it: GuitarSet strums over whatever still rings, judged against the open shape of the chord sounding. Isolated strums alone
-// hide false alarms on ringing strings, so never judge a change without this set.
+// Running playing: GuitarSet strums where the notes annotated as sounding, new or still ringing, are exactly the chord's three. A strum with a
+// foreign note left over from the chord before is dropped. Isolated strums hide false alarms this set shows, so never judge a change without it.
 if(process.env.APP){
 const APP=['C','A','G','E','D','Am','Em','Dm','F'];
 for(const e of sub){ if(!e.id.includes('_comp')||!str[e.id])continue;

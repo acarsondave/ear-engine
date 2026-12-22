@@ -1,5 +1,6 @@
 // Fits the moved-note logistic and prints held-out rates (one GuitarSet player left out at a time).
 //   node scripts/moved-note/fit.mjs train.jsonl dev.jsonl app.jsonl [weights.json]
+// Paste the written weights into `moved` in packages/ear-engine/src/chords/strings-model.ts.
 import {readFileSync,writeFileSync} from 'node:fs';
 import {GUITAR_SHAPES as G,STANDARD_TUNING as O} from '../../packages/ear-engine/dist/index.js';
 const SH={...G,G6:[3,2,0,0,0,0],Cmaj7:[-1,3,2,0,0,0],Bb:[-1,1,3,3,3,1]};
