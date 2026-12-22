@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clusterTimes, matchNotes, matchTimes, prf } from '../src/metrics.js';
+import { clusterTimes, matchNotes, matchTimes, prf, scoreReports } from '../src/metrics.js';
 
 test('matchNotes: maximum matching beats greedy order; offset tolerance is max(50 ms, 20% of ref)', () => {
   const ref = [{ onset: 0, offset: 1, midi: 60 }, { onset: 0.04, offset: 1, midi: 60 }];
@@ -18,4 +18,14 @@ test('onset matching, clustering and prf', () => {
   assert.deepEqual(matchTimes([1, 2], [1.04, 2.2, 3]), { tp: 1, fp: 2, fn: 1 });
   assert.deepEqual(clusterTimes([0, 0.02, 0.5, 0.52, 0.9], 0.03), [0, 0.5, 0.9]);
   assert.equal(prf({ tp: 1, fp: 1, fn: 0 }).f1, 2 / 3);
+});
+
+test('scoreReports: a repeated note needs its own report, a ghost label costs nothing, a note nobody played is wrong', () => {
+  const ref = [{ onset: 1, offset: 1.5, midi: 60.2 }, { onset: 1.5, offset: 2, midi: 60 }, { onset: 2, offset: 2.05, midi: 64 }, { onset: 3, offset: 4, midi: 62 }];
+  const score = (...reports: [at: number, midi: number][]) => { const { pairs, ...s } = scoreReports(ref, reports.map(([at, midi]) => ({ at, midi }))); return { ...s, pairs: pairs.length }; };
+  assert.deepEqual(score([1.01, 60], [1.52, 60], [3, 62]), { played: 3, heard: 3, repeats: 1, repeatsHeard: 1, again: 0, wrong: 0, pairs: 3 });
+  // Stamped when it was sure, 0.15 s late: still the first note, then the second.
+  assert.deepEqual(score([1.15, 60], [1.65, 60]), { played: 3, heard: 2, repeats: 1, repeatsHeard: 1, again: 0, wrong: 0, pairs: 2 });
+  assert.deepEqual(score([1.01, 60], [1.52, 60], [1.8, 60]), { played: 3, heard: 2, repeats: 1, repeatsHeard: 1, again: 1, wrong: 0, pairs: 2 });
+  assert.deepEqual(score([2.01, 64], [2.02, 64], [2.5, 64], [3.2, 74]), { played: 3, heard: 0, repeats: 1, repeatsHeard: 0, again: 0, wrong: 2, pairs: 0 });
 });
