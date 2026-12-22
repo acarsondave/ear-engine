@@ -203,10 +203,10 @@ export interface VerifyOptions {
   poolCleanPcFloor?: number;
   /**
    * String-level veto (strings.ts): before an accept is issued for a target with a known voicing, every string is checked for a wrong
-   * note (one fret off) and every silent low string for an unwanted extra ring. A flagged strum becomes 'partial' (reason 'wrong-string',
+   * note (one to three semitones off) and every silent low string for an unwanted extra ring. A flagged strum becomes 'partial' (reason 'wrong-string',
    * `suspectStrings` says which) instead of 'accept'. false = off. Default: on.
    */
-  stringVeto?: false | { model?: StringModel; wrongAt?: number; extraAt?: number; deferWrongAt?: number; deferExtraAt?: number };
+  stringVeto?: false | { model?: StringModel; wrongAt?: number; extraAt?: number; /** A note two or three semitones from the one asked for (Cadd9 for C); above 1 = off. */ movedAt?: number; deferWrongAt?: number; deferExtraAt?: number };
   /**
    * Third tie-break (third.ts): with a voiced target whose pool holds its parallel major/minor, a third string measured out of tune toward
    * the rival's third but still nearer its own is judged as the target's third (and the string veto does not call that string a wrong
@@ -215,7 +215,7 @@ export interface VerifyOptions {
    */
   thirdTieBreak?: false | ThirdTieBreakOptions;
 }
-export const DEFAULT_VERIFY = { acceptAt: [0.9, 0.85, 0.8], rejectBelow: 0.15, partialAt: 0.7, poolAcceptAt: [0.5, 0.35, 0.25], poolRatio: 2, poolMinAccept: 0, rejectFromCheckpoint: 2, poolClearMin: 0.1, poolClearRatio: 10, poolCleanCov: 0.72, poolCleanForeign: 0.15, poolCleanContra: 0.5, poolCleanFloor: 0.1, poolCleanAbsent: 0.3, poolCleanPcFloor: 0, vetoWrongAt: 0.9, vetoExtraAt: 0.6, deferFrac: 0.4 };
+export const DEFAULT_VERIFY = { acceptAt: [0.9, 0.85, 0.8], rejectBelow: 0.15, partialAt: 0.7, poolAcceptAt: [0.5, 0.35, 0.25], poolRatio: 2, poolMinAccept: 0, rejectFromCheckpoint: 2, poolClearMin: 0.1, poolClearRatio: 10, poolCleanCov: 0.72, poolCleanForeign: 0.15, poolCleanContra: 0.5, poolCleanFloor: 0.1, poolCleanAbsent: 0.3, poolCleanPcFloor: 0, vetoWrongAt: 0.9, vetoExtraAt: 0.6, vetoMovedAt: 0.9, deferFrac: 0.4 };
 
 export function judge(ev: Pick<StrumEvidence, 'act' | 'residual' | 'noiseShare' | 'chroma'>, target: ChordTarget, models: VerifyModels = VERIFY_MODELS): Judgement {
   const { f, strings, mode } = featuresFor(ev.act, ev.residual, ev.noiseShare, target, ev.chroma);
@@ -241,6 +241,8 @@ export interface StrumVerdict {
   reason: 'ok' | 'wrong-chord' | 'strings-missing' | 'wrong-string' | 'too-quiet' | 'too-short' | 'ambiguous';
   /** String-level suspects (strings.ts), most confident first; present on 'wrong-string' partials (and on accepts that carried a sub-threshold suspect is NOT reported). */
   suspectStrings?: SuspectString[];
+  /** 'strings-missing' only: a string looks wrong or extra, or another chord of the pool fits about as well, so the strum may be another chord. */
+  contested?: boolean;
   /** Accepts only: voiced third strings the third tie-break measured out of tune (a "tune this string" hint). */
   detuned?: DetunedNote[];
   /** 'strike': a detected strum; 'sustain': a chord sounding with no detected strike (see StrumListenerOptions.sustainSec). */
@@ -270,12 +272,19 @@ class VoicingDecider {
     const v = this.veto, cfg = this.o.stringVeto === false ? null : (this.o.stringVeto ?? {});
     if (!v || !cfg || !this.target.voicing || !ev.spec || !ev.specL) return null;
     const wAt = cfg.wrongAt ?? DEFAULT_VERIFY.vetoWrongAt, eAt = cfg.extraAt ?? DEFAULT_VERIFY.vetoExtraAt;
-    if (wAt > 1 && eAt > 1) return null;
+    if (wAt > 1 && eAt > 1 && (cfg.movedAt ?? DEFAULT_VERIFY.vetoMovedAt) > 1) return null;
     const a = v.analyze(ev.spec, ev.specL, this.target);
     if (!a) return null;
     const dw = cfg.deferWrongAt ?? wAt * DEFAULT_VERIFY.deferFrac, de = cfg.deferExtraAt ?? eAt * DEFAULT_VERIFY.deferFrac; // defaults: 0.36 / 0.24
     const hard = a.suspects.filter((s) => s.confidence >= (s.kind === 'extra' ? eAt : wAt));
     const soft = a.suspects.some((s) => s.confidence >= (s.kind === 'extra' ? de : dw));
+    const mAt = cfg.movedAt ?? DEFAULT_VERIFY.vetoMovedAt;
+    if (mAt <= 1) {
+      // One suspect per string: its likeliest other note.
+      const moved = v.moved(ev.spec, ev.specL, this.target).filter((m) => m.moved >= mAt).sort((x, y) => y.moved - x.moved);
+      for (const m of moved) if (!hard.some((s) => s.string === m.string && s.midi === m.midi)) hard.push({ string: m.string, midi: m.midi, kind: 'wrong-note', altMidi: m.alt, confidence: m.moved });
+      hard.sort((x, y) => y.confidence - x.confidence);
+    }
     return { hard, soft };
   }
 
@@ -311,9 +320,9 @@ class VoicingDecider {
     if (j) {
       const acc = d.acceptAt[Math.min(ev.checkpoint, d.acceptAt.length - 1)]!;
       if (j.pAccept >= acc) { const r = this.accept(ev, j, j.pAccept); if (r || this.deferred) return r; }
+      let rival = 0;
       const rivals = (this.o.pool ?? []).filter((r) => r.name !== this.target.name);
       if (rivals.length) {
-        let rival = 0;
         for (const r of rivals) rival = Math.max(rival, judge(ev, r, this.o.models).pIdentity);
         const pa = d.poolAcceptAt[Math.min(ev.checkpoint, d.poolAcceptAt.length - 1)]!;
         const clear = d.poolClearMin > 0 && ev.checkpoint >= 1 && j.pIdentity >= d.poolClearMin && j.pIdentity >= d.poolClearRatio * rival
@@ -324,7 +333,13 @@ class VoicingDecider {
         if (ev.checkpoint >= (d.rejectFromCheckpoint ?? 1) && rival > 0.5 && rival >= d.poolRatio * j.pIdentity) return (this.result = this.mk(ev, j, 'reject', rival, 'wrong-chord'));
       }
       if (ev.checkpoint >= 1 || ev.cut) {
-        if (j.mode === 'voicing' && j.pIdentity >= d.partialAt && j.strings.some((s) => s.status === 'missing')) return (this.result = this.mk(ev, j, 'partial', j.pIdentity, 'strings-missing'));
+        if (j.mode === 'voicing' && j.pIdentity >= d.partialAt && j.strings.some((s) => s.status === 'missing')) {
+          const r = this.mk(ev, j, 'partial', j.pIdentity, 'strings-missing');
+          // Never checked on the way here: an accept meets both the string veto and the rivals, this verdict neither.
+          const vt = this.vetoed(ev);
+          if (vt?.hard.length || vt?.soft || j.pIdentity < d.poolRatio * rival) r.contested = true;
+          return (this.result = r);
+        }
         if (j.pIdentity <= d.rejectBelow) return (this.result = this.mk(ev, j, 'reject', 1 - j.pIdentity, 'wrong-chord'));
       }
     }

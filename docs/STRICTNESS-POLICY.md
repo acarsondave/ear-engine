@@ -23,6 +23,39 @@ Credit the chord the player meant whenever the notes that define it are present.
 - A missing third, such as D played as xx023x (a D5 power chord). With no third, the quality cannot be judged, so the strum is not credited.
 - A non-chord-tone extra (for example a low E under a D chord) or a wrong fret that adds a foreign note.
 
+## Grades: clean, partial, close
+
+`gradeStrum(verdict)` (`chords/grade.ts`) says how well a strum of the target was played. Every app uses it, so a clean strum means the same thing everywhere.
+
+- **clean**: accepted with confidence 0.5 or more, and at most one string silent.
+- **partial**: accepted, but below that confidence or with two or more strings silent.
+- **close**: not accepted because a string is silent, though every note of the chord sounds, no string looks wrong and no other chord of the pool fits about as well. Only a forgiving setting may count it.
+- No grade: everything else. A wrong chord never gets one, in any setting.
+
+Measured on 22 Dec 2026 on accepted strums: 4% of clean synthetic strums (47) and 3% of clean GuitarSet strums (36) grade partial. Of the faulty ones that are accepted, 38% with two muted strings, 16% with one wrong fret and 39% of GuitarSet strums with dropped strings grade partial. So "partial" is trustworthy and "clean" is generous. A higher confidence bar catches more faults but marks good strums down (at 0.7, 15% of clean synthetic strums). Per-string presence alone doesn't separate the two on real audio (AUC 0.60). Doing better needs a stronger string model, not another threshold.
+
+## One string on another chord's note
+
+Cadd9 is C with one string two semitones up, Am7 is Am with one string two down. The one-fret check never looked that far, so these counted. `StringVeto.moved` tries each string two and three semitones either way, skipping notes of the chord and notes above its top one, and a string at 0.9 or more turns the accept into 'wrong-string' (`stringVeto.movedAt`, above 1 = off).
+
+Measured on 22 Dec 2026, check off and then on:
+
+| Strums | Off | On |
+|---|---|---|
+| Synthetic, strum has a note the target doesn't, credited | 59 of 5721 | 32 of 5721 |
+| Synthetic, right chord (one take in three has a string dropped), credited | 155 of 180 | 155 of 180 |
+| GuitarSet running playing, right chord, credited | 470 of 695 | about 462 of 695 |
+
+The synthetic seeds (from 3000001) were not used in the fit; 0.95 was also tried on them and let more wrong chords through (38). The GuitarSet row is an estimate with each player left out of the fit in turn: the model flagged 8 of the 470. The 0.9 was picked from that same table and the players share lead sheets, so expect somewhat worse. With those players in the fit it loses 3.
+
+That GuitarSet set keeps only strums where every note annotated as sounding, new or still ringing, belongs to the chord. A strum with a foreign note left ringing from the chord before is not in it, so chord changes with ring-over are not measured on real recordings.
+
+A first version was fitted on synthetic and isolated GuitarSet strums only and cut at 0.6. On a different batch of synthetic strums it left 16 wrong chords of 5708, and it lost 1 isolated real strum, but it turned down 132 of these 470. Ringing notes are the likely cause, not a proven one. The model was refitted with this set and the bar raised to 0.9. Judge any change here on this set (`APP=1`), not just the isolated one.
+
+On isolated GuitarSet strums with one expected note shifted, 30 of 3530 were credited before and 26 after. Those strums are in the fit too, so expect less help on a real guitar than the synthetic row suggests. Nobody has tried it on a guitar in a room yet.
+
+Still credited at times: G6 as G, Cadd9 as C, Am7 as Am or C, Dm7 as F, Em7 as Em. Regenerate with `scripts/moved-note`.
+
 ## Why this line
 
 Yousician, Fender Play and Simply Guitar all grade a chord on whether the chord sounds, not on how clean each string is. Partial and messy strums pass, and string hygiene becomes coaching rather than a fail. Simply Guitar and Yousician still fail the wrong chord. The owner's brief was "fun, not rigid, but never credit the wrong chord", and we match that.
