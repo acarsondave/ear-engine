@@ -11,7 +11,7 @@ Columns: ok n = correctly played, scored strums; accept / false-rej (reject+part
 - The phone chain applies a 100-150 Hz high-pass in the typical and SNR cases, which removes most of the low-E fundamental; `learner: capo-5` (G and Am shapes sounding C and Dm, low strings at 130-165 Hz) is accepted 0.0% of 48 correct strums.
 - Background noise and TV/babble trigger strike detections of their own; `dup` in the counting drills includes accepts on those extra strikes.
 - `str P/R` is low everywhere it is computed (0.13/0.55 for learner), consistent with the DECISIONS.md warning that `missing` is not trustworthy.
-- GuitarSet audio comes from `/root/.cache/ear-engine-data` (CC BY 4.0, never committed); the shipped weights were fitted on it, so the real-comp rows are contaminated (optimistic).
+- GuitarSet audio comes from the bench data directory (CC BY 4.0, never committed); the shipped weights were fitted on it, so the real-comp rows are contaminated (optimistic).
 
 ## Families
 

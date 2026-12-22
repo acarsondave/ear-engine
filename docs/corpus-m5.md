@@ -226,3 +226,7 @@ Reproduce one with `node packages/bench/dist/src/corpus/run.js --seed 1 --case <
 | 9 | false-accept | `learner/wrong-finger/G` | 2965256297 | 10.40 | 0.85 | played G (string 6 fretted -1 semitone) vs target G: accepted |
 | 10 | false-accept | `learner/wrong-finger/G#r3` | 2489442271 | 6.45 | 0.84 | played G (string 1 fretted +1 semitone) vs target G: accepted |
 
+## Refit
+1. For each base seed 101, 102 and 103: `node packages/bench/dist/src/corpus/string-lab.js collect --base 101 --reps 1 --aug --family synth,learner,confusable,drill-cp,drill-of,drill-omc,anchor --out rows-101.jsonl` (one thread, about 8 minutes each). Seed 103 is held out.
+2. Fit the logistic models on the rows (L2, standardised, positives weighted x4; the feature order is `f[]` in `strings.ts`) and paste the weights into `strings-model.ts`.
+3. Try thresholds without editing code: `EAR_VETO_MODEL=m.json EAR_VETO_W=.9 EAR_VETO_E=.6 EAR_VETO_DW=.4 EAR_VETO_DE=.25 node packages/bench/dist/src/corpus/run.js --factory <path to veto-factory.js>`.

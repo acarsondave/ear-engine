@@ -1,5 +1,7 @@
 /** Fit the voicing-mode logistic pair on old synthetic dev items + corpus training strums. Writes JSON (and verify-model.ts with --write). */
 import { readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { VERIFY_MODELS, type VerifyModels } from 'ear-engine';
 import { SPECS, cachedItems, synthItems } from '../verify-corpus.js';
 import { fitLogistic, rowsFor } from '../verify-eval.js';
@@ -16,7 +18,7 @@ export async function fitVoicing(train: TrainStrum[]): Promise<VerifyModels> {
   const accept = fitLogistic(rows.map((r) => ({ x: r.x, y: r.yA, w: r.w })), l2);
   const identity = fitLogistic(rows.map((r) => ({ x: r.x, y: r.yI, w: r.w })), l2);
   const models: VerifyModels = { voicing: { accept, identity }, pc: VERIFY_MODELS.pc };
-  const out = arg('out', '/root/.hermes/cache/scratch/models.json');
+  const out = arg('out', join(tmpdir(), 'models.json'));
   writeFileSync(out, JSON.stringify(models));
   console.log('wrote', out);
   return models;
