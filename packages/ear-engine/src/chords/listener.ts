@@ -36,6 +36,8 @@ export interface StrumEvidence {
   weak: boolean;
   /** Not triggered by a detected strike: a chord is sounding but no onset was found (sustain fallback). `onsetTime` is then when the analysed window began. */
   sustain?: boolean;
+  /** The same window with the sound from just before the strike taken out of its spectrum. Worked out on the first call; absent on weak or sustain evidence and when there is no audio from before. */
+  withoutRing?: () => StrumEvidence;
 }
 
 export interface StrumListenerOptions {
@@ -321,12 +323,20 @@ export class StrumListener {
     const rms = Math.sqrt(e / L);
     const snrDb = 20 * Math.log10(Math.max(rms, 1e-9) / (p.sustain ? this.floorSlow : this.noise));
     let pre: Float32Array | null = null;
-    if (this.sal.params.ringGamma > 0) {
+    {
       const p0 = p.onsetIdx - Math.round(0.02 * this.fsInt) - L;
       if (p0 >= 0 && this.n - p0 < this.ring.length && !p.sustain) { pre = new Float32Array(L); for (let i = 0; i < L; i++) pre[i] = this.at(p0 + i); }
     }
-    const r = this.sal.analyze(seg, pre);
-    return { ...base, windowSec: L / this.fsInt, act: r.act, spec: r.spec, specL: r.winLen, chroma: this.dfc.analyze(seg, r.tuneCents), tuneCents: r.tuneCents, seg, fs: this.fsInt, residual: r.residual, noiseShare: r.noiseShare, snrDb, weak: snrDb < o.minSnrDb };
+    const weak = snrDb < o.minSnrDb;
+    const make = (gamma?: number): StrumEvidence => {
+      const r = this.sal.analyze(seg, pre, gamma);
+      return { ...base, windowSec: L / this.fsInt, act: r.act, spec: r.spec, specL: r.winLen, chroma: this.dfc.analyze(seg, r.tuneCents), tuneCents: r.tuneCents, seg, fs: this.fsInt, residual: r.residual, noiseShare: r.noiseShare, snrDb, weak };
+    };
+    const ev = make();
+    // Several candidates can ask about the same strum, so the fit runs once.
+    let bare: StrumEvidence | undefined;
+    if (pre && !weak) ev.withoutRing = () => (bare ??= make(1));
+    return ev;
   }
 }
 

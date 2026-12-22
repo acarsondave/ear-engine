@@ -194,8 +194,8 @@ export class NoteSalience {
   }
 
   /** Fit `seg` (any length up to nfft; Hann-windowed internally). */
-  analyze(seg: ArrayLike<number>, pre?: ArrayLike<number> | null): SalienceResult {
-    const gamma = pre && pre.length === seg.length ? this.params.ringGamma : 0;
+  analyze(seg: ArrayLike<number>, pre?: ArrayLike<number> | null, ringGamma = this.params.ringGamma): SalienceResult {
+    const gamma = pre && pre.length === seg.length ? ringGamma : 0;
     if (gamma > 0) this.preSpectrum(pre!);
     const L = seg.length, n = this.params.nfft, pw = this.params.power;
     const w = this.hann(L);

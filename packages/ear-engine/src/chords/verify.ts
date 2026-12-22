@@ -22,7 +22,7 @@ import type { ChordTarget } from './voicings.js';
 import { StringVeto, type SuspectString, type StringModel } from './strings.js';
 import { STRING_MODEL } from './strings-model.js';
 import { VERIFY_MODELS, type VerifyModels } from './verify-model.js';
-import { thirdTieBreak, type ThirdTieBreakOptions, type DetunedNote } from './third.js';
+import { thirdTieBreak, parallelStep, type ThirdTieBreakOptions, type DetunedNote } from './third.js';
 export { thirdTieBreak, parallelStep, DEFAULT_THIRD_TIE_BREAK, type ThirdTieBreakOptions, type DetunedNote } from './third.js';
 
 // ---------------------------------------------------------------- judging
@@ -214,8 +214,14 @@ export interface VerifyOptions {
    * toward the target, is not the target). false = off. Default: on.
    */
   thirdTieBreak?: false | ThirdTieBreakOptions;
+  /**
+   * Second look for a refused strum: judge it again with the sound from just before the strike taken out, and accept at this confidence or more.
+   * A foreign note still ringing from the last chord otherwise gets most right chords refused. Never used when the first look named a wrong
+   * string (taking out the old sound can hide that very note: Dm7 after C) or preferred the target's parallel major or minor. Above 1 = off.
+   */
+  ringLookAt?: number;
 }
-export const DEFAULT_VERIFY = { acceptAt: [0.9, 0.85, 0.8], rejectBelow: 0.15, partialAt: 0.7, poolAcceptAt: [0.5, 0.35, 0.25], poolRatio: 2, poolMinAccept: 0, rejectFromCheckpoint: 2, poolClearMin: 0.1, poolClearRatio: 10, poolCleanCov: 0.72, poolCleanForeign: 0.15, poolCleanContra: 0.5, poolCleanFloor: 0.1, poolCleanAbsent: 0.3, poolCleanPcFloor: 0, vetoWrongAt: 0.9, vetoExtraAt: 0.6, vetoMovedAt: 0.9, deferFrac: 0.4 };
+export const DEFAULT_VERIFY = { acceptAt: [0.9, 0.85, 0.8], rejectBelow: 0.15, partialAt: 0.7, poolAcceptAt: [0.5, 0.35, 0.25], poolRatio: 2, poolMinAccept: 0, rejectFromCheckpoint: 2, poolClearMin: 0.1, poolClearRatio: 10, poolCleanCov: 0.72, poolCleanForeign: 0.15, poolCleanContra: 0.5, poolCleanFloor: 0.1, poolCleanAbsent: 0.3, poolCleanPcFloor: 0, vetoWrongAt: 0.9, vetoExtraAt: 0.6, vetoMovedAt: 0.9, deferFrac: 0.4, ringLookAt: 0.5 };
 
 export function judge(ev: Pick<StrumEvidence, 'act' | 'residual' | 'noiseShare' | 'chroma'>, target: ChordTarget, models: VerifyModels = VERIFY_MODELS): Judgement {
   const { f, strings, mode } = featuresFor(ev.act, ev.residual, ev.noiseShare, target, ev.chroma);
@@ -365,8 +371,14 @@ export class StrumDecider {
   readonly target: ChordTarget;
   private readonly variants: VoicingDecider[];
   private result: StrumVerdict | null = null;
+  private readonly seen: StrumEvidence[] = [];
+  private second: StrumDecider | null = null;
+  private readonly again: (() => StrumDecider) | null;
+  private readonly o: VerifyOptions;
   constructor(target: ChordTarget, o: VerifyOptions = {}, veto: StringVeto | null = null) {
     this.target = target;
+    this.o = o;
+    this.again = (o.ringLookAt ?? DEFAULT_VERIFY.ringLookAt) <= 1 ? () => new StrumDecider(target, { ...o, ringLookAt: 2 }, veto) : null;
     const alts = target.alternatives ?? [];
     const { alternatives: _a, ...base } = target;
     this.variants = [new VoicingDecider(base, o, veto), ...alts.map((a) => new VoicingDecider({ ...base, voicing: a.voicing, strings: a.strings }, o, veto))];
@@ -374,16 +386,39 @@ export class StrumDecider {
   get decided(): StrumVerdict | null { return this.result; }
   add(ev: StrumEvidence): StrumVerdict | null {
     if (this.result) return null;
-    const rs = this.variants.map((d) => d.add(ev));
-    if (this.variants.length === 1) return (this.result = rs[0] ?? null);
-    const acc = rs.find((r) => r?.verdict === 'accept');
+    if (this.again) this.seen.push(ev);
+    const acc = this.variants.map((d) => d.add(ev)).find((r) => r?.verdict === 'accept');
     if (acc) return (this.result = acc);
-    return this.variants.every((d) => d.decided) ? (this.result = this.pick()) : null;
+    if (!this.variants.every((d) => d.decided)) return null;
+    const refused = this.pick(), second = this.lookAgain(refused);
+    if (second === 'wait') return null;
+    return (this.result = second ?? refused);
   }
   finish(): StrumVerdict {
     if (this.result) return this.result;
     for (const d of this.variants) if (!d.decided) d.finish();
-    return (this.result = this.pick());
+    const refused = this.pick(), second = this.lookAgain(refused);
+    return (this.result = second && second !== 'wait' ? second : refused);
+  }
+  /** The refused strum without the sound from before it: an accept, null, or 'wait' while a later window could still accept it. */
+  private lookAgain(refused: StrumVerdict): StrumVerdict | 'wait' | null {
+    if (!this.again || refused.reason === 'wrong-string') return null;
+    if (!this.second) {
+      if (this.seen.some((ev) => this.prefersParallel(ev))) return null;
+      this.second = this.again();
+    }
+    for (const ev of this.seen.splice(0)) {
+      if (this.second.decided) break;
+      if (!ev.weak && !ev.withoutRing) return null;
+      this.second.add(ev.withoutRing?.() ?? ev);
+    }
+    const r = this.second.decided;
+    if (!r) return 'wait';
+    return r.verdict === 'accept' && r.confidence >= (this.o.ringLookAt ?? DEFAULT_VERIFY.ringLookAt) ? r : null;
+  }
+  private prefersParallel(ev: StrumEvidence): boolean {
+    const par = ev.weak ? null : (this.o.pool ?? []).find((r) => r.root === this.target.root && parallelStep(this.target, r) !== 0);
+    return !!par && judge(ev, par, this.o.models).pIdentity > judge(ev, this.target, this.o.models).pIdentity;
   }
   private pick(): StrumVerdict {
     const all = this.variants.map((d) => d.decided!);
@@ -431,7 +466,7 @@ export class ChordVerifier {
     this.sustainHoldSec = o.sustainHoldSec ?? 0.2;
     this.listener = new StrumListener(o);
     this.target = o.target ?? null;
-    this.vo = { models: o.models, acceptAt: o.acceptAt, rejectBelow: o.rejectBelow, partialAt: o.partialAt, pool: o.pool, poolAcceptAt: o.poolAcceptAt, poolRatio: o.poolRatio, poolMinAccept: o.poolMinAccept, stringVeto: o.stringVeto, thirdTieBreak: o.thirdTieBreak };
+    this.vo = { models: o.models, acceptAt: o.acceptAt, rejectBelow: o.rejectBelow, partialAt: o.partialAt, pool: o.pool, poolAcceptAt: o.poolAcceptAt, poolRatio: o.poolRatio, poolMinAccept: o.poolMinAccept, stringVeto: o.stringVeto, thirdTieBreak: o.thirdTieBreak, ringLookAt: o.ringLookAt };
     this.veto = o.stringVeto === false ? null : new StringVeto(this.listener.fsInt, o.stringVeto?.model ?? STRING_MODEL);
   }
   /**
