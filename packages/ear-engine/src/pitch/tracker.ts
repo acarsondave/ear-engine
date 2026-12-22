@@ -8,9 +8,15 @@ export interface PitchTrackerOptions {
   sampleRate: number;
   /** 'yin' (de Cheveigne & Kawahara 2002) or 'mpm' (McLeod & Wyvill 2005). Default 'mpm' (see README for the measurements behind the choice). */
   algorithm?: PitchAlgorithm;
-  /** Samples buffered per analysis (power of two NOT required, rounded up internally for the FFT only). Default 2048. */
+  /**
+   * How much audio one analysis looks at, seconds: at least this, rounded up to a power of two samples. The default
+   * 0.0426 is 2048 samples at 44.1 and 48 kHz, and the same length in time on a 96 kHz interface or a 16 kHz headset
+   * mic. A window in samples would be 21 ms at 96 kHz (too short for a low E) and 128 ms at 16 kHz (late).
+   */
+  windowSec?: number;
+  /** The same in samples, for a caller that knows its rate; overrides `windowSec`. */
   frameSize?: number;
-  /** Samples between analyses. Default 512. */
+  /** Samples between analyses. Default a quarter of the window (512 at 44.1 and 48 kHz). */
   hop?: number;
   minHz?: number; // default 60
   maxHz?: number; // default 1400
@@ -29,6 +35,7 @@ export interface PitchTrackerOptions {
 
 /** Minimal 'score' (higher = more periodic) based tracker core shared by YIN and MPM. */
 const PROMOTE_MIN_MISS = 0.05; // never promote when tau already fits almost perfectly (ties between tau and 2*tau are noise)
+const WINDOW_SEC = 0.0426;
 const PROMOTE_RATIO = 0.5; // 2*tau is the period if its dip is less than half as deep a miss as tau's
 
 /**
@@ -86,8 +93,8 @@ export class PitchTracker {
   constructor(opts: PitchTrackerOptions) {
     this.sampleRate = opts.sampleRate;
     this.algorithm = opts.algorithm ?? 'mpm';
-    this.frameSize = opts.frameSize ?? 2048;
-    this.hop = opts.hop ?? 512;
+    this.frameSize = opts.frameSize ?? nextPow2((opts.windowSec ?? WINDOW_SEC) * opts.sampleRate);
+    this.hop = opts.hop ?? this.frameSize >> 2;
     if (this.hop < 1 || this.hop > this.frameSize) throw new Error('hop must be in [1, frameSize]');
     this.minHz = opts.minHz ?? 60;
     this.maxHz = opts.maxHz ?? 1400;
@@ -311,12 +318,12 @@ export class PitchTracker {
 }
 
 /**
- * Tracker settings by use. Measured in packages/realtime-bench (results/realtime.json):
- * - guitar: 2048/512, reaches the low E (82 Hz); 46 ms window, a new frame every 11.6 ms.
- * - voice: 1024/256, lowest 90 Hz; 23 ms window follows vibrato better (median error on +-50 c
- *   vibrato about half that of the 46 ms window). Basses singing below F#2 need `minHz: 60` and `frameSize: 2048`.
+ * Tracker settings by use, for any sample rate. Measured in packages/realtime-bench (results/realtime.json):
+ * - guitar: 2048/512 samples at 44.1 and 48 kHz, reaches the low E (82 Hz); 46 ms window, a new frame every 11.6 ms.
+ * - voice: 1024/256 at those rates, lowest 90 Hz; 23 ms window follows vibrato better (median error on +-50 c
+ *   vibrato about half that of the 46 ms window). Basses singing below F#2 need `minHz: 60` and the guitar's window.
  */
 export const TRACKER_PRESETS = {
-  guitar: { algorithm: 'mpm', frameSize: 2048, hop: 512, minHz: 60, maxHz: 1400 },
-  voice: { algorithm: 'mpm', frameSize: 1024, hop: 256, minHz: 90, maxHz: 1100 },
+  guitar: { algorithm: 'mpm', windowSec: WINDOW_SEC, minHz: 60, maxHz: 1400 },
+  voice: { algorithm: 'mpm', windowSec: WINDOW_SEC / 2, minHz: 90, maxHz: 1100 },
 } as const satisfies Record<string, Omit<PitchTrackerOptions, 'sampleRate'>>;
