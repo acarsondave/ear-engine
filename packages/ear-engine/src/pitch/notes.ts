@@ -79,7 +79,8 @@ function agreed(frames: readonly (number | null)[], count: number, cents: number
  * - A note without an attack (hammer-on, pull-off, slide, bend) is named once its pitch has held for 0.15 s. Vibrato is
  *   not a new note.
  * - A note already ringing when listening starts is not a note played, so it is not reported.
- * - Talk, chords and notes between two semitones name nothing, most of the time: measured in docs/NOTE-LISTENER.md.
+ * - A pitch between two semitones is not a note. Talk and strummed chords do get reported as notes: docs/NOTE-LISTENER.md
+ *   says how often.
  * - Feed blocks of any size; the result does not depend on it. Works from 8 to 192 kHz.
  */
 export class NoteListener {
