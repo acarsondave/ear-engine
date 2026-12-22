@@ -23,6 +23,17 @@ Credit the chord the player meant whenever the notes that define it are present.
 - A missing third, such as D played as xx023x (a D5 power chord). With no third, the quality cannot be judged, so the strum is not credited.
 - A non-chord-tone extra (for example a low E under a D chord) or a wrong fret that adds a foreign note.
 
+## Grades: clean, partial, close
+
+`gradeStrum(verdict)` (`chords/grade.ts`) says how well a strum of the target was played. Every app uses it, so a clean strum means the same thing everywhere.
+
+- **clean**: accepted with confidence 0.5 or more, and at most one string silent.
+- **partial**: accepted, but below that confidence or with two or more strings silent.
+- **close**: not accepted because a string is silent, though every note of the chord sounds. Only a forgiving setting may count it.
+- No grade: everything else. A wrong chord never gets one, in any setting.
+
+Measured on 22 Dec 2026 on accepted strums: 4% of clean synthetic strums (47) and 3% of clean GuitarSet strums (36) grade partial. Of the faulty ones that are accepted, 38% with two muted strings, 16% with one wrong fret and 39% of GuitarSet strums with dropped strings grade partial. So "partial" is trustworthy and "clean" is generous. A higher confidence bar catches more faults but marks good strums down (at 0.7, 15% of clean synthetic strums). Per-string presence alone doesn't separate the two on real audio (AUC 0.60). Doing better needs a stronger string model, not another threshold.
+
 ## Why this line
 
 Yousician, Fender Play and Simply Guitar all grade a chord on whether the chord sounds, not on how clean each string is. Partial and messy strums pass, and string hygiene becomes coaching rather than a fail. Simply Guitar and Yousician still fail the wrong chord. The owner's brief was "fun, not rigid, but never credit the wrong chord", and we match that.
