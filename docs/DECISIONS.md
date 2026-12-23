@@ -101,3 +101,18 @@ Found by the two reviews of the catch-up merge (#3). Each fix has a test that fa
 - **Not fixed: a wrong fret on an outer string the shape leaves out.** Nothing checks it either: `102220` counts as A 16 times in 20, `x10232` as D 15, `132010` as C 17 (pool, `alternates: true`).
 - **`ChordVerifier` passes every decision option on.** It copied a hand-written list, so `rejectFromCheckpoint` and the eight `poolClear*` and `poolClean*` options were silently ignored.
 - **The same chord name with another capo or grip is a new target.** `setTarget` compared names only and kept judging the old one. The `pool` stays as it was given: with a new capo, D counted 6 times in 12 with the old pool and 12 with one built for that capo.
+
+## Strums on a quiet microphone (23 Dec 2026)
+"Level is never a reason to fail a chord" (STRICTNESS-POLICY), but `StrumListener` did not hear it: its strike test compares log(1 + 30 x level) with a fixed floor, so on a quiet microphone every strum is small. Real strumming (GuitarSet comping, players 03 to 05, first 20 s of each take), strikes found with the microphone 0 / 10 / 20 / 30 / 40 dB down: 88 / 86 / 75 / 22 / 0%.
+- **Kept: when the loudest sound lately is under 0.1, levels are lifted to it, 20 dB at most.** The loudest of the last seconds halves every 4 s. Then: 88 / 86 / 83 / 83 / 71%. Real playing at the level it was recorded at is over 0.1 nineteen times in twenty, and changes little.
+- The chord corpus (synthetic but for GuitarSet's comping), before -> after. *On the strike*: judged on the strum itself, not later on its ring, so its time is known.
+
+| microphone | right chords accepted | on the strike | wrong ones accepted |
+|---|---|---|---|
+| as rendered | 85.3 -> 85.4% of 6,589 | 85.3 -> 85.4% | 64 -> 64 of 1,300 |
+| 20 dB down | 86.0 -> 86.5% of 3,700 | 80.4 -> 86.4% | 52 -> 39 of 949 |
+| 30 dB down | 78.4 -> 86.8% | 52.8 -> 86.4% | 94 -> 41 |
+
+- **The limit of 20 dB keeps a quiet room quiet.** Without it low room noise strikes 4 to 6 times a minute at any level; with it none at -60 dBFS and under. The price: 40 dB down, 60% of the strums of players 00 to 02 are found, not 83%.
+- **Rejected: no strike in the first half second while lifted.** It was meant to stop room noise from striking as listening starts. It changed nothing in the corpus and lost a point of real strums.
+- **Not fixed, and now the same on every microphone**: a burst of noise (a voice, a TV) within 0.15 s before a strum strikes in its place, and the strum is judged on the wrong window.

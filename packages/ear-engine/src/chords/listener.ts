@@ -74,7 +74,7 @@ export const DEFAULT_LISTENER = {
 const ODF_FRAME = 512, ODF_HOP = 128, ODF_GAMMA = 30;
 /**
  * The strike test compares compressed levels, so on a quiet mic every strum looks small. When the loudest frame lately (it halves in `HALVES_SEC`) is
- * under `QUIET`, levels are lifted to it, `MOST_LIFT` times (20 dB) at most: a silent room's hiss must stay small. Normal playing is over it.
+ * under `QUIET`, levels are lifted to it, `MOST_LIFT` times (20 dB) at most: a silent room's hiss must stay small. Normal playing is nearly always over it.
  */
 const QUIET = 0.1, MOST_LIFT = 10, HALVES_SEC = 4;
 /** Frames in the running median behind the onset threshold (~1 s), and the first frame the detector will call an onset. */
