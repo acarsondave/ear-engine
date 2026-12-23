@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_SALIENCE, noteAtom, ChordVerifier, GUITAR_SHAPES, StringVeto, STRING_MODEL, targetFromName, voicingFromFrets, extraCandidates, type VerifyEvent } from '../src/index.js';
+import { DEFAULT_SALIENCE, noteAtom, ChordVerifier, GUITAR_SHAPES, StrumDecider, StringVeto, STRING_MODEL, targetFromName, voicingFromFrets, extraCandidates, type SuspectString, type VerifyEvent } from '../src/index.js';
 import { chunks, concat, mix, noise, pluck } from './synth.js';
 
 const SR = 44100;
@@ -127,6 +127,26 @@ test('moved: a string three semitones off is named too (C with the A string left
   const top = v.moved(modelSpec([45, ...c.slice(1)]), 1300, t).sort((a, b) => b.moved - a.moved)[0]!;
   assert.deepEqual([top.string, top.midi, top.alt], [1, 48, 45]);
   assert.ok(top.moved > 0.9, `${top.moved}`);
+});
+
+test('moved: the high e on a note above the top of the chord is named (Am with its third fret is Am7)', () => {
+  const v = new StringVeto(11025, STRING_MODEL), without = new StringVeto(11025, { ...STRING_MODEL, movedUp: undefined });
+  for (const [asked, fret] of [['Am', 3], ['Em', 2], ['A', 3]] as const) {
+    const t = targetFromName(asked), spec = modelSpec(voicingFromFrets([...GUITAR_SHAPES[asked]!.slice(0, 5), fret]));
+    const top = v.moved(spec, 1300, t).sort((a, b) => b.moved - a.moved)[0]!;
+    assert.deepEqual([top.string, top.midi, top.alt], [5, 64, 64 + fret], asked);
+    assert.ok(top.moved > 0.9, `${asked}: ${top.moved}`);
+    assert.ok(without.moved(spec, 1300, t).every((m) => m.alt <= 64), 'a model without movedUp tries nothing above the top note');
+  }
+});
+
+test('next to a ringing open A, a real wrong high e under D stays named and a right one is cleared', () => {
+  type Recheck = { withoutOvertones(ev: { spec: Float32Array; specL: number }, hard: SuspectString[]): SuspectString[] };
+  const { variants: [d] } = new StrumDecider(targetFromName('D'), {}, new StringVeto(11025, STRING_MODEL)) as unknown as { variants: [Recheck] };
+  const flagged: SuspectString[] = [{ string: 1, midi: 45, kind: 'extra', confidence: 0.9 }, { string: 5, midi: 66, kind: 'wrong-note', altMidi: 64, confidence: 0.95 }];
+  const named = (frets: number[]) => d.withoutOvertones({ spec: modelSpec(voicingFromFrets(frets)), specL: 1300 }, flagged).map((q) => q.string);
+  assert.deepEqual(named([-1, 0, 0, 2, 3, 2]), [1], 'right D over the open A');
+  for (const fret of [0, 1, 3]) assert.deepEqual(named([-1, 0, 0, 2, 3, fret]), [1, 5], `high e at fret ${fret}`);
 });
 
 test('one veto kept across strums and chords answers as a fresh one does', () => {

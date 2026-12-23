@@ -298,6 +298,21 @@ class VoicingDecider {
     return { hard, soft };
   }
 
+  /**
+   * An extra open string's third harmonic can pass for a wrong note on another string: the open A under D sounds E4, which reads as the high e
+   * let go. So when both are flagged, the wrong notes are asked about again with the extra string counted as part of the shape, and only those
+   * still flagged stay. Runs after the strum is refused, so it changes only which strings are named.
+   */
+  private withoutOvertones(ev: StrumEvidence, hard: SuspectString[]): SuspectString[] {
+    const extras = hard.filter((s) => s.kind === 'extra'), v = this.veto, spec = ev.spec, winLen = ev.specL;
+    if (!v || !spec || !winLen || !extras.length || extras.length === hard.length) return hard;
+    const cfg = this.o.stringVeto || {}, wAt = cfg.wrongAt ?? DEFAULT_VERIFY.vetoWrongAt, mAt = cfg.movedAt ?? DEFAULT_VERIFY.vetoMovedAt;
+    const t = this.target, all: ChordTarget = { ...t, voicing: [...t.voicing!, ...extras.map((s) => s.midi)], strings: undefined };
+    const wrong = new Set((v.analyze(spec, winLen, all)?.strings ?? []).filter((s) => s.wrong >= wAt).map((s) => s.midi));
+    if (mAt <= 1) for (const m of v.moved(spec, winLen, all)) if (m.moved >= mAt) wrong.add(m.midi);
+    return hard.filter((s) => s.kind === 'extra' || wrong.has(s.midi));
+  }
+
   private deferred = false;
   /** Third strings the tie-break re-labelled for the evidence being judged (see VerifyOptions.thirdTieBreak). */
   private detuned: DetunedNote[] | null = null;
@@ -309,7 +324,7 @@ class VoicingDecider {
     // the tie-break measured this string nearer the right fret than the one-off neighbour: out of tune, not a wrong note
     if (vt && dt) vt.hard = vt.hard.filter((s) => !(s.kind === 'wrong-note' && dt.some((d) => d.string === s.string && d.midi === s.midi)));
     const last = ev.checkpoint >= DEFAULT_LISTENER.checkpoints.length - 1 || ev.cut;
-    if (vt && vt.hard.length && ev.checkpoint >= 1) { const r = this.mk(ev, j, 'partial', j.pIdentity, 'wrong-string'); r.suspectStrings = vt.hard; return (this.result = r); }
+    if (vt && vt.hard.length && ev.checkpoint >= 1) { const r = this.mk(ev, j, 'partial', j.pIdentity, 'wrong-string'); r.suspectStrings = this.withoutOvertones(ev, vt.hard); return (this.result = r); }
     if (vt && (vt.hard.length || vt.soft) && !last) { this.deferred = true; return null; }
     const r = this.mk(ev, j, 'accept', confidence, 'ok');
     if (dt) r.detuned = dt;

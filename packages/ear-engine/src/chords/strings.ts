@@ -19,7 +19,8 @@
  *      Works through harmonics when a phone high-pass has killed the fundamental (the comb's h2..h6 carry the evidence).
  *   4. Per-string features -> two tiny logistic models (wrong-note, extra), fitted by packages/bench on corpus training
  *      seeds (see docs/DECISIONS.md M5). Output: a score in [0,1] per string and the suspect list.
- *   5. moved(): the same swap question two and three semitones away (Cadd9 against C), with its own logistic model.
+ *   5. moved(): the same swap question two and three semitones away (Cadd9 against C), with its own logistic models: one for notes up to
+ *      the chord's top one, one for notes above it.
  *
  * Allocation: everything here runs once per checkpoint of a strum that is about to be accepted (never per audio frame);
  * atoms are cached per (window length, tuning step, pitch).
@@ -43,7 +44,7 @@ export interface SuspectString {
 export const STRING_FEATURE_NAMES = ['bias', 'own', 'swap', 'swapLoss', 'nbr', 'nbrRel', 'uniq', 'ownRel', 'tuneAbs', 'ownU', 'nbrU', 'fracU', 'gainU', 'nU', 'dU', 'low', 'mid', 'dUlow', 'dUmid', 'fracLow', 'fracNU', 'noU', 'gainLow', 'swapLow', 'pitch'] as const;
 export const EXTRA_FEATURE_NAMES = ['bias', 'gain', 'amp', 'gainU', 'ampU', 'residU', 'nU', 'wU', 'low', 'tuneAbs'] as const;
 
-export interface StringModel { wrong: number[]; extra: number[]; /** moved(); a model without it never flags a moved note. */ moved?: number[] }
+export interface StringModel { wrong: number[]; extra: number[]; /** moved(); a model without it never flags a moved note. */ moved?: number[]; /** moved() for a note above the chord's top one; without it those notes are not tried. */ movedUp?: number[] }
 
 export interface StringScore {
   string: number; midi: number;
@@ -342,7 +343,7 @@ export class StringVeto {
     const R0 = this.fit([...base, ...nz], spec, bb, x);
     const amp0 = Array.from(x.subarray(0, pitches.length)), top = amp0.slice().sort((a, b) => b - a).slice(0, Math.max(1, Math.ceil(amp0.length / 2)));
     const ref = Math.max(top.reduce((a, b) => a + b, 0) / top.length, 1e-9);
-    const cents = TUNE_GRID_CENTS[ti]!, out: MovedScore[] = [];
+    const cents = TUNE_GRID_CENTS[ti]!, out: MovedScore[] = [], highest = pitches[pitches.length - 1]!;
     pitches.forEach((p, k) => {
       const rest = base.filter((_, i) => i !== k), others = pitches.filter((_, i) => i !== k);
       const partials: number[] = [];
@@ -350,8 +351,9 @@ export class StringVeto {
       const up = this.uniqueAtom(winLen, cents, p, partials);
       for (const d of MOVED_STEPS) {
         const q = p + d;
-        // Above the chord's top note there is nothing but the strings' own overtones, which read as a higher note on clean strums.
-        if (q > pitches[pitches.length - 1]! || target.pcs.includes(((q % 12) + 12) % 12)) continue;
+        // Above the chord's top note the strings' own overtones read as a higher note on clean strums, so those notes have their own model.
+        const w = q > highest ? this.models.movedUp : this.models.moved;
+        if ((q > highest && !w) || target.pcs.includes(((q % 12) + 12) % 12)) continue;
         const aq = this.atom(winLen, ti, q);
         const Rswap = this.fit([...rest, aq, ...nz], spec, bb, x);
         const Radd = this.fit([...base, aq, ...nz], spec, bb, x);
@@ -363,7 +365,6 @@ export class StringVeto {
           ownU = x[rest.length]! / ref; ampU = x[rest.length + 1]! / ref;
         }
         const f = [1, 10 * Math.min((R0 - Rswap) / bb, 0.1), 10 * Math.min((R0 - Radd) / bb, 0.1), Math.min(amp, 2), Math.min(own, 2), amp / (amp + own + 0.05), Math.min(ampU, 2), Math.min(ownU, 2), ampU / (ampU + ownU + 0.05), Math.min(uq.n, up.n) / 8, Math.abs(cents) / 40, (p - 60) / 12];
-        const w = this.models.moved;
         out.push({ string: target.strings?.[voicing.indexOf(p)] ?? -1, midi: p, alt: q, moved: w ? sigmoid(dotp(w, f)) : 0, f });
       }
     });
