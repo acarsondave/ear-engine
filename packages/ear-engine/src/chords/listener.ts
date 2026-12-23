@@ -195,7 +195,8 @@ export class StrumListener {
     const out: StrumEvidence[] = [];
     const taps = this.fir.length;
     for (let i = 0; i < x.length; i++) {
-      this.firBuf[this.firPos] = x[i]!;
+      const v = x[i]!;
+      this.firBuf[this.firPos] = Number.isFinite(v) ? v : 0; // a NaN would stay in the running levels for good
       this.firPos = (this.firPos + 1) % taps;
       if (++this.phase === this.factor) {
         this.phase = 0;

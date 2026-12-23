@@ -1,0 +1,9 @@
+[
+  { "file": "scale-room.wav", "source": "P2_scales/video/ego/ego_Bb.mp3", "from": 140.72, "to": 142.53, "notes": [[0.25, 57], [0.76, 58], [1.26, 60]] },
+  { "file": "scale-soft.wav", "source": "P2_scales/video/ego/ego_A.mp3", "from": 60.69, "to": 62.49, "notes": [[0.25, 50], [0.74, 52], [1.23, 54]] },
+  { "file": "twice.wav", "source": "P1_scales/audio/micamp/micamp_A.wav", "from": 27.79, "to": 29.14, "notes": [[0.2, 71], [0.68, 71], [1.19, 69]] },
+  { "file": "fast.wav", "source": "guitarset/01_Funk1-97-C_solo_mic.wav", "from": 23.52, "to": 24.45, "notes": [[0.15, 63], [0.3, 64], [0.48, 60], [0.63, 63]] },
+  { "file": "bend.wav", "source": "P1_techniques/audio/micamp/micamp_Bendings.wav", "from": 36.44, "to": 37.71, "notes": [[0.15, 58], [0.54, 59]] },
+  { "file": "vibrato.wav", "source": "P1_techniques/audio/micamp/micamp_Vibrato.wav", "from": 419.85, "to": 422.05, "notes": [[0.15, 77]] },
+  { "file": "talk.wav", "source": "speech/1272/135031/1272-135031-0005.flac", "from": 0.34, "to": 3.74, "notes": [] }
+]
