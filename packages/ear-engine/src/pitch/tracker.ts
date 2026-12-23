@@ -1,3 +1,4 @@
+import { finite } from '../audio/finite.js';
 import type { AbstainReason, PitchFrame } from '../events.js';
 import { hzToMidi } from '../music.js';
 import { FFT, nextPow2 } from './fft.js';
@@ -8,9 +9,15 @@ export interface PitchTrackerOptions {
   sampleRate: number;
   /** 'yin' (de Cheveigne & Kawahara 2002) or 'mpm' (McLeod & Wyvill 2005). Default 'mpm' (see README for the measurements behind the choice). */
   algorithm?: PitchAlgorithm;
-  /** Samples buffered per analysis (power of two NOT required, rounded up internally for the FFT only). Default 2048. */
+  /**
+   * How much audio one analysis looks at, seconds: at least this, rounded up to a power of two samples. The default
+   * 0.0426 is 2048 samples at 44.1 and 48 kHz, and the same length in time on a 96 kHz interface or a 16 kHz headset
+   * mic. A window in samples would be 21 ms at 96 kHz (too short for a low E) and 128 ms at 16 kHz (late).
+   */
+  windowSec?: number;
+  /** The same in samples, for a caller that knows its rate; overrides `windowSec`. */
   frameSize?: number;
-  /** Samples between analyses. Default 512. */
+  /** Samples between analyses. Default a quarter of the window (512 at 44.1 and 48 kHz), or 512 when `frameSize` is given. */
   hop?: number;
   minHz?: number; // default 60
   maxHz?: number; // default 1400
@@ -20,6 +27,11 @@ export interface PitchTrackerOptions {
   mpmK?: number;
   /** Below this RMS the frame is `silence`. Default 0.004 (~ -48 dBFS). */
   silenceRms?: number;
+  /**
+   * Let that level follow the room: 8 dB over the room's own noise (`roomRms`), from -64 dBFS up to `silenceRms`. For a
+   * mic without automatic gain, where a guitar a metre away can sit under a fixed level in a silent room. Default false.
+   */
+  followRoom?: boolean;
   /** Frames whose confidence is below this abstain as `low-confidence`. Default 0.7. */
   minConfidence?: number;
   /** Promote to the lower octave when the period two times longer fits clearly better than the chosen one. Deliberately stateless: a continuity rule ("stay in the previous octave") was tried and rejected because every periodic signal is also periodic at 2x its period, so it would also suppress genuine octave leaps (sung P8). Default true. */
@@ -29,7 +41,10 @@ export interface PitchTrackerOptions {
 
 /** Minimal 'score' (higher = more periodic) based tracker core shared by YIN and MPM. */
 const PROMOTE_MIN_MISS = 0.05; // never promote when tau already fits almost perfectly (ties between tau and 2*tau are noise)
+const WINDOW_SEC = 0.0426;
 const PROMOTE_RATIO = 0.5; // 2*tau is the period if its dip is less than half as deep a miss as tau's
+/** `followRoom`: lowest silence level, how far over the room it sits (8 dB), and how fast the room's level may rise (1.1 dB a second). */
+const ROOM_MIN_RMS = 0.0006, OVER_ROOM = 10 ** (8 / 20), ROOM_UP_PER_SEC = 1.138;
 
 /**
  * Streaming monophonic pitch tracker, FFT-based (O(N log N) per frame), for the browser main
@@ -63,6 +78,8 @@ export class PitchTracker {
   private readonly yinThreshold: number;
   private readonly mpmK: number;
   private readonly silenceRms: number;
+  private readonly followRoom: boolean;
+  private readonly roomUp: number;
   private readonly minConfidence: number;
   private readonly octaveGuard: boolean;
   private readonly a4: number;
@@ -81,13 +98,14 @@ export class PitchTracker {
 
   private filled = 0;
   private samplesConsumed = 0;
+  private room = 0;
   private readonly out: PitchFrame = { time: 0, hz: null, midiFloat: null, confidence: 0, rms: 0, abstain: null };
 
   constructor(opts: PitchTrackerOptions) {
     this.sampleRate = opts.sampleRate;
     this.algorithm = opts.algorithm ?? 'mpm';
-    this.frameSize = opts.frameSize ?? 2048;
-    this.hop = opts.hop ?? 512;
+    this.frameSize = opts.frameSize ?? nextPow2((opts.windowSec ?? WINDOW_SEC) * opts.sampleRate);
+    this.hop = opts.hop ?? (opts.frameSize === undefined ? this.frameSize >> 2 : 512);
     if (this.hop < 1 || this.hop > this.frameSize) throw new Error('hop must be in [1, frameSize]');
     this.minHz = opts.minHz ?? 60;
     this.maxHz = opts.maxHz ?? 1400;
@@ -100,6 +118,8 @@ export class PitchTracker {
     this.yinThreshold = opts.yinThreshold ?? 0.15;
     this.mpmK = opts.mpmK ?? 0.9;
     this.silenceRms = opts.silenceRms ?? 0.004;
+    this.followRoom = opts.followRoom ?? false;
+    this.roomUp = ROOM_UP_PER_SEC ** (this.hop / this.sampleRate);
     this.minConfidence = opts.minConfidence ?? 0.7;
     this.octaveGuard = opts.octaveGuard ?? true;
     this.a4 = opts.a4Hz ?? 440;
@@ -124,13 +144,20 @@ export class PitchTracker {
     return this.sampleRate / (this.tauMax - 1);
   }
 
+  /** With `followRoom`: how loud the room's own noise is, RMS. 0 before the first frame. */
+  get roomRms(): number {
+    return this.room;
+  }
+
   reset(): void {
     this.filled = 0;
     this.samplesConsumed = 0;
+    this.room = 0;
   }
 
   /** Feed samples; `onFrame` is called once per completed hop. The frame object is REUSED between calls: copy what you need (or use `pushCollect`). */
   push(samples: Float32Array, onFrame: (f: PitchFrame) => void): void {
+    samples = finite(samples);
     let i = 0;
     while (i < samples.length) {
       const take = Math.min(this.frameSize - this.filled, samples.length - i);
@@ -139,6 +166,7 @@ export class PitchTracker {
       i += take;
       if (this.filled === this.frameSize) {
         this.analyse();
+        if (this.followRoom) this.hearRoom();
         onFrame(this.out);
         this.buf.copyWithin(0, this.hop, this.frameSize);
         this.filled = this.frameSize - this.hop;
@@ -163,6 +191,22 @@ export class PitchTracker {
     o.rms = rms;
   }
 
+  /** The level under which a frame is silence. */
+  private silenceLevel(): number {
+    return this.followRoom ? Math.min(this.silenceRms, Math.max(ROOM_MIN_RMS, this.room * OVER_ROOM)) : this.silenceRms;
+  }
+
+  /**
+   * Take in the room's noise from the last frame: the part of it that does not repeat, at its quietest lately. The
+   * confidence is the share of the power that does, so a string that is ringing is not taken for the room.
+   */
+  private hearRoom(): void {
+    const level = Math.max(this.out.rms * Math.sqrt(1 - this.out.confidence), 1e-6);
+    if (this.room === 0) this.room = level;
+    else if (level < this.room) this.room += 0.2 * (level - this.room);
+    else this.room *= this.roomUp;
+  }
+
   private analyse(): void {
     const { buf, x, W, tauMin, tauMax, score, prefix, M } = this;
     const N = this.frameSize;
@@ -181,7 +225,7 @@ export class PitchTracker {
       prefix[j + 1] = energy;
     }
     const rms = Math.sqrt(energy / N);
-    if (rms < this.silenceRms) return this.fail('silence', 0, rms);
+    if (rms < this.silenceLevel()) return this.fail('silence', 0, rms);
 
     // c(tau) = sum_{j<W} x[j] x[j+tau], tau = 0..tauMax via one packed complex FFT + one inverse.
     const { re, im, pr, pi } = this;
@@ -311,12 +355,12 @@ export class PitchTracker {
 }
 
 /**
- * Tracker settings by use. Measured in packages/realtime-bench (results/realtime.json):
- * - guitar: 2048/512, reaches the low E (82 Hz); 46 ms window, a new frame every 11.6 ms.
- * - voice: 1024/256, lowest 90 Hz; 23 ms window follows vibrato better (median error on +-50 c
- *   vibrato about half that of the 46 ms window). Basses singing below F#2 need `minHz: 60` and `frameSize: 2048`.
+ * Tracker settings by use, for any sample rate. Measured in packages/realtime-bench (results/realtime.json):
+ * - guitar: 2048/512 samples at 44.1 and 48 kHz, reaches the low E (82 Hz); 46 ms window, a new frame every 11.6 ms.
+ * - voice: 1024/256 at those rates, lowest 90 Hz; 23 ms window follows vibrato better (median error on +-50 c
+ *   vibrato about half that of the 46 ms window). Basses singing below F#2 need `minHz: 60` and the guitar's window.
  */
 export const TRACKER_PRESETS = {
-  guitar: { algorithm: 'mpm', frameSize: 2048, hop: 512, minHz: 60, maxHz: 1400 },
-  voice: { algorithm: 'mpm', frameSize: 1024, hop: 256, minHz: 90, maxHz: 1100 },
+  guitar: { algorithm: 'mpm', windowSec: WINDOW_SEC, minHz: 60, maxHz: 1400 },
+  voice: { algorithm: 'mpm', windowSec: WINDOW_SEC / 2, minHz: 90, maxHz: 1100 },
 } as const satisfies Record<string, Omit<PitchTrackerOptions, 'sampleRate'>>;

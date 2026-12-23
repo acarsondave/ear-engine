@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "bench": "node dist/src/bench.js && node dist/src/guitarset.js",
+    "bench": "node dist/src/bench.js && node dist/src/guitarset.js && node dist/src/notes.js",
     "test": "node --test dist/test/",
     "bench:guitarset": "node dist/src/guitarset.js",
+    "bench:notes": "node dist/src/notes.js",
     "corpus": "node dist/src/corpus/run.js",
     "corpus:quick": "node dist/src/corpus/run.js --quick"
   },

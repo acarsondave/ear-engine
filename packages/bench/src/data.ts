@@ -31,12 +31,16 @@ export function loadGuitarSet(): Subset | null {
   };
 }
 
-export function loadAudio22k(e: Excerpt): { audio: Float32Array; sha256: string } {
+export function loadAudio(e: Excerpt): { audio: Float32Array; sampleRate: number; sha256: string } {
   const bytes = readFileSync(join(DATA_DIR, 'guitarset', 'audio', e.file));
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   if (sha256 !== e.sha256) throw new Error(`${e.file}: sha256 ${sha256} != manifest ${e.sha256}; re-run scripts/fetch-guitarset.py`);
   const a = decodeWav(bytes);
-  return { audio: resample(toMono(a.channels), a.sampleRate, 22050), sha256 };
+  return { audio: toMono(a.channels), sampleRate: a.sampleRate, sha256 };
+}
+export function loadAudio22k(e: Excerpt): { audio: Float32Array; sha256: string } {
+  const { audio, sampleRate, sha256 } = loadAudio(e);
+  return { audio: resample(audio, sampleRate, 22050), sha256 };
 }
 
 /** Run the network once per (file, model) and cache the posteriorgrams so post-processing sweeps are cheap. */

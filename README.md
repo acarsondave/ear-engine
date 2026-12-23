@@ -17,6 +17,7 @@ adding what real-instrument research shows is missing.
 |---|---|---|
 | Events (`events.ts`) | `PitchedNoteEvent`, `UnpitchedOnsetEvent`, `PitchClassFrame`, `AbstainEvent`, `TranscriptionResult` (`ear-engine/events@0`) | schema is v0, may change |
 | 1 Monophonic pitch | `PitchTracker` (FFT-based, MPM default or YIN, abstain, octave guard, presets `TRACKER_PRESETS.guitar` / `.voice`), plus the earlier `YinPitchTracker`, note segmenter, energy onset detector, `MonophonicStream`. Allocation-free per frame, independent of chunk size (AudioWorklet-friendly). | tested on synthetic tones, plucks and a few real recordings |
+| 1 Single notes | `NoteListener`: each note once, when it is played: the same note again too, and notes reached without a pluck (hammer-on, slide, bend). | held-out acoustic solos: 82.5% of notes heard, 4.7 wrong per 100; more in [docs/NOTE-LISTENER.md](docs/NOTE-LISTENER.md) |
 | 2 Polyphonic | Basic Pitch ONNX via `onnxruntime-node` + TS port of the decoder; matches the pinned Python decoder on the fixtures. `ear-engine transcribe file.wav --json`. Optional `profile: 'guitar'`. | offline / by-chunks, Node only |
 | 3 Pitch checks | `checkPitch`, `checkInterval`, `checkSungInterval` (octave `exact` / `direction` / `register-free`), `CHECK_PROFILES`, `stableNoteStatus` / `StableNoteDetector`, `TargetHoldTracker` | unit-tested on synthetic frame sequences |
 | 4 Chords | Note-derived chord labels with abstain (`ear-engine chords`), and `ChordVerifier`: closed-set accept / partial / reject / unclear per strum with per-string status (`ear-engine verify`), graded clean / partial / close by `gradeStrum` | see the two chord sections below |
@@ -75,6 +76,11 @@ const hold = new TargetHoldTracker({ midi: nameToMidi('A3') }, CHECK_PROFILES.gu
 tracker.push(block, (f) => { const s = hold.push(f); if (s.state === 'achieved') /* success */ ; });  // f is reused: copy what you keep
 ```
 ```ts
+import { NoteListener } from 'ear-engine';
+const listener = new NoteListener({ sampleRate });
+listener.push(block, (note) => { /* note.midi, note.cents, note.at (seconds) */ });
+```
+```ts
 import { ChordVerifier, targetFromName } from 'ear-engine';
 const pool = ['A', 'Am', 'C', 'D', 'Dm', 'E', 'Em', 'G', 'F'].map((n) => targetFromName(n, { anyVoicing: true }));
 const v = new ChordVerifier({ sampleRate, target: pool[7], pool });
@@ -89,10 +95,10 @@ const result = await transcribe(mono, sampleRate, await createNodeRuntime());
 ```
 
 ## Known limits (honest list)
-- Evidence is one dataset: GuitarSet acoustic guitar, 6 players, 36 held-out excerpts. No electric/distorted, bass, voice or other instruments. Excerpt-level, not song-level, split by player (players do share the dataset's progressions).
+- Evidence for the polyphonic and chord modules is one dataset: GuitarSet acoustic guitar, 6 players, 36 held-out excerpts. `NoteListener` was also checked on electric guitar (Guitar-TECHS, one player). No bass, voice or other instruments. Excerpt-level, not song-level, split by player (players do share the dataset's progressions).
 - Chord recognition is the weakest piece: held-out frame accuracy 0.54 (0.59 on answered frames at 77% coverage). Frame-level only (no beat alignment), vocabulary maj/min/7 evaluated; hdim7/dim/aug/extensions are not recognised. Voicing-dependent confidences are not calibrated.
 - Basic Pitch still misses about 30% of notes on held-out guitar (recall 0.69) and note-offsets are weak (F1 0.55): decays/ringing notes end too early or late.
-- Quiet same-pitch re-attacks are not fixed: the flux detector finds them in a synthetic test but they are not wired into note creation (no real-data evidence either way).
+- Quiet same-pitch re-attacks are not fixed in `transcribe`: the flux detector finds them in a synthetic test but they are not wired into note creation (no real-data evidence either way). For live single notes `NoteListener` does hear them.
 - Contour: bias removed on average (median error ~-1 c), but the fitted constant comes from GuitarSet nominal pitches; individual notes still have ~3-4 c median absolute error (p90 ~9-11 c).
 - YIN tracks **one** pitch; with chords it abstains or locks onto one partial. Resampling to 22.05 kHz is our own windowed-sinc, not librosa/soxr.
 - WAV input only for the polyphonic module, and Node only (no onnxruntime-web yet); the pitch tracker, checks and chord verifier are browser-safe. GuitarSet labels are strongly aligned but are still human/hexaphonic derived: scores near ceiling are not meaningful.
@@ -105,7 +111,7 @@ const result = await transcribe(mono, sampleRate, await createNodeRuntime());
 ## Roadmap
 - **Open from M1:** onnxruntime-web browser runtime, chord quality on held-out, quiet same-pitch re-attack wiring, hdim7/dim/aug chords.
 - **M2** Strum direction/timing from onset/note spread; latency measurements on real devices.
-- **M3** Technique/expressive layer (bends, slides, vibrato) on the cents contour; reattack handling.
+- **M3** Technique/expressive layer (bends, slides, vibrato) on the cents contour.
 - **M4** More instruments (voice, bass, keys, drums), with per-instrument evidence, never one pooled claim.
 Each step ships with a bench row and a documented failure list before it is called done.
 
