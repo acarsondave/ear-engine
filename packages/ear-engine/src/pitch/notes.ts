@@ -10,6 +10,11 @@ export interface NoteListenerOptions {
   sampleRate: number;
   /** Tuning reference, Hz. Default 440. */
   a4Hz?: number;
+  /**
+   * The tones of a sound the app plays itself while it listens, such as its metronome's click, Hz. In a room that echoes they last long enough
+   * to be taken for a note. They must be over 1400 Hz, or this throws: a lower one can't be told from a string. Default none.
+   */
+  clickHz?: number[];
 }
 
 export interface HeardNote {
@@ -46,6 +51,10 @@ const CLAIM_SEC = 0.4;
 const TOGETHER_SEC = 0.07;
 /** Reads reach back this far: the oldest attack, the window before it, and half a pitch frame. */
 const KEEP_SEC = 0.48;
+/** A partial this close to one of the click's tones, Hz, can't be told from it. */
+const CLICK_NEAR_HZ = 80;
+/** A pitch is the click's when its other partials all have less than this share of the power of the click's tones. A speaker that distorts makes some. */
+const CLICK_SHARE = 0.5;
 
 /**
  * Two strings ringing together repeat at a period they share, and a pitch tracker names that: a low note nobody played.
@@ -103,6 +112,7 @@ function agreed(frames: readonly (number | null)[], count: number, cents: number
 export class NoteListener {
   private readonly sr: number;
   private readonly a4: number;
+  private readonly clickHz: number[];
   private readonly tracker: PitchTracker;
   private readonly attacks: AttackDetector;
   private readonly steady = new StableNoteDetector(GUITAR);
@@ -129,6 +139,9 @@ export class NoteListener {
   constructor(o: NoteListenerOptions) {
     this.sr = o.sampleRate;
     this.a4 = o.a4Hz ?? 440;
+    const tones = o.clickHz ?? [], { maxHz } = TRACKER_PRESETS.guitar;
+    if (tones.some((hz) => !(hz > maxHz))) throw new RangeError(`clickHz must be over ${maxHz} Hz: ${tones.join(', ')}`);
+    this.clickHz = tones.filter((hz) => hz < this.sr / 2);
     this.tracker = new PitchTracker({ ...TRACKER_PRESETS.guitar, sampleRate: o.sampleRate, a4Hz: this.a4, followRoom: true });
     this.attacks = new AttackDetector({ sampleRate: o.sampleRate });
     this.audio = new Float32Array(nextPow2(KEEP_SEC * o.sampleRate));
@@ -190,7 +203,7 @@ export class NoteListener {
     const pitch = steady.medianMidiFloat!, from = frame.time - GUITAR.windowSec, note = this.named(pitch, from);
     if (!note || note.midi === this.ringing) return null;
     const bent = this.unbroken && this.ringing !== null && Math.abs(note.midi - this.ringing) <= BEND_SEMITONES;
-    if ((!bent && agreed(this.pitches, LEGATO_FRAMES, this.legatoCents()) === null) || this.realNotes(pitch, from)) return null;
+    if ((!bent && agreed(this.pitches, LEGATO_FRAMES, this.legatoCents()) === null) || this.realNotes(pitch, from) || this.isClick(pitch)) return null;
     if (this.opening) {
       this.ringing = note.midi;
       return null;
@@ -241,7 +254,7 @@ export class NoteListener {
     struck.sure = confidence >= STRUCK_CONFIDENCE ? struck.sure + 1 : 0;
     if (struck.sure < STRUCK_FRAMES) return null;
     const heard = agreed(this.pitches.slice(-STRUCK_FRAMES), STRUCK_FRAMES, STRUCK_CENTS);
-    if (heard === null) return null;
+    if (heard === null || this.isClick(heard)) return null;
     const { at, pitch, rise, needs } = this.unclaimed.map((start) => this.growth(heard, start)).reduce(most), note = this.named(pitch, at);
     if (!note || rise < (note.midi === this.ringing ? NEW_DB : needs)) return null;
     this.claim();
@@ -256,10 +269,20 @@ export class NoteListener {
     return { at, pitch, rise: this.riseOf(pitch, at, same ? before : pitch), needs: 0 };
   }
 
-  /** `pitch` as a note, or null when it sits between two. */
+  /** Whether `pitch` is now only what the tones of the app's click share. */
+  private isClick(pitch: number): boolean {
+    const { clickHz, riseWindow } = this, hz = midiToHz(pitch, this.a4), start = this.fed - riseWindow.length;
+    const power = (at: number): number => this.power(start, riseWindow, at), click = Math.max(0, ...clickHz.map(power));
+    for (let h = 1; h <= 10 && hz * h < 6000; h++) {
+      if (!clickHz.some((c) => Math.abs(c - hz * h) < CLICK_NEAR_HZ) && power(hz * h) >= click * CLICK_SHARE) return false;
+    }
+    return true;
+  }
+
+  /** `pitch` as a note, or null when it sits between two or is higher than a guitar goes. */
   private named(pitch: number, at: number): HeardNote | null {
     const midi = Math.round(pitch), cents = (pitch - midi) * 100;
-    return Math.abs(cents) <= GUITAR.toleranceCents ? { midi, cents, at } : null;
+    return Math.abs(cents) <= GUITAR.toleranceCents && midiToHz(midi, this.a4) < TRACKER_PRESETS.guitar.maxHz ? { midi, cents, at } : null;
   }
 
   /**

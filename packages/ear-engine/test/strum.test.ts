@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { midiToHz, StrumDetector } from '../src/index.js';
-import { chunks, mix, noise, pluck } from './synth.js';
+import { chunks, clickInRoom, clicks, mix, noise, pluck } from './synth.js';
 
 const SR = 48000;
 const G = [43, 47, 50, 55, 59, 67], E = [40, 47, 52, 56, 59, 64];
@@ -32,23 +32,6 @@ function rumble(sec: number, pole: number, seed: number): Float32Array {
   const x = noise(sec, SR, 0.01, seed);
   for (let i = 1; i < x.length; i++) x[i]! += pole * x[i - 1]!;
   return x;
-}
-/** A metronome's click as a speaker plays it: two high tones, 1 ms in and 6 ms out. */
-function clicks(sec: number, at: number[], gain: number): Float32Array {
-  const x = new Float32Array(Math.round(sec * SR));
-  for (const t0 of at) for (let i = 0; i < 0.03 * SR; i++) {
-    const t = i / SR;
-    x[Math.round(t0 * SR) + i]! += gain * Math.min(1, t / 0.001) * Math.exp(-t / 0.006) * (Math.sin(2 * Math.PI * 2600 * t) + Math.sin(2 * Math.PI * 3900 * t));
-  }
-  return x;
-}
-/** One click at 0 in a room: its sound, then an echo like noise that takes `rt60` seconds to fade 60 dB, 8 dB under it in all. */
-function clickInRoom(rt60: number, gain: number): Float32Array {
-  const dry = clicks(0.03, [0], gain), n = Math.round(1.2 * rt60 * SR), start = 0.006 * SR, echo = noise(1.2 * rt60, SR, 1, 5);
-  for (let i = 0; i < n; i++) echo[i] = i < start ? 0 : echo[i]! * 10 ** ((-3 * (i - start)) / (rt60 * SR));
-  const by = Math.sqrt(10 ** (-8 / 10) / echo.reduce((s, v) => s + v * v, 0)), wet = new Float32Array(dry.length + n);
-  dry.forEach((v, i) => { wet[i]! += v; for (let j = start; j < n; j++) wet[i + j]! += v * by * echo[j]!; });
-  return wet;
 }
 function strums(x: Float32Array, block = 512, o: { sampleRate?: number; clickHz?: number[] } = {}): number[] {
   const d = new StrumDetector({ sampleRate: SR, ...o }), out: number[] = [];
@@ -111,12 +94,12 @@ test('hears quiet playing after a knock 35 dB louder', () => {
 const clickHz = [2600, 3900], BETWEEN = [0.3, 0.8, 1.3, 1.8, 2.3];
 
 test("the app's own click is not a strum, however quiet the room, also from a speaker that distorts or a microphone it overloads", () => {
-  const click = clicks(2.6, BETWEEN, 0.45);
+  const click = clicks(2.6, SR, BETWEEN, 0.45);
   for (const x of [click, click.map((v) => v + 0.03 * v * v + 0.03 * v * v * v), click.map((v) => Math.max(-0.4, Math.min(0.4, v)))]) assert.deepEqual(strums(mix(hiss(2.6, 0.00003), x), 512, { clickHz }), []);
 });
 
 test("the app's click in a room that echoes does not turn the noise of the room into strums", () => {
-  const x = hiss(17, 0.001), wet = clickInRoom(0.5, 0.25);
+  const x = hiss(17, 0.001), wet = clickInRoom(0.5, SR, 0.25);
   for (let k = 0; k < 25; k++) wet.forEach((v, i) => { x[Math.round((1 + 0.6 * k) * SR) + i]! += v; });
   assert.deepEqual(strums(x, 512, { clickHz }), []);
 });
@@ -127,7 +110,7 @@ test('a click it cannot tell from the strings is refused', () => {
 
 test('a click 20 or 30 dB louder than the guitar hides no strum, right on it or around it', () => {
   const x = playing();
-  for (const db of [20, 30]) for (const at of [PLAYED, BETWEEN]) near(strums(mix(x, clicks(2.6, at, (10 ** (db / 20) * peak(x)) / 2)), 512, { clickHz }), PLAYED, 0.025);
+  for (const db of [20, 30]) for (const at of [PLAYED, BETWEEN]) near(strums(mix(x, clicks(2.6, SR, at, (10 ** (db / 20) * peak(x)) / 2)), 512, { clickHz }), PLAYED, 0.025);
 });
 
 test("a pick's scrape is not taken for the click", () => {

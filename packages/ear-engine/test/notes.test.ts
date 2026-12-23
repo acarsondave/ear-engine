@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { NoteListener, decodeWav, midiToHz, resample, type HeardNote } from '../src/index.js';
-import { chunks, concat, mix, noise, pluck, tone } from './synth.js';
+import { chunks, clickInRoom, concat, mix, noise, pluck, tone } from './synth.js';
 
 // Real playing, a few seconds each: fixtures/notes/notes.json says where each clip comes from and what was played.
 const dir = fileURLToPath(new URL('../../../../fixtures/notes/', import.meta.url));
@@ -95,6 +95,51 @@ test('a metronome click just before or after a pluck does not hide the note', ()
 test('nor does a click after a real pluck whose pitch takes a while to settle', () => {
   const file = 'scale-room.wav', x = resample(load(file), CLIP_SR, SR), { notes } = clips.find((c) => c.file === file)!, peak = x.reduce((max, v) => Math.max(max, Math.abs(v)), 0);
   for (const away of [0.05, 0.065]) assert.deepEqual(names(hear(mix(x, ...notes.map(([t]) => late(scaled(click, peak), t + away))), SR)), [57, 58, 60], `clicks ${away * 1000} ms after the plucks`);
+});
+
+const clickHz = [2600, 3900];
+/** 16 clicks, one every 0.6 s, in a quiet room with nobody playing. */
+const ticking = (sampleRate: number, ...how: [rt60: number, gain: number, clip?: number]): Float32Array => {
+  const one = clickInRoom(how[0], sampleRate, how[1], how[2]), x = noise(11, sampleRate, 0.0004, 3);
+  for (let k = 0; k < 16; k++) one.forEach((v, i) => { x[Math.round((0.5 + 0.6 * k) * sampleRate) + i]! += v; });
+  return x;
+};
+
+test("the app's own click is not a note, in any room, loud or soft, nor from a speaker that distorts", () => {
+  for (const sampleRate of [SR, 48000]) for (const rt60 of [0.15, 0.4, 0.8]) for (const [gain, clip] of [[0.02], [0.2], [0.2, 0.3], [0.2, 0.1]] as const) {
+    const listener = new NoteListener({ sampleRate, clickHz }), what = `${sampleRate} Hz, echo ${rt60} s, gain ${gain}, cut off at ${clip}`;
+    assert.deepEqual(names(hear(ticking(sampleRate, rt60, gain, clip), sampleRate, 512, listener)), [], what);
+  }
+});
+
+test('without its tones a distorted click is named as a note a guitar has', () => {
+  assert.ok(names(hear(ticking(48000, 0.15, 0.2, 0.1), 48000)).filter((midi) => midi === 88).length > 4);
+});
+
+test('a pitch higher than a guitar goes is not a note', () => {
+  const at = (midi: number) => names(hear(mix(room(1.4), late(fade(tone(midiToHz(midi), 0.9, SR, 0.2), 0.005, 0.05), 0.4)), SR));
+  assert.deepEqual([88, 91, 100].map(at), [[88], [], []]);
+  assert.deepEqual(names(hear(ticking(SR, 0.4, 0.2), SR)), []);
+});
+
+test('notes on the click are still heard, also those with a partial on its tones', () => {
+  const played = [0.5, 1.1, 1.7, 2.3], wet = clickInRoom(0.4, SR, 0.2);
+  // The 8th partial of 64, the 4th and 6th of 76 and the 2nd and 3rd of 88 are within 60 Hz of 2600 and 3900.
+  for (const midi of [40, 52, 64, 76, 88]) {
+    const notes = played.map((t, i) => late(fade(pluck(midiToHz(midi), 0.5, SR, i + 1, 0.999).x, 0, 0.02), t));
+    const x = mix(room(3.6), ...notes, ...played.map((t) => late(wet, t)));
+    assert.deepEqual(names(hear(x, SR, 512, new NoteListener({ sampleRate: SR, clickHz }))), played.map(() => midi), `note ${midi}`);
+  }
+});
+
+test('a click it cannot tell from a string is refused', () => {
+  for (const hz of [[1000, 1500], [1400], [NaN]]) assert.throws(() => new NoteListener({ sampleRate: SR, clickHz: hz }), /clickHz must be over 1400 Hz/);
+});
+
+test('a click tone too high for the sample rate hides no note', () => {
+  // At 8 kHz there is no 4500 Hz: looking for it finds what sounds at 3500 Hz, here a whistle.
+  const rate = 8000, x = mix(room(1.3), late(scaled(pluck(midiToHz(45), 0.6, SR, 2, 0.999).x, 0.3), 0.5), tone(3500, 1.3, SR, 0.03, 1));
+  assert.deepEqual(names(hear(resample(x, SR, rate), rate, 512, new NoteListener({ sampleRate: rate, clickHz: [2600, 4500] }))), [45]);
 });
 
 test('two strings left ringing are not a third, low note', () => {
