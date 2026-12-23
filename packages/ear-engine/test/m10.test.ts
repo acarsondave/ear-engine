@@ -93,6 +93,32 @@ test('m10: D5 (no third) is not D, with or without the tie-break', () => {
   assert.ok(verdicts(x, 'D', false).every((e) => e.verdict !== 'accept'));
 });
 
+// ---------------------------------------------------------------- a quiet microphone
+
+test('a strum on a mic 36 dB quieter is found, and gets the same verdict', () => {
+  for (const name of ['D', 'G', 'Em', 'Am'] as const) {
+    const x = take(GUITAR_SHAPES[name]!), quiet = mix(x.map((v) => v * 0.015), noise(x.length / SR, SR, 0.0002, 9));
+    // the strike's own verdict: the ring is judged again without one, which would hide a strum nobody heard
+    const first = (y: Float32Array) => verdicts(y, name).find((v) => v.source === 'strike');
+    assert.equal(first(x)?.verdict, 'accept', name);
+    assert.equal(first(quiet)?.verdict, 'accept', `${name} on the quiet mic`);
+    assert.ok(Math.abs(first(quiet)!.onsetTime - first(x)!.onsetTime) < 0.02, `${name} at ${first(quiet)!.onsetTime.toFixed(3)} s, not ${first(x)!.onsetTime.toFixed(3)}`);
+  }
+});
+
+test('a minute of a quiet room is not a strum', () => {
+  const room = noise(60, SR, 0.0005, 6), l = new StrumListener({ sampleRate: SR, sustainSec: 0 });
+  for (let i = 1; i < room.length; i++) room[i]! += 0.97 * room[i - 1]!;
+  assert.deepEqual(chunks(room, 1024).flatMap((c) => l.push(c)).map((e) => e.onsetTime), []);
+});
+
+test('a loud knock does not make the quiet strums after it unheard', () => {
+  const knock = Float32Array.from({ length: SR * 16 }, (_, i) => 0.8 * Math.exp(-i / SR / 0.02) * Math.sin((2 * Math.PI * 140 * i) / SR));
+  const x = mix(concat(knock, take(GUITAR_SHAPES.D!).map((v) => v * 0.015)), noise(18, SR, 0.0002, 9)), l = new StrumListener({ sampleRate: SR, sustainSec: 0 });
+  const at = chunks(x, 1024).flatMap((c) => l.push(c)).map((e) => e.onsetTime);
+  assert.ok(at.some((t) => Math.abs(t - 16.4) < 0.03), `strikes at ${[...new Set(at)].map((t) => t.toFixed(2)).join(', ')}`);
+});
+
 // ---------------------------------------------------------------- listener: onsetStrength (diagnostics trace export)
 
 test('onsetStrength: flux stays under its threshold on a steady noise floor and crosses it on a pluck', () => {

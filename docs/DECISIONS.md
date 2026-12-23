@@ -102,6 +102,25 @@ Found by the two reviews of the catch-up merge (#3). Each fix has a test that fa
 - **`ChordVerifier` passes every decision option on.** It copied a hand-written list, so `rejectFromCheckpoint` and the eight `poolClear*` and `poolClean*` options were silently ignored.
 - **The same chord name with another capo or grip is a new target.** `setTarget` compared names only and kept judging the old one. The `pool` stays as it was given: with a new capo, D counted 6 times in 12 with the old pool and 12 with one built for that capo.
 
+## Strums on a quiet microphone (23 Dec 2026)
+"Level is never a reason to fail a chord" (STRICTNESS-POLICY), but `StrumListener` did not hear it: its strike test compares log(1 + 30 x level) with a fixed floor, so on a quiet microphone every strum is small. Real strumming (GuitarSet comping, players 03 to 05, first 20 s of each take), strikes found with the microphone 0 / 10 / 20 / 30 / 40 dB down: 88 / 86 / 75 / 22 / 0%.
+- **Kept: when the loudest sound lately is under 0.1, levels are lifted to it, 20 dB at most.** The loudest of the last seconds halves every 4 s. Then: 88 / 86 / 83 / 83 / 71%. Real playing at the level it was recorded at is over 0.1 nineteen times in twenty, and changes little.
+- The chord corpus (synthetic but for GuitarSet's comping), before -> after. *On the strike*: judged on the strum itself, not later on its ring, so its time is known.
+
+| microphone | right chords accepted | on the strike | wrong ones accepted |
+|---|---|---|---|
+| as rendered | 85.3 -> 85.4% of 6,589 | 85.3 -> 85.4% | 64 -> 64 of 1,300 |
+| 20 dB down | 86.0 -> 86.5% of 3,700 | 80.4 -> 86.4% | 52 -> 39 of 949 |
+| 30 dB down | 78.4 -> 86.8% | 52.8 -> 86.4% | 94 -> 41 |
+
+- **The limit of 20 dB keeps a quiet room quiet.** Without it low room noise strikes 4 to 6 times a minute at any level. With it 3 to 6 times at -40 to -55 dBFS, once at most at -58 and -60, never from -62 down; white and pink noise never strike. The price of the limit: 40 dB down, 60% of the strums of players 00 to 02 are found, not 83%.
+- **The price of the lift: quiet sound that is not a strum strikes as often as loud sound always has.**
+  - Real playing, strikes that are no strum: 37 a minute as recorded, before and after; 8 -> 16 with the microphone 20 dB down, 1 -> 15 at 30 dB down.
+  - Nobody playing, recorded talk at -50 dBFS: 68 to 100 -> 158 to 170 strikes a minute; at -60 dBFS 3 to 10 -> 145 to 158. A simulated TV at -50 dBFS: 0 -> 62. With seven chords listened for at once, some of those strikes are credited as a chord (three voices at -50, 40 s each: 10 -> 22). With the two chords of a changes drill, the count of changes does not move (talk 3.3 -> 3.2 a minute, TV 1.1 -> 1.1).
+  - 20 dB down, two groups of the corpus lose right chords: look-alike chords 535 -> 520 of 694, learner faults 1,092 -> 1,079 of 1,128.
+- **Rejected: no strike in the first half second while lifted.** It was meant to stop room noise from striking as listening starts. It changed nothing in the corpus and lost a point of real strums.
+- **Not fixed, and now the same on every microphone**: a burst of noise (a voice, a TV) within 0.15 s before a strum strikes in its place, and the strum is judged on the wrong window.
+
 # Decisions (single-note track: `NoteListener`)
 
 What it does, how well and where it fails: [NOTE-LISTENER.md](NOTE-LISTENER.md). Every number below is from recordings the settings were chosen on: GuitarSet solos of players 00-02, Guitar-TECHS scales of P1 and P2, Guitar-TECHS single notes and techniques of P1, and 13 Mini LibriSpeech voices. All real recordings; noise, TV, talk and quiet microphones are simulated on top. Read them as before and after, not as what to expect. The scripts for these sweeps are not in this repo; the final check on the solos is (`npm run bench:notes -w ear-engine-bench`). "Steady" is the simple alternative: a held pitch that is not the last one.
