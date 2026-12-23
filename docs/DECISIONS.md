@@ -113,7 +113,11 @@ Found by the two reviews of the catch-up merge (#3). Each fix has a test that fa
 | 20 dB down | 86.0 -> 86.5% of 3,700 | 80.4 -> 86.4% | 52 -> 39 of 949 |
 | 30 dB down | 78.4 -> 86.8% | 52.8 -> 86.4% | 94 -> 41 |
 
-- **The limit of 20 dB keeps a quiet room quiet.** Without it low room noise strikes 4 to 6 times a minute at any level; with it none at -60 dBFS and under. The price: 40 dB down, 60% of the strums of players 00 to 02 are found, not 83%.
+- **The limit of 20 dB keeps a quiet room quiet.** Without it low room noise strikes 4 to 6 times a minute at any level. With it 3 to 6 times at -40 to -55 dBFS, once at most at -58 and -60, never from -62 down; white and pink noise never strike. The price of the limit: 40 dB down, 60% of the strums of players 00 to 02 are found, not 83%.
+- **The price of the lift: quiet sound that is not a strum strikes as often as loud sound always has.**
+  - Real playing, strikes that are no strum: 37 a minute as recorded, before and after; 8 -> 16 with the microphone 20 dB down, 1 -> 15 at 30 dB down.
+  - Nobody playing, recorded talk at -50 dBFS: 68 to 100 -> 158 to 170 strikes a minute; at -60 dBFS 3 to 10 -> 145 to 158. A simulated TV at -50 dBFS: 0 -> 62. With seven chords listened for at once, some of those strikes are credited as a chord (three voices at -50, 40 s each: 10 -> 22). With the two chords of a changes drill, the count of changes does not move (talk 3.3 -> 3.2 a minute, TV 1.1 -> 1.1).
+  - 20 dB down, two groups of the corpus lose right chords: look-alike chords 535 -> 520 of 694, learner faults 1,092 -> 1,079 of 1,128.
 - **Rejected: no strike in the first half second while lifted.** It was meant to stop room noise from striking as listening starts. It changed nothing in the corpus and lost a point of real strums.
 - **Not fixed, and now the same on every microphone**: a burst of noise (a voice, a TV) within 0.15 s before a strum strikes in its place, and the strum is judged on the wrong window.
 
