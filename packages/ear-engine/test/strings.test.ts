@@ -34,6 +34,11 @@ test('targetFromName records the string map and capo', () => {
   assert.ok(t.strings!.every((s) => s >= 0 && s <= 5));
 });
 
+test('targetFromName: a guitar tuned down is a capo below zero', () => {
+  const c = targetFromName('C', { capo: -1 });
+  assert.deepEqual([c.root, c.pcs, c.voicing], [11, [11, 3, 6], [47, 51, 54, 59, 63]]);
+});
+
 test('extraCandidates: strings the shape leaves silent, capo-aware', () => {
   const c = extraCandidates(targetFromName('C', { capo: 0 }));
   assert.deepEqual(c.map((e) => e.string), [0]); // C shape skips the low E; A string is voiced

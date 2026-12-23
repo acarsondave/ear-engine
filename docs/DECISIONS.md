@@ -121,6 +121,25 @@ Found by the two reviews of the catch-up merge (#3). Each fix has a test that fa
 - **Rejected: no strike in the first half second while lifted.** It was meant to stop room noise from striking as listening starts. It changed nothing in the corpus and lost a point of real strums.
 - **Not fixed, and now the same on every microphone**: a burst of noise (a voice, a TV) within 0.15 s before a strum strikes in its place, and the strum is judged on the wrong window.
 
+## No note under the guitar's lowest string (23 Dec 2026)
+The note fit (`chords/salience.ts`) tried every note from C2 up, four semitones under the low E. No guitar in standard tuning sounds those four, but the fit used them: a C2 has overtones on G3 and E4, so it soaked up an Em (and strum thump), counted as a C, and the Em was refused as a C or taken for one.
+- **Kept: the fit starts at the low E (`SalienceParams.lowestMidi`, 40).** Real strums (GuitarSet comping, all six players, the 32 takes with an Em: 582 strums whose notes make up the written chord), before -> after:
+
+| | as recorded | through the simulated phone |
+|---|---|---|
+| Em taken for a C | 10 -> 0 of 48 | 12 -> 0 |
+| right Em | 28 -> 33 of 48 | 35 -> 38 |
+| right C | 136 -> 126 of 154 | 132 -> 125 |
+| all right | 484 -> 477 of 582 | 483 -> 479 |
+
+- **The price is those right Cs.** In the ten lost, the C sounds a median 12 dB under the louder of E and G (4 dB in the ones kept). The old yes came from the C2 that nobody played; without it the fit cannot tell such a C from an Em and says `unclear`.
+- Real playing with the weights refitted without the player being tested (GuitarSet, 244 clean strums): right 95.1 -> 94.4%, wrong 0.8% both; naming the chord among 36 without being told which (542 strums): 68.9 -> 74.4%.
+- Chord corpus (synthetic but for GuitarSet's comping), the same strums before and after: right 85.7 -> 89.8% of 6,592 (seed 103) and 86.0 -> 90.5% of 6,591 (seed 211), wrong ones accepted 54 -> 55 and 53 -> 56 of about 1,300. 20 dB down: 86.2 -> 90.2%, wrong 31 -> 29 of 950. Most of it is Em (525 -> 727 of 842). C7 loses (22 -> 18 of 28 on seed 211).
+- **The weights stay as they were.** Refitted to the new fit they win back 4 of the 10 real Cs (130) and lose 1.3 points of the corpus (88.5%), with fewer wrong ones (46). Not worth a second change at once.
+- **Rejected: fitting the four notes but not counting them.** 88.1% on the corpus, and C and D lose five points each.
+- **Rejected: a looser threshold instead.** It gives 86.4% at 64 wrong.
+- **A guitar tuned down is a capo below zero** (`targetFromName(name, { capo: -1 })`). That made negative pitch classes, so of 96 clean strums a half step down 27 were right. Now 94, or 96 with `lowestMidi` 39.
+
 # Decisions (single-note track: `NoteListener`)
 
 What it does, how well and where it fails: [NOTE-LISTENER.md](NOTE-LISTENER.md). Every number below is from recordings the settings were chosen on: GuitarSet solos of players 00-02, Guitar-TECHS scales of P1 and P2, Guitar-TECHS single notes and techniques of P1, and 13 Mini LibriSpeech voices. All real recordings; noise, TV, talk and quiet microphones are simulated on top. Read them as before and after, not as what to expect. The scripts for these sweeps are not in this repo; the final check on the solos is (`npm run bench:notes -w ear-engine-bench`). "Steady" is the simple alternative: a held pitch that is not the last one.
