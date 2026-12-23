@@ -55,6 +55,10 @@ const KEEP_SEC = 0.48;
 const CLICK_NEAR_HZ = 80;
 /** A pitch is the click's when its other partials all have less than this share of the power of the click's tones. A speaker that distorts makes some. */
 const CLICK_SHARE = 0.5;
+/** A click spills as much below its tones as above them. There, where a guitar has next to nothing, it is measured, and counted 9 dB up, as power. */
+const SPILL_MARGIN = 8;
+/** The click is taken to be sounding when its tones have this many times the power measured there. A dull pluck can look like that too, but then there is little to count. */
+const CLICK_CLEAR = 100;
 
 /**
  * Two strings ringing together repeat at a period they share, and a pitch tracker names that: a low note nobody played.
@@ -68,7 +72,8 @@ const NO_OWN_ONE_DB = -20, NO_OWN_TWO_DB = -17;
 const db = (power: number) => 10 * Math.log10(power);
 const hann = (n: number) => Float64Array.from({ length: n }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n));
 
-const middle = (values: number[]): number | undefined => values.sort((a, b) => a - b)[values.length >> 1];
+/** The middle value. Of an even number it is the higher of the two in the middle, or with `low` the lower. */
+const middle = (values: number[], low = false): number | undefined => values.sort((a, b) => a - b)[(values.length - Number(low)) >> 1];
 
 /** An attack, and the pitch just before it. */
 interface Start {
@@ -175,7 +180,7 @@ export class NoteListener {
       this.fed += step.length;
       i += step.length;
       attacks.push(step, (at) => {
-        this.unclaimed = [...this.unclaimed.filter((s) => at - s.at < TOGETHER_SEC), { at, before: middle(this.pitches.slice(-3).filter((m) => m !== null)) }];
+        this.unclaimed = [...this.unclaimed.filter((s) => at - s.at < STRUCK_WITHIN_SEC), { at, before: middle(this.pitches.slice(-3).filter((m) => m !== null)) }];
         this.struck = { at, sure: 0 };
         this.opening = false;
       });
@@ -255,10 +260,18 @@ export class NoteListener {
     if (struck.sure < STRUCK_FRAMES) return null;
     const heard = agreed(this.pitches.slice(-STRUCK_FRAMES), STRUCK_FRAMES, STRUCK_CENTS);
     if (heard === null || this.isClick(heard)) return null;
-    const { at, pitch, rise, needs } = this.unclaimed.map((start) => this.growth(heard, start)).reduce(most), note = this.named(pitch, at);
+    const { at, pitch, rise, needs } = this.grewMost(heard, time), note = this.named(pitch, at);
     if (!note || rise < (note.midi === this.ringing ? NEW_DB : needs)) return null;
     this.claim();
     return note;
+  }
+
+  /** Where `pitch` grew most: at the last attack or one close to it, or if it did not grow there at an earlier one. A click may come before the note is named. */
+  private grewMost(pitch: number, time: number): Growth {
+    const starts = this.unclaimed.filter(({ at }) => time - at <= CLAIM_SEC), last = starts[starts.length - 1]!.at;
+    const among = (some: Start[]): Growth => some.map((start) => this.growth(pitch, start)).reduce(most);
+    const close = among(starts.filter(({ at }) => last - at < TOGETHER_SEC));
+    return close.rise < NEW_DB ? among(starts) : close;
   }
 
   private growth(pitch: number, { at, before }: Start): Growth {
@@ -274,7 +287,7 @@ export class NoteListener {
     const { clickHz, riseWindow } = this, hz = midiToHz(pitch, this.a4), start = this.fed - riseWindow.length;
     const power = (at: number): number => this.power(start, riseWindow, at), click = Math.max(0, ...clickHz.map(power));
     for (let h = 1; h <= 10 && hz * h < 6000; h++) {
-      if (!clickHz.some((c) => Math.abs(c - hz * h) < CLICK_NEAR_HZ) && power(hz * h) >= click * CLICK_SHARE) return false;
+      if (!this.nearClick(hz * h) && power(hz * h) >= click * CLICK_SHARE) return false;
     }
     return true;
   }
@@ -287,18 +300,32 @@ export class NoteListener {
 
   /**
    * How much a note's audible partials grew across `at`, dB (their median). `was` is its pitch before `at`: read at one
-   * pitch, a string that is only being shaken would seem to grow as its partials move into place.
+   * pitch, a string that is only being shaken would seem to grow as its partials move into place. While the app's click
+   * sounds, what it can have added to a partial does not count as growth.
    */
   private riseOf(pitch: number, at: number, was = pitch): number {
     const window = this.riseWindow, hz = midiToHz(pitch, this.a4), hzWas = midiToHz(was, this.a4);
     const after = Math.round((at + 0.01) * this.sr), before = Math.round((at - 0.005) * this.sr) - window.length;
+    const spill = this.spillAt(after, hz), clicking = spill > 0 && this.clickHz.some((tone) => this.power(after, window, tone) > CLICK_CLEAR * spill);
     const now: number[] = [], then: number[] = [];
     for (let h = 1; h <= 6 && hz * h < 5000; h++) {
+      if (clicking && this.nearClick(hz * h)) continue;
+      const old = this.power(before, window, hzWas * h);
       now.push(this.power(after, window, hz * h));
-      then.push(this.power(before, window, hzWas * h));
+      then.push(clicking ? Math.max(old, SPILL_MARGIN * this.spillAt(after, hz * h)) : old);
     }
     const top = Math.max(...now), quiet = top * 1e-4 + 1e-9;
-    return middle(now.flatMap((p, i) => (p > top * AUDIBLE ? [db((p + quiet) / (then[i]! + quiet))] : []))) ?? 0;
+    return middle(now.flatMap((p, i) => (p > top * AUDIBLE ? [db((p + quiet) / (then[i]! + quiet))] : [])), clicking) ?? 0;
+  }
+
+  private nearClick(hz: number): boolean {
+    return this.clickHz.some((tone) => Math.abs(tone - hz) < CLICK_NEAR_HZ);
+  }
+
+  /** What the click's tones spill onto `hz`, in the window of the rise from sample `start`: read as far above the tones as `hz` is below them. */
+  private spillAt(start: number, hz: number): number {
+    const top = Math.max(...this.clickHz), mirrored = this.clickHz.map((tone) => top + Math.abs(tone - hz)).filter((f) => f < this.sr / 2);
+    return Math.max(0, ...mirrored.map((f) => this.power(start, this.riseWindow, f)));
   }
 
   /** The notes really ringing when `pitch` is only the period they share, else null. */

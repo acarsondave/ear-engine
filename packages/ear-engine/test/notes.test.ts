@@ -132,6 +132,29 @@ test('notes on the click are still heard, also those with a partial on its tones
   }
 });
 
+test('a string left ringing under the click is heard once, when it was plucked', () => {
+  // A dead room, where the click stops short, and a speaker too small for the click, which adds tones of its own.
+  for (const [rt60, clip] of [[0.15, Infinity], [0.4, 0.3]] as const) {
+    const wet = clickInRoom(rt60, SR, 0.2, clip), ticks = [0.65, 1.2, 1.75, 2.3, 2.85, 3.4].map((t) => late(wet, t));
+    for (const level of [0.3, 0.1]) for (const midi of [40, 50, 59, 64, 76, 78, 81, 86]) {
+      const string = late(scaled(pluck(midiToHz(midi), 3.4, SR, midi, 0.999).x, level), 0.4);
+      const got = hear(mix(room(4), string, ...ticks), SR, 512, new NoteListener({ sampleRate: SR, clickHz })), what = `note ${midi} at ${level}, ${rt60} s room`;
+      assert.deepEqual(names(got), [midi], what);
+      assert.ok(Math.abs(got[0]!.at - 0.4) < 0.03, `${what}: heard at ${got[0]!.at.toFixed(3)} s`);
+    }
+  }
+});
+
+test('a click that comes before the note is named does not hide it', () => {
+  const played = [0.5, 1.1, 1.7, 2.3], wet = clickInRoom(0.4, SR, 0.2);
+  for (const away of [0.08, 0.12]) for (const midi of [45, 57, 64, 69]) {
+    const notes = played.map((t, i) => late(fade(scaled(pluck(midiToHz(midi), 0.5, SR, i + 1, 0.999).x, 0.3), 0, 0.02), t));
+    const got = hear(mix(room(3.6), ...notes, ...played.map((t) => late(wet, t + away))), SR, 512, new NoteListener({ sampleRate: SR, clickHz }));
+    assert.deepEqual(names(got), played.map(() => midi), `note ${midi}, click ${away * 1000} ms after`);
+    got.forEach((n, i) => assert.ok(Math.abs(n.at - played[i]!) < 0.03, `note ${midi}, click ${away * 1000} ms after: ${n.at.toFixed(3)} s for ${played[i]} s`));
+  }
+});
+
 test('a click it cannot tell from a string is refused', () => {
   for (const hz of [[1000, 1500], [1400], [NaN]]) assert.throws(() => new NoteListener({ sampleRate: SR, clickHz: hz }), /clickHz must be over 1400 Hz/);
 });
