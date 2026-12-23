@@ -215,6 +215,17 @@ test('the thump of a pluck is not a note under the string', () => {
   }
 });
 
+test('a dark string too high to be a thump is named as soon as any other', () => {
+  const string = struck(midiToHz(64), [0, -3], 1.1, SR, 0.5);
+  let fed = 0, told = Infinity;
+  const listener = new NoteListener({ sampleRate: SR });
+  for (const c of chunks(mix(room(1.6), late(string, 0.4)), 128)) {
+    fed += c.length;
+    listener.push(c, () => (told = Math.min(told, fed / SR - 0.4)));
+  }
+  assert.ok(told < 0.12, `${told} s`);
+});
+
 test('says which note sounds now, also one that rang before it listened', () => {
   const listener = new NoteListener({ sampleRate: SR }), a = pluck(midiToHz(57), 2.5, SR, 1, 0.999).x, told = hear(a.subarray(Math.round(1.2 * SR)), SR, 512, listener);
   assert.deepEqual(names(told), []);

@@ -73,11 +73,11 @@ const NO_OWN_ONE_DB = -20, NO_OWN_TWO_DB = -17;
 /** One string can have weak partials there too. They came with its pluck, so they grew by more than this, dB: then it is no pair, unless it is the app's click. */
 const OWN_GREW_DB = 15;
 /**
- * The pick and the body of an acoustic thump at the pluck. With a room's echo that can pass for a note up to this many times lower than the
- * string for its first 0.1 s. The thump only reaches such a note's first two partials: while the others are all this far under the string's, dB,
- * the note is in doubt and not named yet, but no longer than this after its attack: a string can sound like that too, and waiting costs notes.
+ * The pick and the body of an acoustic thump at the pluck, up to this many Hz. With a room's echo that can pass for a note up to this many times
+ * lower than the string for its first 0.1 s. The thump only reaches such a note's first two partials: while the others are all this far under the
+ * string's, dB, the note is in doubt. It is named when they stand out or, like a note without a pluck, when its pitch has held.
  */
-const THUMP_TIMES = 6, THUMP_DB = -30, THUMP_SEC = 0.2;
+const THUMP_HZ = 200, THUMP_TIMES = 6, THUMP_DB = -30;
 
 const db = (power: number) => 10 * Math.log10(power);
 const hann = (n: number) => Float64Array.from({ length: n }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n));
@@ -276,7 +276,7 @@ export class NoteListener {
     struck.sure = confidence >= STRUCK_CONFIDENCE ? struck.sure + 1 : 0;
     if (struck.sure < STRUCK_FRAMES) return null;
     const heard = agreed(this.pitches.slice(-STRUCK_FRAMES), STRUCK_FRAMES, STRUCK_CENTS);
-    if (heard === null || this.isClick(heard) || (time < struck.at + THUMP_SEC && this.inDoubt(heard))) return null;
+    if (heard === null || this.isClick(heard) || this.inDoubt(heard)) return null;
     const { at, pitch, rise, needs } = this.grewMost(heard), note = this.named(pitch, at);
     if (!note || rise < (note.midi === this.ringing ? NEW_DB : needs)) return null;
     this.claim();
@@ -369,7 +369,9 @@ export class NoteListener {
 
   /** Whether `pitch` may be no more than the thump under a string plucked higher up: see `THUMP_TIMES`. */
   private inDoubt(pitch: number): boolean {
-    const partials = this.partialsOf(midiToHz(pitch, this.a4), this.fed - this.partialsWindow.length), top = Math.max(...partials);
+    const hz = midiToHz(pitch, this.a4);
+    if (hz > THUMP_HZ) return false;
+    const partials = this.partialsOf(hz, this.fed - this.partialsWindow.length), top = Math.max(...partials);
     for (let times = 2; times <= THUMP_TIMES; times++) {
       if (partials[times]! > top * AUDIBLE_PAIR && partials.every((p, h) => h < 3 || h % times === 0 || p < top * 10 ** (THUMP_DB / 10))) return true;
     }
