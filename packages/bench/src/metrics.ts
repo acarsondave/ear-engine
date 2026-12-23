@@ -57,6 +57,46 @@ export function matchTimes(ref: number[], est: number[], tol = 0.05): Counts {
   return { tp: n, fp: est.length - n, fn: ref.length - n };
 }
 
+/** A live report may come this long before a note's labelled start and after its labelled end (label error, and the string's ring), seconds. */
+const REPORT_EARLY_SEC = 0.1, REPORT_LATE_SEC = 0.15;
+/** A listener may stamp a report with the attack or with the moment it was sure: up to this long after the start is equally good, seconds. */
+const REPORT_SURE_SEC = 0.15;
+/** A labelled note shorter than this is a pickup ghost or a passing slide: reporting it is fine, missing it is not counted. Seconds. */
+const GHOST_SEC = 0.1;
+
+export interface ReportScore {
+  /** Notes long enough to count, and how many of them were reported. */
+  played: number; heard: number;
+  /** Those at the same pitch as the note played before them, and how many of these were reported. */
+  repeats: number; repeatsHeard: number;
+  /** Reports of a note already reported, and of a note nobody was playing. */
+  again: number; wrong: number;
+  /** [note, report] for each note heard: its first report. */
+  pairs: Array<[number, number]>;
+}
+
+/** Score a live note listener. Each report is about the one note it fits best: a real one before a ghost, one not reported yet, then the nearest start. */
+export function scoreReports(ref: Note[], reports: readonly { at: number; midi: number }[]): ReportScore {
+  const ghost = ref.map((n) => n.offset - n.onset < GHOST_SEC), first = new Map<number, number>();
+  let again = 0, wrong = 0;
+  reports.forEach((r, j) => {
+    let best = -1, bestFit: number[] = [];
+    ref.forEach((n, i) => {
+      if (Math.round(n.midi) !== r.midi || r.at < n.onset - REPORT_EARLY_SEC || r.at > n.offset + REPORT_LATE_SEC) return;
+      const after = r.at - n.onset;
+      const fit = [ghost[i] ? 1 : 0, first.has(i) ? 1 : 0, after < 0 ? -after : Math.max(0, after - REPORT_SURE_SEC), Math.abs(after)];
+      if (best < 0 || fit.reduce((d, v, k) => d || v - bestFit[k]!, 0) < 0) { best = i; bestFit = fit; }
+    });
+    if (best < 0) wrong++;
+    else if (!first.has(best)) first.set(best, j);
+    else if (!ghost[best]) again++;
+  });
+  const pairs = [...first].filter(([i]) => !ghost[i]);
+  const played = ref.map((_, i) => i).filter((i) => !ghost[i]).sort((a, b) => ref[a]!.onset - ref[b]!.onset);
+  const repeats = played.filter((i, k) => k > 0 && Math.round(ref[i]!.midi) === Math.round(ref[played[k - 1]!]!.midi));
+  return { played: played.length, heard: pairs.length, repeats: repeats.length, repeatsHeard: repeats.filter((i) => first.has(i)).length, again, wrong, pairs };
+}
+
 /** Merge times closer than `gap` to the first of their cluster (strummed chords are one musical event). */
 export function clusterTimes(times: number[], gap: number): number[] {
   const t = [...times].sort((a, b) => a - b), out: number[] = [];

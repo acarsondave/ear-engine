@@ -102,6 +102,42 @@ Found by the two reviews of the catch-up merge (#3). Each fix has a test that fa
 - **`ChordVerifier` passes every decision option on.** It copied a hand-written list, so `rejectFromCheckpoint` and the eight `poolClear*` and `poolClean*` options were silently ignored.
 - **The same chord name with another capo or grip is a new target.** `setTarget` compared names only and kept judging the old one. The `pool` stays as it was given: with a new capo, D counted 6 times in 12 with the old pool and 12 with one built for that capo.
 
+## Strums on a quiet microphone (23 Dec 2026)
+"Level is never a reason to fail a chord" (STRICTNESS-POLICY), but `StrumListener` did not hear it: its strike test compares log(1 + 30 x level) with a fixed floor, so on a quiet microphone every strum is small. Real strumming (GuitarSet comping, players 03 to 05, first 20 s of each take), strikes found with the microphone 0 / 10 / 20 / 30 / 40 dB down: 88 / 86 / 75 / 22 / 0%.
+- **Kept: when the loudest sound lately is under 0.1, levels are lifted to it, 20 dB at most.** The loudest of the last seconds halves every 4 s. Then: 88 / 86 / 83 / 83 / 71%. Real playing at the level it was recorded at is over 0.1 nineteen times in twenty, and changes little.
+- The chord corpus (synthetic but for GuitarSet's comping), before -> after. *On the strike*: judged on the strum itself, not later on its ring, so its time is known.
+
+| microphone | right chords accepted | on the strike | wrong ones accepted |
+|---|---|---|---|
+| as rendered | 85.3 -> 85.4% of 6,589 | 85.3 -> 85.4% | 64 -> 64 of 1,300 |
+| 20 dB down | 86.0 -> 86.5% of 3,700 | 80.4 -> 86.4% | 52 -> 39 of 949 |
+| 30 dB down | 78.4 -> 86.8% | 52.8 -> 86.4% | 94 -> 41 |
+
+- **The limit of 20 dB keeps a quiet room quiet.** Without it low room noise strikes 4 to 6 times a minute at any level. With it 3 to 6 times at -40 to -55 dBFS, once at most at -58 and -60, never from -62 down; white and pink noise never strike. The price of the limit: 40 dB down, 60% of the strums of players 00 to 02 are found, not 83%.
+- **The price of the lift: quiet sound that is not a strum strikes as often as loud sound always has.**
+  - Real playing, strikes that are no strum: 37 a minute as recorded, before and after; 8 -> 16 with the microphone 20 dB down, 1 -> 15 at 30 dB down.
+  - Nobody playing, recorded talk at -50 dBFS: 68 to 100 -> 158 to 170 strikes a minute; at -60 dBFS 3 to 10 -> 145 to 158. A simulated TV at -50 dBFS: 0 -> 62. With seven chords listened for at once, some of those strikes are credited as a chord (three voices at -50, 40 s each: 10 -> 22). With the two chords of a changes drill, the count of changes does not move (talk 3.3 -> 3.2 a minute, TV 1.1 -> 1.1).
+  - 20 dB down, two groups of the corpus lose right chords: look-alike chords 535 -> 520 of 694, learner faults 1,092 -> 1,079 of 1,128.
+- **Rejected: no strike in the first half second while lifted.** It was meant to stop room noise from striking as listening starts. It changed nothing in the corpus and lost a point of real strums.
+- **Not fixed, and now the same on every microphone**: a burst of noise (a voice, a TV) within 0.15 s before a strum strikes in its place, and the strum is judged on the wrong window.
+
+# Decisions (single-note track: `NoteListener`)
+
+What it does, how well and where it fails: [NOTE-LISTENER.md](NOTE-LISTENER.md). Every number below is from recordings the settings were chosen on: GuitarSet solos of players 00-02, Guitar-TECHS scales of P1 and P2, Guitar-TECHS single notes and techniques of P1, and 13 Mini LibriSpeech voices. All real recordings; noise, TV, talk and quiet microphones are simulated on top. Read them as before and after, not as what to expect. The scripts for these sweeps are not in this repo; the final check on the solos is (`npm run bench:notes -w ear-engine-bench`). "Steady" is the simple alternative: a held pitch that is not the last one.
+
+- **Problem**: steady cannot hear the same note twice while the string rings (4 to 40% of repeats in scales), waits for the pitch to hold (about 150 ms), and its fixed level (`silenceRms` 0.004) calls 4 to 30% of the frames inside real notes silence on a quiet microphone.
+- **Kept: an attack detector of its own** (rise per band against 23 ms earlier) that fires under ringing strings. Scales: repeats 40/4% -> 85/87% (head / front microphone), delay 144/155 -> 75/77 ms in the first version.
+- **Kept: two attacks under 70 ms apart are one note and something else** (a metronome's click, a knock), and the note started at the one where it grew most. While only one attack per 70 ms was let through, a click just before a pluck took its place. Solos with a click on every beat: 67.1 -> 69.1% heard. Scales with a click 30 to 60 ms before every note: the middle start was 39 ms early, now 2 ms late. Just letting the second attack through, without comparing the two, counted notes twice when the click came after the pluck (0.1 -> 0.5 per 100).
+- **Kept: the level follows the room** (8 dB over it). Solos through a quiet microphone 5 -> 54%. The room's level is taken from the part of the sound that has no pitch, so a string that rings when listening starts is not mistaken for the room.
+- **Kept: a note must have partials of its own**, or it is two ringing strings that share a lower period. Solos: wrong 13.3 -> 10.6 per 100, and 2 points more heard.
+- **Kept: a steady pitch over 6 frames after an attack (12 cents), 8 of 12 without one (15 cents).** This is what keeps speech out: 65 -> 6 notes a minute from people talking, for 6 points of solo notes.
+- **Kept: near the room's level the pitch may wobble more, and less certain frames count** (confidence 0.7, not 0.8). Notes lost in steady noise had no attack and a pitch range of 27 cents at the median. Scales with steady noise 10 dB under, together with the way the room's level is taken: 77.0 -> 86.5% heard (steady 88.3%).
+- **Kept: a bend is known by the glide**, not by growing louder. Without the rule 32% of bends into a new note were heard (close microphone), with it 60% (steady 69%).
+- **Rejected**: forgetting the ringing note whenever the tracker loses it (25 to 28 double reports per 100 notes); judging a note only on the energy the attack brought, or a looser octave rule (right notes with weak odd partials move up an octave: wrong 1.1 -> 1.7 to 4.4 per 100 on scales); accepting a wobbly pitch when its partials jumped (1 to 3 points more under a TV, but speech 7 -> 13 to 14 notes a minute); widening the range after an attack too (talk over a fan 12 -> 21 a minute); longer steadiness windows (no gain).
+- **Rejected: a stricter rule for low notes nobody played** (strings an octave, a twelfth or two octaves apart). The best of the settings tried removed about 40 of 990 wrong notes and lost 1 to 2 in 100 low notes really struck under such a ringing string. Losing a note that was played is worse for a player than the odd extra one.
+- **Tracker presets hold a window in seconds** (`windowSec`), because a fixed 2048 samples threw at 88.2 kHz and above and was a 128 ms window at 16 kHz. 44.1 and 48 kHz use the same sizes as before.
+- **Not done**: notes under a louder ringing string (needs more than one pitch at a time); a phone with a real player.
+
 # Decisions (timing strums: `StrumDetector`)
 
 What it does, how well and where it fails: [STRUM-DETECTOR.md](STRUM-DETECTOR.md). Every number below is from what the settings were chosen on: GuitarSet comping of players 00-02 (482 strums, the first 20 s of 18 takes) and 72 single chords of Guitar-TECHS P1. Both are real recordings; room noise, clicks and quiet microphones are simulated on top. "Synthetic" means a simulated guitar.

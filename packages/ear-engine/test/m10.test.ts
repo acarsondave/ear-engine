@@ -93,6 +93,32 @@ test('m10: D5 (no third) is not D, with or without the tie-break', () => {
   assert.ok(verdicts(x, 'D', false).every((e) => e.verdict !== 'accept'));
 });
 
+// ---------------------------------------------------------------- a quiet microphone
+
+test('a strum on a mic 36 dB quieter is found, and gets the same verdict', () => {
+  for (const name of ['D', 'G', 'Em', 'Am'] as const) {
+    const x = take(GUITAR_SHAPES[name]!), quiet = mix(x.map((v) => v * 0.015), noise(x.length / SR, SR, 0.0002, 9));
+    // the strike's own verdict: the ring is judged again without one, which would hide a strum nobody heard
+    const first = (y: Float32Array) => verdicts(y, name).find((v) => v.source === 'strike');
+    assert.equal(first(x)?.verdict, 'accept', name);
+    assert.equal(first(quiet)?.verdict, 'accept', `${name} on the quiet mic`);
+    assert.ok(Math.abs(first(quiet)!.onsetTime - first(x)!.onsetTime) < 0.02, `${name} at ${first(quiet)!.onsetTime.toFixed(3)} s, not ${first(x)!.onsetTime.toFixed(3)}`);
+  }
+});
+
+test('a minute of a quiet room is not a strum', () => {
+  const room = noise(60, SR, 0.0005, 6), l = new StrumListener({ sampleRate: SR, sustainSec: 0 });
+  for (let i = 1; i < room.length; i++) room[i]! += 0.97 * room[i - 1]!;
+  assert.deepEqual(chunks(room, 1024).flatMap((c) => l.push(c)).map((e) => e.onsetTime), []);
+});
+
+test('a loud knock does not make the quiet strums after it unheard', () => {
+  const knock = Float32Array.from({ length: SR * 16 }, (_, i) => 0.8 * Math.exp(-i / SR / 0.02) * Math.sin((2 * Math.PI * 140 * i) / SR));
+  const x = mix(concat(knock, take(GUITAR_SHAPES.D!).map((v) => v * 0.015)), noise(18, SR, 0.0002, 9)), l = new StrumListener({ sampleRate: SR, sustainSec: 0 });
+  const at = chunks(x, 1024).flatMap((c) => l.push(c)).map((e) => e.onsetTime);
+  assert.ok(at.some((t) => Math.abs(t - 16.4) < 0.03), `strikes at ${[...new Set(at)].map((t) => t.toFixed(2)).join(', ')}`);
+});
+
 // ---------------------------------------------------------------- listener: onsetStrength (diagnostics trace export)
 
 test('onsetStrength: flux stays under its threshold on a steady noise floor and crosses it on a pluck', () => {
@@ -110,6 +136,20 @@ test('onsetStrength: flux stays under its threshold on a steady noise floor and 
   const quiet = reads.filter((r) => r.t > 1.2 && r.t < 1.45);
   assert.ok(quiet.length > 0 && quiet.every((r) => !r.over), 'no crossing on the settled noise floor');
   assert.ok(reads.some((r) => r.t >= 1.5 && r.t < 1.6 && r.over), 'a crossing within 0.1 s of the pluck');
+});
+
+test('one broken sample (NaN, infinity) changes nothing about the strums after it', () => {
+  const sr = 44100;
+  const strum = (seed: number) => mix(pluck(146.83, 1, sr, seed).x, pluck(220, 1, sr, seed + 1).x, pluck(293.66, 1, sr, seed + 2).x);
+  const x = concat(noise(1, sr, 0.003, 5), strum(3), strum(7), strum(11));
+  const onsets = (y: Float32Array): string[] => {
+    const L = new StrumListener({ sampleRate: sr }), out = new Set<string>();
+    for (const c of chunks(y, 512)) for (const e of L.push(c)) out.add(e.onsetTime.toFixed(3));
+    return [...out];
+  };
+  const want = onsets(x);
+  assert.ok(want.length >= 3);
+  for (const bad of [NaN, Infinity, -Infinity]) assert.deepEqual(onsets(x.map((v, i) => (i === 1000 ? bad : v))), want, String(bad));
 });
 
 test('takeOnsetPeak: one read per long block sees the peak that per-frame reads see, then starts over', () => {
