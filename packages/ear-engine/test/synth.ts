@@ -61,3 +61,26 @@ export function chunks(x: Float32Array, size: number): Float32Array[] {
   for (let i = 0; i < x.length; i += size) out.push(x.subarray(i, Math.min(x.length, i + size)));
   return out;
 }
+
+/** A metronome's click as a speaker plays it: two high tones, 1 ms in and 6 ms out. */
+export function clicks(sec: number, sr: number, at: number[], gain: number): Float32Array {
+  const x = new Float32Array(Math.round(sec * sr));
+  for (const t0 of at) for (let i = 0; i < 0.03 * sr; i++) {
+    const t = i / sr;
+    x[Math.round(t0 * sr) + i]! += gain * Math.min(1, t / 0.001) * Math.exp(-t / 0.006) * (Math.sin(2 * Math.PI * 2600 * t) + Math.sin(2 * Math.PI * 3900 * t));
+  }
+  return x;
+}
+
+/**
+ * One click at 0 in a room: its sound, then an echo like noise that takes `rt60` seconds to fade 60 dB, 8 dB under it in all.
+ * A speaker too small for it cuts it off at `clip` times `gain`.
+ */
+export function clickInRoom(rt60: number, sr: number, gain: number, clip = Infinity): Float32Array {
+  const dry = clicks(0.03, sr, [0], gain).map((v) => Math.max(-clip * gain, Math.min(clip * gain, v)));
+  const n = Math.round(1.2 * rt60 * sr), start = Math.round(0.006 * sr), echo = noise(1.2 * rt60, sr, 1, 5);
+  for (let i = 0; i < n; i++) echo[i] = i < start ? 0 : echo[i]! * 10 ** ((-3 * (i - start)) / (rt60 * sr));
+  const by = Math.sqrt(10 ** (-8 / 10) / echo.reduce((s, v) => s + v * v, 0)), wet = new Float32Array(dry.length + n);
+  dry.forEach((v, i) => { wet[i]! += v; for (let j = start; j < n; j++) wet[i + j]! += v * by * echo[j]!; });
+  return wet;
+}
