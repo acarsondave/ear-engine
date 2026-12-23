@@ -38,21 +38,29 @@ export function runListener(x: Float32Array, sr: number, opts: Partial<StrumList
   return out;
 }
 
+// Typed arrays are stored as their bytes. As plain JSON a Float32Array becomes an object without a length: the judge then saw an empty sound, and took
+// right major chords for minor ones whenever the evidence came from disk.
+const bytes = (base64: string): ArrayBuffer => Uint8Array.from(Buffer.from(base64, 'base64')).buffer;
+const pack = (_: string, v: unknown): unknown => (v instanceof Float32Array || v instanceof Float64Array ? { [v instanceof Float32Array ? 'f32' : 'f64']: Buffer.from(v.buffer, v.byteOffset, v.byteLength).toString('base64') } : v);
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const unpack = (_: string, v: any): unknown => (v?.f32 !== undefined ? new Float32Array(bytes(v.f32)) : v?.f64 !== undefined ? new Float64Array(bytes(v.f64)) : v);
+export const readEvidence = <T>(path: string): T => JSON.parse(readFileSync(path, 'utf8'), unpack) as T;
+/** Stores `value`, and returns it as every later run will read it: a first run must not score differently. */
+export function storeEvidence<T>(path: string, value: T): T { writeFileSync(path, JSON.stringify(value, pack)); return readEvidence(path); }
+
 /** Evidence for an excerpt, cached on disk by (file sha, listener options, engine salience params). */
 export function cachedEvidence(e: Excerpt, opts: Partial<StrumListenerOptions> = {}, tag = ''): StrumEvidence[] {
   const dir = join(DATA_DIR, 'verify-cache'); mkdirSync(dir, { recursive: true });
   const key = createHash('sha1').update(JSON.stringify([e.sha256, opts, tag, engineHash()])).digest('hex').slice(0, 16);
   const path = join(dir, `${e.id}-${key}.json`);
-  if (existsSync(path)) return JSON.parse(readFileSync(path, 'utf8'), (k, v) => (k === 'act' || k === 'chroma' ? Float64Array.from(v) : v));
+  if (existsSync(path)) return readEvidence(path);
   const { x, sr } = loadAudioNative(e);
-  const ev = runListener(x, sr, opts);
-  writeFileSync(path, JSON.stringify(ev, (k, v) => (v instanceof Float64Array ? Array.from(v, (n) => Math.round(n * 1e5) / 1e5) : v)));
-  return ev;
+  return storeEvidence(path, runListener(x, sr, opts));
 }
 
-/** Fingerprint of the engine code that produces evidence, so cached evidence never outlives a code change. */
+/** Fingerprint of the engine code that produces evidence and of the way it is stored, so cached evidence never outlives a change. */
 export function engineHash(): string {
-  const h = createHash('sha1');
+  const h = createHash('sha1').update('typed arrays as bytes');
   for (const f of ['salience.js', 'chroma.js', 'listener.js']) h.update(readFileSync(new URL(`../../../ear-engine/dist/chords/${f}`, import.meta.url)));
   return h.digest('hex').slice(0, 8);
 }
