@@ -45,10 +45,16 @@ export interface SalienceParams {
   tuneSearchCents: number;
   tuneStepCents: number;
   tuneMinGain: number;
+  /**
+   * Lowest note the guitar can play (MIDI); notes under it stay out of the fit and read 0. With them in, the thump of a strum and the
+   * undertones several strings share pass for a C2, C#2, D2 or D#2 that nobody can play in standard tuning, and an Em is taken for a C.
+   * 40 is E2, the open low string. Pass the lowest string's note for a guitar tuned down (38 for drop D), never under `SAL_MIDI_MIN`.
+   */
+  lowestMidi: number;
 }
 export const DEFAULT_SALIENCE: SalienceParams = {
   alpha: 0.6, beta: 0.6, power: 0.6, lambda: 0.02, partials: 10, bandLoHz: 70, bandHiHz: 3500, nfft: 4096, tuningCents: 0, tolRel: 0.003, ringGamma: 0,
-  tuneSearchCents: 30, tuneStepCents: 10, tuneMinGain: 0.04,
+  tuneSearchCents: 30, tuneStepCents: 10, tuneMinGain: 0.04, lowestMidi: 40,
 };
 
 export interface SalienceResult {
@@ -116,6 +122,8 @@ export class NoteSalience {
   private readonly kHi: number;
   private readonly dicts = new Map<string, Dict>();
   private readonly NA = SAL_NOTES + 2;
+  /** Index of the first note in the fit (`lowestMidi`). */
+  private readonly first: number;
   private readonly b: Float64Array;
   private readonly c: Float64Array;
   private readonly pm: Float64Array;
@@ -127,6 +135,7 @@ export class NoteSalience {
   constructor(fs: number, params: Partial<SalienceParams> = {}) {
     this.params = { ...DEFAULT_SALIENCE, ...params };
     this.fs = fs;
+    this.first = Math.max(0, Math.ceil(this.params.lowestMidi) - SAL_MIDI_MIN);
     const n = this.params.nfft;
     this.fft = new FFT(n);
     this.re = new Float64Array(n);
@@ -238,9 +247,9 @@ export class NoteSalience {
 
   /** NNLS of the current spectrum `this.b` on one dictionary. */
   private solve(d: Dict, bb: number): { act: Float64Array; res: number; noiseShare: number } {
-    const NA = this.NA;
+    const NA = this.NA, first = this.first;
     let cmax = 0;
-    for (let a = 0; a < NA; a++) {
+    for (let a = first; a < NA; a++) {
       const bi = d.bins[a]!, vi = d.vals[a]!;
       let s = 0;
       for (let j = 0; j < bi.length; j++) s += vi[j]! * this.b[bi[j]!]!;
@@ -252,7 +261,7 @@ export class NoteSalience {
     const G = d.gram;
     for (let sweep = 0; sweep < 60; sweep++) {
       let maxStep = 0;
-      for (let a = 0; a < NA; a++) {
+      for (let a = first; a < NA; a++) {
         let gx = 0;
         const row = a * NA;
         for (let j = 0; j < NA; j++) gx += G[row + j]! * x[j]!;
@@ -266,13 +275,13 @@ export class NoteSalience {
     }
     // residual = |b|^2 - 2 x.c + x'Gx
     let xc = 0, xgx = 0, noise = 0, tot = 0;
-    for (let a = 0; a < NA; a++) {
+    for (let a = first; a < NA; a++) {
       xc += x[a]! * this.c[a]!;
       let gx = 0;
       for (let j = 0; j < NA; j++) gx += G[a * NA + j]! * x[j]!;
       xgx += x[a]! * gx;
     }
-    for (let a = 0; a < NA; a++) { const e = x[a]! * Math.sqrt(d.diag[a]!); tot += e; if (a >= SAL_NOTES) noise += e; }
+    for (let a = first; a < NA; a++) { const e = x[a]! * Math.sqrt(d.diag[a]!); tot += e; if (a >= SAL_NOTES) noise += e; }
     const res = bb > 0 ? Math.max(0, bb - 2 * xc + xgx) / bb : 1;
     return { act: Float64Array.from(x.subarray(0, SAL_NOTES)), res, noiseShare: tot > 0 ? noise / tot : 1 };
   }

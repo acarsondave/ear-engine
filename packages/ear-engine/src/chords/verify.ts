@@ -54,7 +54,7 @@ export const STRING_WEAK_BELOW = 0.45;
 export function featuresFor(act: ArrayLike<number>, residual: number, noiseShare: number, target: ChordTarget, dfChroma?: ArrayLike<number>): { f: FeatureVector; strings: StringReport[]; mode: 'voicing' | 'pc' } {
   // Sub-octave fold: a chord's partials line up with a harmonic series rooted an octave under its bass, and the NNLS fit puts
   // part of the bass note there. That is the bass sounding, not a foreign/extra-low note, so credit it to the bass. Only
-  // reachable when bass >= C3 (capo 3+, C, D, Dm...): the dictionary starts at C2.
+  // reachable when the note an octave under the bass is in the fit (`SalienceParams.lowestMidi`): by default a bass from E3 up.
   const sub = target.voicing && target.voicing.length ? Math.min(...target.voicing) : -1;
   if (sub - 12 >= SAL_MIDI_MIN && sub < SAL_MIDI_MIN + SAL_NOTES) {
     const a2 = Array.from(act as ArrayLike<number>);
