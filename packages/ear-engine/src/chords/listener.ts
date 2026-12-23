@@ -72,6 +72,11 @@ export const DEFAULT_LISTENER = {
 };
 
 const ODF_FRAME = 512, ODF_HOP = 128, ODF_GAMMA = 30;
+/**
+ * The strike test compares compressed levels, so on a quiet mic every strum looks small. When the loudest frame lately (it halves in `HALVES_SEC`) is
+ * under `QUIET`, levels are lifted to it, `MOST_LIFT` times (20 dB) at most: a silent room's hiss must stay small. Normal playing is over it.
+ */
+const QUIET = 0.1, MOST_LIFT = 10, HALVES_SEC = 4;
 /** Frames in the running median behind the onset threshold (~1 s), and the first frame the detector will call an onset. */
 const ODF_MEDIAN = 86, ODF_FIRST = 8;
 const ODF_KEEP = 512, ODF_MASK = ODF_KEEP - 1; // frames of ODF history kept (~5.9 s at hop 128 / 11 kHz)
@@ -102,7 +107,9 @@ export class StrumListener {
   private readonly win = new Float64Array(ODF_FRAME);
   private readonly kLo: number;
   private readonly kHi: number;
+  /** Levels of the last frame's bins, before compression. */
   private prevMag: Float64Array;
+  private loudest = 0;
   // Onset-detection function history: ring buffers (absolute frame index i lives at i & ODF_MASK), so a listener that
   // runs for hours holds a fixed ~4 KB instead of growing ~94 entries per second. Lookback needed: the 86-frame median
   // and the attack walk-back, both far inside ODF_KEEP frames.
@@ -220,12 +227,14 @@ export class StrumListener {
     // noise floor: low percentile of the last ~1.7 s of frame RMS
     this.floorSlow = rms < this.floorSlow ? Math.max(rms, 1e-5) : this.floorSlow + (rms - this.floorSlow) * 0.0004;
     if (this.rmsHist.length >= 8) { const s = this.rmsHist.slice().sort((a, b) => a - b); this.noise = Math.max(1e-5, s[Math.floor(s.length * 0.15)]!); }
-    let flux = 0;
+    let flux = 0, sum = 0;
     const mag = this.prevMag.slice();
+    for (let k = this.kLo; k <= this.kHi; k++) { mag[k] = Math.hypot(this.re[k]!, this.im[k]!); sum += mag[k]! * mag[k]!; }
+    this.loudest = Math.max((Math.sqrt(sum) / ODF_FRAME) * 8, this.loudest * 0.5 ** (ODF_HOP / this.fsInt / HALVES_SEC));
+    const gamma = ODF_GAMMA * Math.min(MOST_LIFT, Math.max(1, QUIET / this.loudest));
+    const loud = (level: number): number => Math.log(1 + gamma * level / ODF_FRAME * 8);
     for (let k = this.kLo; k <= this.kHi; k++) {
-      const m = Math.log(1 + ODF_GAMMA * Math.hypot(this.re[k]!, this.im[k]!) / ODF_FRAME * 8);
-      mag[k] = m;
-      const ref = Math.max(this.prevMag[k - 1]!, this.prevMag[k]!, this.prevMag[k + 1]!);
+      const m = loud(mag[k]!), ref = loud(Math.max(this.prevMag[k - 1]!, this.prevMag[k]!, this.prevMag[k + 1]!));
       if (m > ref) flux += m - ref;
     }
     this.prevMag = mag;
