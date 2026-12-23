@@ -165,6 +165,16 @@ test('a click that comes before the note is named does not hide it', () => {
   }
 });
 
+test('a soft note just before a louder one that shares its overtones does not take its start', () => {
+  // The first string already sounds some of the second note's partials, so that note grew at both plucks, and most at the first.
+  for (const [first, second] of [[40, 52], [40, 59], [45, 57], [50, 62]] as const) for (const gap of [0.075, 0.09]) {
+    const soft = late(scaled(pluck(midiToHz(first), gap, SR, 1, 0.999).x, 0.1), 0.4), loud = late(pluck(midiToHz(second), 0.7, SR, 2, 0.999).x, 0.4 + gap);
+    const got = hear(mix(room(1.6), soft, loud), SR), name = `${first} then ${second} after ${gap * 1000} ms`;
+    assert.deepEqual(names(got), [second], name);
+    assert.ok(Math.abs(got[0]!.at - 0.4 - gap) < 0.03, `${name}: ${got[0]!.at.toFixed(3)} s`);
+  }
+});
+
 test('a click it cannot tell from a string is refused', () => {
   for (const hz of [[1000, 1500], [1400], [NaN]]) assert.throws(() => new NoteListener({ sampleRate: SR, clickHz: hz }), /clickHz must be over 1400 Hz/);
 });
