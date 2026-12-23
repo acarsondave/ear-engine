@@ -38,7 +38,7 @@ Up-strums alone, as recorded: 90.5% (level 36.0%). In steady hiss with nobody pl
 
 `StrumListener`, which is made to judge chords, hears 80 to 87% in these rows, with 14 to 36 false reports a minute. It takes a loud click for a strum: 68 a minute.
 
-Players 03 to 05 were scored three times. After the first, a check that had been missing (a loud click played exactly on the strum) showed that the click hid strums. After the second, a review found that a click in an echoing room was reported as strums with nobody playing. Both fixes were chosen without players 03 to 05: on players 00 to 02 and, for the second, in simulated rooms. The numbers here are from the third time. The last fix moved these shares by at most 1.5 points.
+Players 03 to 05 were scored three times. After the first, a check that had been missing (a loud click played exactly on the strum) showed that the click hid strums. After the second, a review found that a click in an echoing room was reported as strums with nobody playing. Both fixes were chosen without players 03 to 05: on players 00 to 02 and, for the second, in simulated rooms. The numbers here are from the third time. The last fix moved these shares by at most 0.6 points. Its largest cost elsewhere is 85.0 to 83.5%, on a simulated phone with strong noise suppression and a loud click.
 
 **A click 20 dB louder than the guitar**, put on or around 188 strums of the same players that stand alone. The share that scores as in time, within 30 ms of the click, of the strums each hears without one (144 and 178):
 
@@ -56,13 +56,13 @@ These, and the figures under Limits, come from scripts that are not in this repo
 
 ## Limits
 - **Any pluck counts.** It does not count strings, so a single note is reported like a strum.
-- **Talking near the microphone reads as strums**: 189 a minute from people reading aloud (level: 126). When the guitar stops, the scale comes up within seconds, and then quiet talk or a TV counts too: 56 to 75 a minute (level: 0 to 26).
+- **Talking near the microphone reads as strums**: 188 a minute from people reading aloud (level: 126). When the guitar stops, the scale comes up within seconds, and then quiet talk or a TV counts too: 23 to 32 a minute (level: 0 to 26).
 - **Single chords out of silence** are now and then reported twice: 17 extra reports in the second after 72 slow ones on electric guitar (level: 9). The rule against it was chosen on these same chords, so expect a little worse. A chord rolled over more than 0.1 s can count as two.
 - **Fast strumming loses strums.** By the time since the strum before, on the real playing of players 00 to 02: 98% are heard after 0.3 to 1 s, 77 to 89% after 0.14 to 0.3 s, 69% after 0.1 to 0.14 s. After more than a second it is 89%. Sixteenths at 120 bpm (synthetic): 57 of 100 when each strum is damped, 18 of 100 when the strings ring on.
 - **Soft up-strums right after loud down-strums** go first: about 3 in 4 are heard in steady eighths at 80 bpm. At 100 bpm, 6 dB softer, 32 of 50 are heard damped and 21 of 50 ringing on; 12 dB softer, at most 1 of 50 (all synthetic).
 - **A click 30 dB louder than the guitar** delays the strums that come just after it: of those 25 ms late, 40% still score as in time, 77% without the click. On the click it is 93%.
 - **A microphone that passes nothing above 4.5 kHz**, as over old Bluetooth headsets: every click is reported as a strum, because there is nothing above the click to measure it by. At a cut of 5 kHz some are, from 5.5 kHz none (synthetic, click at 2.6 and 3.9 kHz).
 - **A speaker that distorts its click by 10%**: the click is reported as a strum when nobody plays. At 7% it is not (synthetic). A strum played right on a strongly distorted click is timed 26 to 39 ms late (synthetic; clean click 5 to 12 ms).
-- **A phone that insists on automatic gain and noise suppression** takes 1 to 8 of 211 loud clicks for strums, no more than by chance. With both at their strongest and a click 20 dB louder than the guitar, 84% of strums are heard; 88% without the click.
+- **A phone that insists on automatic gain and noise suppression** takes 1 to 8 of 211 loud clicks for strums, no more than by chance. With both at their strongest and a click 20 dB louder than the guitar, 83% of strums are heard; 88% without the click.
 - **The first 0.12 s** after the start or a `reset()` is not judged.
 - Checked on one set of acoustic guitar recordings; the electric one was used for tuning. Not on nylon strings, and not on a phone with a real player.
