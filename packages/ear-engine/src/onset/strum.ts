@@ -5,7 +5,7 @@ export interface StrumDetectorOptions {
   sampleRate: number;
   /**
    * The tones of a sound the app plays itself while it listens, such as its metronome's click, Hz. What such a sound spills into the
-   * strings' range is left out. They must lie above 2.5 kHz. Default none.
+   * strings' range is left out. They must be 2.5 kHz or more, or this throws: one of 2 kHz or lower can't be told from the strings. Default none.
    */
   clickHz?: number[];
 }
@@ -34,6 +34,8 @@ const SPILL_MARGIN = 10 ** (3 / 20), SPILL_MOST = 10 ** (-14 / 20);
 const START_SHARE = 0.4, SHIFT_SEC = 0.034;
 /** Spectra before the first strum can be told from the start of the sound. */
 const FIRST = 8;
+/** A click at 2 kHz or lower is reported as a strum, being too close to the range compared. From 2.2 kHz it is not; this leaves some room. */
+const LOWEST_CLICK_HZ = 2500;
 
 /**
  * Streaming detector of strums, for timing them: the moments when many of the strings' partials get louder at once.
@@ -66,8 +68,9 @@ export class StrumDetector {
   private filled = 0;
   private frames = 0;
   private loudest = 0;
-  /** Rises of the latest frames, the newest last. */
+  /** Rises of the latest frames, the newest last: with a click's spill left out, and with it. */
   private rises: number[] = [];
+  private withClick: number[] = [];
   private ripple = 0;
   private last = -Infinity;
 
@@ -84,6 +87,7 @@ export class StrumDetector {
     this.lo = Math.max(1, bin(LOW_HZ));
     this.hi = bin(HIGH_HZ);
     const tones = o.clickHz ?? [], ends = Math.min(...tones) + Math.max(...tones);
+    if (tones.some((hz) => !(hz >= LOWEST_CLICK_HZ))) throw new RangeError(`clickHz must be ${LOWEST_CLICK_HZ} Hz or more: ${tones.join(', ')}`);
     this.clickBins = tones.map(bin).filter((k) => k + 2 < this.size / 2);
     this.above = tones.length ? [bin(ends - HIGH_HZ), Math.min(bin(ends - LOW_HZ), this.size / 2)] : [0, -1];
     this.fade = 0.5 ** (this.hop / this.sr / LOUDEST_HALVES_SEC);
@@ -98,6 +102,7 @@ export class StrumDetector {
     this.frames = 0;
     this.loudest = 0;
     this.rises = [];
+    this.withClick = [];
     this.ripple = 0;
     this.last = -Infinity;
     this.before.fill(0);
@@ -134,21 +139,28 @@ export class StrumDetector {
     for (let k = lo; k <= hi; k++) sum += now[k]! * now[k]!;
     this.loudest = Math.max(Math.sqrt(sum), this.loudest * this.fade);
     const gain = GAIN / this.loudest;
-    let rise = 0;
+    let rise = 0, withClick = 0;
     // each bin against its neighbours too: noise that wanders from one to the next is not a rise
     for (let k = lo; k <= hi; k++) {
-      const was = Math.max(before[k - 1]!, before[k]!, before[k + 1]!, spill);
-      if (now[k]! > was) rise += Math.log((1 + gain * now[k]!) / (1 + gain * was));
+      const was = Math.max(before[k - 1]!, before[k]!, before[k + 1]!);
+      if (now[k]! <= was) continue;
+      withClick += Math.log((1 + gain * now[k]!) / (1 + gain * was));
+      if (now[k]! > spill) rise += Math.log((1 + gain * now[k]!) / (1 + gain * Math.max(was, spill)));
     }
     [this.before, this.now] = [now, before];
     this.frames++;
     rises.push(rise);
-    if (rises.length > this.usualFrames + 2) rises.shift();
+    this.withClick.push(withClick);
+    if (rises.length > this.usualFrames + 2) {
+      rises.shift();
+      this.withClick.shift();
+    }
     // The rise before this one is a strum when it tops its neighbours and stands out from the second before it.
     const n = rises.length, t = n - 2, top = rises[t] ?? 0, ripple = this.ripple;
     this.ripple = Math.max(ripple, top) * this.rippleFade;
     if (this.frames - 2 < FIRST || top < rises[t - 1]! || top <= rises[t + 1]! || top <= ripple) return null;
-    const usual = rises.slice(0, t).sort((a, b) => a - b);
+    // Usual counts the click: while its echo hides the strings' range the rises are 0, and next to those the noise of the room would stand out.
+    const usual = this.withClick.slice(0, t).sort((a, b) => a - b);
     if (top <= MIN_RISE + OVER_USUAL * usual[usual.length >> 1]!) return null;
     const time = (i: number): number => ((this.frames - n + i) * this.hop) / this.sr + SHIFT_SEC;
     if (time(t) - this.last <= SHORTEST_GAP_SEC) return null;

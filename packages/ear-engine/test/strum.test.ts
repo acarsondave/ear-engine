@@ -5,8 +5,8 @@ import { chunks, mix, noise, pluck } from './synth.js';
 
 const SR = 48000;
 const G = [43, 47, 50, 55, 59, 67], E = [40, 47, 52, 56, 59, 64];
-/** `strings`: from the low E, null where the hand does not strike. An up-strum meets the high strings first. `spread`: seconds from string to string. */
-interface Strum { at: number; strings: (number | null)[]; gain?: number; up?: boolean; spread?: number }
+/** `strings`: from the low E, null where the hand does not strike. An up-strum meets the high strings first. `spread`: seconds from string to string. `ring`: seconds in which it fades to a third. */
+interface Strum { at: number; strings: (number | null)[]; gain?: number; up?: boolean; spread?: number; ring?: number }
 const TOP_THREE_OF_G: Strum['strings'] = [null, null, null, 55, 59, 67];
 /** A guitar: strings struck one after another, each ringing, and fading as it rings, until it is struck again, through a body that passes little over 2 kHz. */
 function guitar(sec: number, strums: Strum[], sr = SR): Float32Array {
@@ -14,11 +14,11 @@ function guitar(sec: number, strums: Strum[], sr = SR): Float32Array {
   for (let string = 0; string < 6; string++) {
     const hits = strums.filter((s) => s.strings[string] !== null).map((s) => {
       const struck = s.strings.flatMap((m, i) => (m === null ? [] : [i])), order = (s.up ? struck.reverse() : struck).indexOf(string);
-      return { from: Math.round((s.at + order * (s.spread ?? 0.008)) * sr), midi: s.strings[string]!, gain: s.gain ?? 0.3 };
+      return { from: Math.round((s.at + order * (s.spread ?? 0.008)) * sr), midi: s.strings[string]!, gain: s.gain ?? 0.3, ring: s.ring ?? 0.25 };
     });
     hits.forEach((h, k) => {
       const until = hits[k + 1]?.from ?? x.length, tone = pluck(midiToHz(h.midi), (until - h.from) / sr, sr, 7 * string + k + 1, 0.998).x;
-      for (let i = 0; i < tone.length && h.from + i < until; i++) x[h.from + i]! += h.gain * tone[i]! * Math.exp(-i / sr / 0.25);
+      for (let i = 0; i < tone.length && h.from + i < until; i++) x[h.from + i]! += h.gain * tone[i]! * Math.exp(-i / sr / h.ring);
     });
   }
   const a = 1 - Math.exp((-2 * Math.PI * 1500) / sr);
@@ -42,6 +42,14 @@ function clicks(sec: number, at: number[], gain: number): Float32Array {
   }
   return x;
 }
+/** One click at 0 in a room: its sound, then an echo like noise that takes `rt60` seconds to fade 60 dB, 8 dB under it in all. */
+function clickInRoom(rt60: number, gain: number): Float32Array {
+  const dry = clicks(0.03, [0], gain), n = Math.round(1.2 * rt60 * SR), start = 0.006 * SR, echo = noise(1.2 * rt60, SR, 1, 5);
+  for (let i = 0; i < n; i++) echo[i] = i < start ? 0 : echo[i]! * 10 ** ((-3 * (i - start)) / (rt60 * SR));
+  const by = Math.sqrt(10 ** (-8 / 10) / echo.reduce((s, v) => s + v * v, 0)), wet = new Float32Array(dry.length + n);
+  dry.forEach((v, i) => { wet[i]! += v; for (let j = start; j < n; j++) wet[i + j]! += v * by * echo[j]!; });
+  return wet;
+}
 function strums(x: Float32Array, block = 512, o: { sampleRate?: number; clickHz?: number[] } = {}): number[] {
   const d = new StrumDetector({ sampleRate: SR, ...o }), out: number[] = [];
   for (const c of chunks(x, block)) d.push(c, (t) => out.push(t));
@@ -64,6 +72,11 @@ test('a slow strum is one strum, also when it gets louder as it goes', () => {
   const at = [0.5, 1.5, 2.5];
   near(strums(mix(hiss(4), guitar(4, at.map((t) => ({ at: t, strings: G, spread: 0.022 }))))), at, 0.03);
   near(strums(mix(hiss(4), guitar(4, at.flatMap((t) => [{ at: t, strings: [43, 47, 50, null, null, null], gain: 0.1 }, { at: t + 0.06, strings: TOP_THREE_OF_G, gain: 0.4 }])))), at);
+});
+
+test('damped strums 0.17 s apart are each heard, as in sixteenths at 88 bpm', () => {
+  const at = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => 0.5 + 0.17 * k);
+  near(strums(mix(hiss(2.4), guitar(2.4, at.map((t, i) => ({ at: t, strings: i % 2 ? E : G, spread: 0.004, ring: 0.04, up: i % 2 === 1 }))))), at);
 });
 
 test('times a strum between two spectra too, which are 11 ms apart', () => {
@@ -100,6 +113,16 @@ const clickHz = [2600, 3900], BETWEEN = [0.3, 0.8, 1.3, 1.8, 2.3];
 test("the app's own click is not a strum, however quiet the room, also from a speaker that distorts or a microphone it overloads", () => {
   const click = clicks(2.6, BETWEEN, 0.45);
   for (const x of [click, click.map((v) => v + 0.03 * v * v + 0.03 * v * v * v), click.map((v) => Math.max(-0.4, Math.min(0.4, v)))]) assert.deepEqual(strums(mix(hiss(2.6, 0.00003), x), 512, { clickHz }), []);
+});
+
+test("the app's click in a room that echoes does not turn the noise of the room into strums", () => {
+  const x = hiss(17, 0.001), wet = clickInRoom(0.5, 0.25);
+  for (let k = 0; k < 25; k++) wet.forEach((v, i) => { x[Math.round((1 + 0.6 * k) * SR) + i]! += v; });
+  assert.deepEqual(strums(x, 512, { clickHz }), []);
+});
+
+test('a click it cannot tell from the strings is refused', () => {
+  for (const hz of [[1000, 1500], [2000], [NaN]]) assert.throws(() => new StrumDetector({ sampleRate: SR, clickHz: hz }), /clickHz must be 2500 Hz or more/);
 });
 
 test('a click 20 or 30 dB louder than the guitar hides no strum, right on it or around it', () => {
