@@ -3,13 +3,13 @@
  * NEVER uses the eval seed range: the corpus report is seed 1; training uses base seeds >= 100 (default 101,102).
  * No command of its own: `train-fit.js` collects and fits (docs/corpus-m4.md).
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { GUITAR_SHAPES, featuresFor, targetFromName, type ChordTarget, type StrumEvidence, type VerifyModels } from 'ear-engine';
 
 import { DATA_DIR } from '../data.js';
-import { engineHash, runListener } from '../verify-data.js';
+import { engineHash, readEvidence, runListener, storeEvidence } from '../verify-data.js';
 import { groupByOnset, matchEvidence } from '../verify-corpus.js';
 import { buildCase, listCases } from './scenarios.js';
 import { classify, targetAt } from './score.js';
@@ -22,7 +22,7 @@ export async function collect(base: number, reps: number, families = FAMILIES): 
   const dir = join(DATA_DIR, 'corpus-train'); mkdirSync(dir, { recursive: true });
   const key = createHash('sha1').update(JSON.stringify([base, reps, families, engineHash(), 'v1'])).digest('hex').slice(0, 12);
   const path = join(dir, `train-${base}-${key}.json`);
-  if (existsSync(path)) return JSON.parse(readFileSync(path, 'utf8'), (k, v) => (k === 'act' || k === 'chroma' ? Float64Array.from(v) : v));
+  if (existsSync(path)) return readEvidence(path);
   const out: TrainStrum[] = [];
   const specs = listCases(base, reps).filter((s) => families.includes(s.family));
   let n = 0;
@@ -35,12 +35,11 @@ export async function collect(base: number, reps: number, families = FAMILIES): 
       const m = matchEvidence(groups, s.t, used, Math.min(0.25, 0.5 * s.gap));
       if (!m || !m.ev.length) continue;
       const tg = targetAt(b.targets, s.t);
-      out.push({ id: spec.id, fam: spec.family, sub: s.sub, strum: s, target: { name: tg.name, capo: tg.capo }, ev: m.ev });
+      out.push({ id: spec.id, fam: spec.family, sub: s.sub, strum: s, target: { name: tg.name, capo: tg.capo }, ev: m.ev.map(({ spec, seg, ...e }) => e) }); // the fit reads neither, and they are nearly all of the file
     }
     if (++n % 50 === 0) process.stderr.write(`\r${base}: ${n}/${specs.length} cases, ${out.length} strums `);
   }
-  writeFileSync(path, JSON.stringify(out, (k, v) => (v instanceof Float64Array ? Array.from(v, (x) => Math.round(x * 1e5) / 1e5) : v)));
-  return out;
+  return storeEvidence(path, out);
 }
 
 const VOCAB = Object.keys(GUITAR_SHAPES);
