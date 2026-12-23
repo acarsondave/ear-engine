@@ -59,6 +59,8 @@ const CLICK_SHARE = 0.5;
 const SPILL_MARGIN = 8;
 /** The click is taken to be sounding when its tones have this many times the power measured there. A dull pluck can look like that too, but then there is little to count. */
 const CLICK_CLEAR = 100;
+/** A click that is the attack, or came before it, already sounds in this short window around it: its tones have at least this share of the power they have just after. */
+const ATTACK_SEC = 0.02, CLICK_STARTED = 0.5;
 
 /**
  * Two strings ringing together repeat at a period they share, and a pitch tracker names that: a low note nobody played.
@@ -124,6 +126,7 @@ export class NoteListener {
   /** The last `KEEP_SEC` of audio, as a ring. */
   private readonly audio: Float32Array;
   private readonly riseWindow: Float64Array;
+  private readonly attackWindow: Float64Array;
   private readonly partialsWindow: Float64Array;
   private fed = 0;
   /** The pitch of the last frames, fractional MIDI, null where there was none; and their levels, RMS. */
@@ -151,6 +154,7 @@ export class NoteListener {
     this.attacks = new AttackDetector({ sampleRate: o.sampleRate });
     this.audio = new Float32Array(nextPow2(KEEP_SEC * o.sampleRate));
     this.riseWindow = hann(Math.round(RISE_SEC * o.sampleRate));
+    this.attackWindow = hann(Math.round(ATTACK_SEC * o.sampleRate));
     this.partialsWindow = hann(Math.round(PARTIALS_SEC * o.sampleRate));
   }
 
@@ -300,22 +304,30 @@ export class NoteListener {
 
   /**
    * How much a note's audible partials grew across `at`, dB (their median). `was` is its pitch before `at`: read at one
-   * pitch, a string that is only being shaken would seem to grow as its partials move into place. While the app's click
-   * sounds, what it can have added to a partial does not count as growth.
+   * pitch, a string that is only being shaken would seem to grow as its partials move into place. When the app's click
+   * sounds at `at`, what it can have added to a partial does not count as growth, and where that decides it the median is
+   * the lower one. A string picked just before the click has an attack of its own without the click in it: nothing is taken off there.
    */
   private riseOf(pitch: number, at: number, was = pitch): number {
     const window = this.riseWindow, hz = midiToHz(pitch, this.a4), hzWas = midiToHz(was, this.a4);
-    const after = Math.round((at + 0.01) * this.sr), before = Math.round((at - 0.005) * this.sr) - window.length;
-    const spill = this.spillAt(after, hz), clicking = spill > 0 && this.clickHz.some((tone) => this.power(after, window, tone) > CLICK_CLEAR * spill);
-    const now: number[] = [], then: number[] = [];
+    const after = Math.round((at + 0.01) * this.sr), around = Math.round((at - 0.005) * this.sr), before = around - window.length;
+    const clicking = this.clicksAt(around, after, hz), partials: { now: number; then: number; spilled: boolean }[] = [];
     for (let h = 1; h <= 6 && hz * h < 5000; h++) {
       if (clicking && this.nearClick(hz * h)) continue;
-      const old = this.power(before, window, hzWas * h);
-      now.push(this.power(after, window, hz * h));
-      then.push(clicking ? Math.max(old, SPILL_MARGIN * this.spillAt(after, hz * h)) : old);
+      const old = this.power(before, window, hzWas * h), spill = clicking ? SPILL_MARGIN * this.spillAt(after, hz * h) : 0;
+      partials.push({ now: this.power(after, window, hz * h), then: Math.max(old, spill), spilled: spill > old });
     }
-    const top = Math.max(...now), quiet = top * 1e-4 + 1e-9;
-    return middle(now.flatMap((p, i) => (p > top * AUDIBLE ? [db((p + quiet) / (then[i]! + quiet))] : [])), clicking) ?? 0;
+    const top = Math.max(...partials.map((p) => p.now)), quiet = top * 1e-4 + 1e-9, audible = partials.filter((p) => p.now > top * AUDIBLE);
+    return middle(audible.map((p) => db((p.now + quiet) / (p.then + quiet))), audible.some((p) => p.spilled)) ?? 0;
+  }
+
+  /** Does the app's click sound just after an attack on `hz`, from sample `after`, and does it already in the short window from sample `around`? */
+  private clicksAt(around: number, after: number, hz: number): boolean {
+    const spill = this.spillAt(after, hz);
+    return spill > 0 && this.clickHz.some((tone) => {
+      const click = this.power(after, this.riseWindow, tone);
+      return click > CLICK_CLEAR * spill && this.power(around, this.attackWindow, tone) > CLICK_STARTED * click;
+    });
   }
 
   private nearClick(hz: number): boolean {

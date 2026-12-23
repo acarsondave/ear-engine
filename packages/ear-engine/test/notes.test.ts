@@ -145,6 +145,16 @@ test('a string left ringing under the click is heard once, when it was plucked',
   }
 });
 
+test('the same note again is heard with the click just after it', () => {
+  // People play a little ahead of a click. What it adds to the string says nothing about whether the string was picked again.
+  const played = [0.5, 0.9, 1.3, 1.7, 2.1];
+  for (const rt60 of [0.01, 0.4]) for (const away of [0.02, 0.04]) for (const level of [1, 0.3]) for (const midi of [48, 72, 76]) {
+    const wet = clickInRoom(rt60, SR, 0.3), notes = played.map((t, i) => late(fade(scaled(pluck(midiToHz(midi), 0.4, SR, i + 1, 0.999).x, level), 0, 0.01), t));
+    const got = hear(mix(room(2.8), ...notes, ...played.map((t) => late(wet, t + away))), SR, 512, new NoteListener({ sampleRate: SR, clickHz }));
+    assert.deepEqual(names(got), played.map(() => midi), `note ${midi} at ${level}, click ${away * 1000} ms after, ${rt60} s room`);
+  }
+});
+
 test('a click that comes before the note is named does not hide it', () => {
   const played = [0.5, 1.1, 1.7, 2.3], wet = clickInRoom(0.4, SR, 0.2);
   for (const away of [0.08, 0.12]) for (const midi of [45, 57, 64, 69]) {
