@@ -34,22 +34,24 @@ const DETECTORS: Record<string, Hear> = {
   },
 };
 
-/** Clicks every 0.55 s, this many dB over the guitar's peak: two high tones, 1 ms in and 6 ms out. */
-function withClick(x: Float32Array, sampleRate: number, db: number): Float32Array {
-  const out = x.slice(), gain = (x.reduce((m, v) => Math.max(m, Math.abs(v)), 0) * 10 ** (db / 20)) / CLICK_HZ.length;
-  for (let from = Math.round(0.31 * sampleRate); from < x.length; from += Math.round(0.55 * sampleRate)) for (let i = 0; i < 0.03 * sampleRate && from + i < x.length; i++) {
+/** A click 20 dB over the guitar's peak at each time: two high tones, 1 ms in and 6 ms out. */
+function withClicks(x: Float32Array, sampleRate: number, times: number[]): Float32Array {
+  const out = x.slice(), gain = (10 * x.reduce((m, v) => Math.max(m, Math.abs(v)), 0)) / CLICK_HZ.length;
+  for (const at of times) for (let i = 0, from = Math.round(at * sampleRate); i < 0.03 * sampleRate && from + i < x.length; i++) {
     const t = i / sampleRate;
     for (const hz of CLICK_HZ) out[from + i]! += gain * Math.min(1, t / 0.001) * Math.exp(-t / 0.006) * Math.sin(2 * Math.PI * hz * t);
   }
   return out;
 }
-const CONDITIONS: Record<string, (x: Float32Array, sampleRate: number, seed: number) => Float32Array> = {
+const CONDITIONS: Record<string, (x: Float32Array, sampleRate: number, seed: number, strums: number[]) => Float32Array> = {
   'as recorded': (x) => x,
   // A mic a metre or two away with no gain of its own: 26 dB down, over a hiss at -72 dBFS.
   quiet: (x, _, seed) => { const r = rng(seed); return x.map((v) => v * 0.05 + (r() * 2 - 1) * 0.0004); },
   'fan, 10 dB under': (x, sr, seed) => capture(x, sr, { ...CLEAN_PHONE, noise: 'fan', snrDb: 10 }, seed),
   'tv, 10 dB under': (x, sr, seed) => capture(x, sr, { ...CLEAN_PHONE, noise: 'tv', snrDb: 10 }, seed),
-  'click, 20 dB over': (x, sr) => withClick(x, sr, 20),
+  // The first shows clicks taken for strums, the second strums hidden by the click they are played on. `energy` hears the click itself in both.
+  'loud click every 0.55 s': (x, sr) => withClicks(x, sr, Array.from({ length: Math.ceil(x.length / sr / 0.55) }, (_, k) => 0.31 + 0.55 * k)),
+  'loud click on each strum': (x, sr, _, strums) => withClicks(x, sr, strums),
 };
 
 const median = (v: number[]): number => [...v].sort((a, b) => a - b)[v.length >> 1] ?? NaN;
@@ -60,7 +62,7 @@ else {
   ds.excerpts.filter((e) => e.kind === 'comp').forEach((e, i) => {
     const { x: audio, sr } = loadAudioNative(e), strums = refStrums(e, 3), sounded = e.notes.map((n) => n.onset);
     for (const [condition, apply] of Object.entries(CONDITIONS)) {
-      const x = apply(audio, sr, i + 1);
+      const x = apply(audio, sr, i + 1, strums.map((s) => s.t));
       for (const [name, hear] of Object.entries(DETECTORS)) {
         const heard = hear(x, sr), used = new Set<number>(), row = (rows[`${e.split}|${condition}|${name}`] ??= { strums: 0, up: 0, upHeard: 0, false: 0, minutes: 0, off: [] });
         for (const s of strums) {
