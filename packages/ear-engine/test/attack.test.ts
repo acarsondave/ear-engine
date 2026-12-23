@@ -1,14 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { AttackDetector } from '../src/onset/attack.js';
-import { midiToHz } from '../src/index.js';
+import { decodeWav, midiToHz } from '../src/index.js';
 import { chunks, concat, mix, noise, pluck } from './synth.js';
 
 const SR = 44100;
 const at = (x: Float32Array, sec: number): Float32Array => concat(new Float32Array(Math.round(sec * SR)), x);
 const string = (midi: number, sec: number, seed: number): Float32Array => pluck(midiToHz(midi), sec, SR, seed, 0.999).x;
-function attacks(x: Float32Array, block = 512): number[] {
-  const d = new AttackDetector({ sampleRate: SR }), out: number[] = [];
+function attacks(x: Float32Array, block = 512, sampleRate = SR): number[] {
+  const d = new AttackDetector({ sampleRate }), out: number[] = [];
   for (const c of chunks(x, block)) d.push(c, (t) => out.push(t));
   return out;
 }
@@ -48,4 +50,19 @@ test('vibrato, a bend and hiss are not plucks', () => {
   assert.deepEqual(attacks(moving(69, 2, (t) => 40 * Math.sin(2 * Math.PI * 5.5 * t))).filter((t) => t > 0.1), []);
   assert.deepEqual(attacks(moving(62, 1.5, (t) => Math.min(200, Math.max(0, (t - 0.6) * 800)))).filter((t) => t > 0.1), []);
   assert.deepEqual(attacks(noise(3, SR, 0.02, 8)).filter((t) => t > 0.1), []);
+});
+
+test('a hiss that swells and fades is not a row of plucks', () => {
+  for (const seed of [8, 9, 10]) {
+    const fan = noise(3, SR, 0.02, seed).map((v, i) => v * (1 + 0.3 * Math.sin((2 * Math.PI * 7 * i) / SR)));
+    assert.deepEqual(attacks(fan).filter((t) => t > 0.5), []);
+  }
+});
+
+test('attacks less than 30 ms apart are one', () => {
+  // Someone talking: the clip in the fixtures where the sound jumps twice that quickly.
+  const talk = decodeWav(readFileSync(fileURLToPath(new URL('../../../../fixtures/notes/talk.wav', import.meta.url))));
+  const got = attacks(talk.channels[0]!, 512, talk.sampleRate), gaps = got.slice(1).map((t, i) => t - got[i]!);
+  assert.ok(got.length > 10, `${got.length} attacks`);
+  assert.ok(Math.min(...gaps) >= 0.03, `two attacks ${(1000 * Math.min(...gaps)).toFixed(0)} ms apart`);
 });

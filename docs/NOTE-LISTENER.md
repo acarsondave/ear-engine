@@ -15,7 +15,7 @@ Feed every sample, in order, in blocks of any size. Call `reset()` if the microp
 ## How it decides
 1. **A plucked note.** `AttackDetector` finds the moment the sound jumps in some part of the spectrum, even under strings that still ring. The note is named when 6 pitch frames in a row (about 70 ms) agree, and only if its own partials did not shrink at that moment. The same note again must have grown by 3 dB, or it is the old one ringing on. A metronome's click or a knock within 70 ms of the pluck is a second jump; the note started at the one where it grew most.
 2. **A note without a pluck** (hammer-on, pull-off, slide, bend). The pitch must hold for 0.15 s and must have grown by 3 dB. A bend does not grow, so it is known by a pitch that glided there from the last note.
-3. **How loud is loud enough** follows the room. A fixed level throws away quiet playing.
+3. **How loud is loud enough** follows the room. A fixed level throws away quiet playing. This is `followRoom`, an option of `PitchTracker` that is off there by default.
 4. **Two strings ringing together** can look like one low note nobody played. Such a note has no partials of its own, which is how it is caught. Not every time: see Limits.
 
 Why it is built this way, and what was tried and dropped, is in [DECISIONS.md](DECISIONS.md).
@@ -34,6 +34,8 @@ GuitarSet, players 03 to 05, 18 solos, 1369 notes. Players 00 to 02 were used to
 | TV, 10 dB under the guitar | 55.7% | 4.5 | **59.8%** | 2.1 |
 
 A note that repeats the one before it: 61.4% heard with steady pitch, 86.7% with `NoteListener`. Delay, as recorded: median 154 ms and 108 ms; one in ten takes longer than 202 ms and 152 ms. Counting only reports that arrive within 0.25 s of the pluck: 70.6% and 82.9% heard.
+
+**Most of the gain on a quiet microphone comes from `followRoom`**, which steady pitch can use too. On players 00 to 02 it hears 4.0% of the notes, 45.3% with `followRoom: true`, and `NoteListener` 54.7% (wrong per 100: 0.2, 2.9 and 2.3).
 
 **As a drill would use it.** The solos replayed as riffs: each step waits for its note, is marked wrong if another note comes first, and is given up on 0.1 s after the next note starts. Right steps go from 964 to 1,088 of 1,369, marked wrong from 52 to 84, missed from 353 to 197. Don't wait longer than that: at 0.2 s the next note is taken for a wrong answer to the last step, and only 28% and 26% of the steps come out right.
 
@@ -80,6 +82,8 @@ Neither table is a blind test. The solos were scored at five versions of the lis
 - **Strummed chords** are reported as single notes, 59 a minute on GuitarSet's strummed takes, and in 34% of those no string was sounding that note (steady pitch: 76 and 43%). Use `ChordVerifier` for chords, and don't read `NoteListener` while a chord is due.
 - **Speech** is reported as notes, 9 a minute. Don't count notes while the player is talking or a voice is playing from the speaker.
 - **Beeps and knocks.** A beep of 0.1 s or more can be a note: all of 48 at 880 Hz for 0.1 s (steady pitch: none), all of 48 at 440 Hz for 0.2 s (steady pitch: all). Ticks of 30 to 50 ms at 1000 and 1500 Hz were not. Of 36 knocks on the guitar's body 26 were (steady pitch: 24). All synthetic.
+- **A click just before a note.** 20 to 40 ms before the pluck, the note is heard but can be stamped at the click, 18 to 45 ms early. 10 ms before, 15 of 18 notes were heard, against all 18 without a click (synthetic).
+- **The second note of a fast run** can be missed on the low strings, when it is higher than the first and the first is damped as it is plucked: too little of the sound jumps (synthetic, 0.12 to 0.14 s apart).
 - **A microphone that changes its own level.** When the level jumped 2 to 8 times while a note rang, a third of the notes were reported again (synthetic). Turn automatic gain control off.
 - **The first 20 ms.** Of 36 notes plucked 10 ms after the first sample 3 were heard, from 20 ms on all of them (synthetic; steady pitch: all).
 - **Starting while a string rings.** In a quiet room the old note is reported in 1 to 2% of starts (steady pitch: 50 to 89%), with someone talking in 5 to 15% (44 to 58%). The price is that the next note can be missed if it comes too soon. Heard, steady pitch in brackets:
