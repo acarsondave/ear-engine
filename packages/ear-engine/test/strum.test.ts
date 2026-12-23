@@ -8,7 +8,7 @@ const G = [43, 47, 50, 55, 59, 67], E = [40, 47, 52, 56, 59, 64];
 /** `strings`: from the low E, null where the hand does not strike. An up-strum meets the high strings first. `spread`: seconds from string to string. */
 interface Strum { at: number; strings: (number | null)[]; gain?: number; up?: boolean; spread?: number }
 const TOP_THREE_OF_G: Strum['strings'] = [null, null, null, 55, 59, 67];
-/** A guitar: strings struck one after another, each ringing, and fading as it rings, until it is struck again. */
+/** A guitar: strings struck one after another, each ringing, and fading as it rings, until it is struck again, through a body that passes little over 2 kHz. */
 function guitar(sec: number, strums: Strum[], sr = SR): Float32Array {
   const x = new Float32Array(Math.round(sec * sr));
   for (let string = 0; string < 6; string++) {
@@ -21,8 +21,11 @@ function guitar(sec: number, strums: Strum[], sr = SR): Float32Array {
       for (let i = 0; i < tone.length && h.from + i < until; i++) x[h.from + i]! += h.gain * tone[i]! * Math.exp(-i / sr / 0.25);
     });
   }
+  const a = 1 - Math.exp((-2 * Math.PI * 1500) / sr);
+  for (let stage = 0; stage < 2; stage++) for (let i = 0, y = 0; i < x.length; i++) x[i] = y += a * (x[i]! - y);
   return x;
 }
+const peak = (x: Float32Array): number => x.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
 const hiss = (sec: number, amp = 0.0003, sr = SR): Float32Array => noise(sec, sr, amp, 3);
 /** Noise with most of its sound low down, more so the nearer `pole` is to 1. */
 function rumble(sec: number, pole: number, seed: number): Float32Array {
@@ -92,10 +95,22 @@ test('hears quiet playing after a knock 35 dB louder', () => {
   near(strums(x).filter((t) => t > 2), played);
 });
 
-test("the app's own click is not a strum, even far louder than the guitar, and does not move the strums around it", () => {
-  const at = [0.3, 0.8, 1.3, 1.8, 2.3], clickHz = [2600, 3900], quiet = playing().map((v) => v * 0.1);
-  assert.deepEqual(strums(mix(hiss(2.6), clicks(2.6, at, 0.45)), 512, { clickHz }), []);
-  near(strums(mix(quiet, clicks(2.6, at, 0.45)), 512, { clickHz }), strums(quiet), 0.01);
+const clickHz = [2600, 3900], BETWEEN = [0.3, 0.8, 1.3, 1.8, 2.3];
+
+test("the app's own click is not a strum, however quiet the room, also from a speaker that distorts or a microphone it overloads", () => {
+  const click = clicks(2.6, BETWEEN, 0.45);
+  for (const x of [click, click.map((v) => v + 0.03 * v * v + 0.03 * v * v * v), click.map((v) => Math.max(-0.4, Math.min(0.4, v)))]) assert.deepEqual(strums(mix(hiss(2.6, 0.00003), x), 512, { clickHz }), []);
+});
+
+test('a click 20 or 30 dB louder than the guitar hides no strum, right on it or around it', () => {
+  const x = playing();
+  for (const db of [20, 30]) for (const at of [PLAYED, BETWEEN]) near(strums(mix(x, clicks(2.6, at, (10 ** (db / 20) * peak(x)) / 2)), 512, { clickHz }), PLAYED, 0.025);
+});
+
+test("a pick's scrape is not taken for the click", () => {
+  const x = playing(), scrape = noise(0.008, SR, peak(x), 12);
+  for (const at of PLAYED) scrape.forEach((v, i) => { x[Math.round(at * SR) + i]! += v; });
+  near(strums(x, 512, { clickHz }), PLAYED);
 });
 
 test('samples that are not numbers do not stop it', () => {

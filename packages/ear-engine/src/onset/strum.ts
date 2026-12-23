@@ -5,7 +5,7 @@ export interface StrumDetectorOptions {
   sampleRate: number;
   /**
    * The tones of a sound the app plays itself while it listens, such as its metronome's click, Hz. What such a sound spills into the
-   * strings' range is left out. They must lie above 2.2 kHz. Default none.
+   * strings' range is left out. They must lie above 2.5 kHz. Default none.
    */
   clickHz?: number[];
 }
@@ -14,7 +14,7 @@ export interface StrumDetectorOptions {
 const FRAME_SEC = 0.032;
 /** The range compared, Hz: the strings' fundamentals and first overtones, under where a metronome's click can sit. */
 const LOW_HZ = 70;
-const HIGH_HZ = 2000;
+const HIGH_HZ = 1700;
 /** Levels are compared as log(1 + GAIN x level / the loudest lately): the further a sound lies under the playing, the less its changes count. */
 const GAIN = 18;
 /** The loudest lately falls by half in this time, seconds: soon enough that a knock on the phone does not hide the strums after it. */
@@ -25,8 +25,11 @@ const MIN_RISE = 0.5, OVER_USUAL = 3, USUAL_SEC = 1;
 const RIPPLE_SEC = 0.15;
 /** Two rises closer than this are one strum, seconds: a slow one gets louder string by string. */
 const SHORTEST_GAP_SEC = 0.1;
-/** A click reaches this far under its own tones, dB. */
-const CLICK_SPILL_DB = 20;
+/**
+ * A click spills into the range, more so the more a speaker or microphone distorts it, and as much above its tones as below. There, where a guitar has
+ * next to nothing, it is measured, and counted 3 dB up; but never as more than 14 dB under the tones, or a strum's own pick noise would hide the strum.
+ */
+const SPILL_MARGIN = 10 ** (3 / 20), SPILL_MOST = 10 ** (-14 / 20);
 /** The strum is where its rise passes this share of its top; SHIFT_SEC puts that about 5 ms after its first string. */
 const START_SHARE = 0.4, SHIFT_SEC = 0.034;
 /** Spectra before the first strum can be told from the start of the sound. */
@@ -38,7 +41,7 @@ const FIRST = 8;
  * - The scale follows the playing, so a quiet mic and a loud one give the same answer.
  * - A chord struck again while it still rings is found, where a detector of total level hears little change.
  * - It says when, not what: use `StrumListener` and the chord judges for the chord. Talking near the mic reads as strums.
- * - Any block size; the result does not depend on it. A strum is reported one frame (about 11 ms) after the top of its rise.
+ * - Any block size; the result does not depend on it. A strum is reported one spectrum (about 11 ms) after the top of its rise.
  */
 export class StrumDetector {
   private readonly size: number;
@@ -52,6 +55,8 @@ export class StrumDetector {
   private readonly lo: number;
   private readonly hi: number;
   private readonly clickBins: number[];
+  /** First and last bin of the mirror image of the range above the click's tones. */
+  private readonly above: [number, number];
   private readonly fade: number;
   private readonly usualFrames: number;
   private readonly rippleFade: number;
@@ -78,7 +83,9 @@ export class StrumDetector {
     const bin = (hz: number): number => Math.round((hz * this.size) / this.sr);
     this.lo = Math.max(1, bin(LOW_HZ));
     this.hi = bin(HIGH_HZ);
-    this.clickBins = (o.clickHz ?? []).map(bin).filter((k) => k + 2 < this.size / 2);
+    const tones = o.clickHz ?? [], ends = Math.min(...tones) + Math.max(...tones);
+    this.clickBins = tones.map(bin).filter((k) => k + 2 < this.size / 2);
+    this.above = tones.length ? [bin(ends - HIGH_HZ), Math.min(bin(ends - LOW_HZ), this.size / 2)] : [0, -1];
     this.fade = 0.5 ** (this.hop / this.sr / LOUDEST_HALVES_SEC);
     this.usualFrames = Math.round((USUAL_SEC * this.sr) / this.hop);
     this.rippleFade = Math.exp(-this.hop / this.sr / RIPPLE_SEC);
@@ -118,12 +125,14 @@ export class StrumDetector {
     im.fill(0);
     this.fft.transform(re, im);
     const level = (k: number): number => Math.hypot(re[k]!, im[k]!);
-    let sum = 0;
     for (let k = lo - 1; k <= hi + 1; k++) now[k] = level(k);
+    let click = 0, above = 0;
+    for (const c of this.clickBins) for (let k = c - 2; k <= c + 2; k++) click = Math.max(click, level(k));
+    for (let k = this.above[0]; k <= this.above[1]; k++) above = Math.max(above, level(k));
+    const spill = Math.min(SPILL_MARGIN * above, SPILL_MOST * click);
+    let sum = 0;
     for (let k = lo; k <= hi; k++) sum += now[k]! * now[k]!;
     this.loudest = Math.max(Math.sqrt(sum), this.loudest * this.fade);
-    let spill = 0;
-    for (const c of this.clickBins) for (let k = c - 2; k <= c + 2; k++) spill = Math.max(spill, level(k) * 10 ** (-CLICK_SPILL_DB / 20));
     const gain = GAIN / this.loudest;
     let rise = 0;
     // each bin against its neighbours too: noise that wanders from one to the next is not a rise
@@ -135,7 +144,7 @@ export class StrumDetector {
     this.frames++;
     rises.push(rise);
     if (rises.length > this.usualFrames + 2) rises.shift();
-    // The frame before this one is a strum when it tops its neighbours and stands out from the second before it.
+    // The rise before this one is a strum when it tops its neighbours and stands out from the second before it.
     const n = rises.length, t = n - 2, top = rises[t] ?? 0, ripple = this.ripple;
     this.ripple = Math.max(ripple, top) * this.rippleFade;
     if (this.frames - 2 < FIRST || top < rises[t - 1]! || top <= rises[t + 1]! || top <= ripple) return null;
