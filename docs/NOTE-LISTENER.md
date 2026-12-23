@@ -4,16 +4,16 @@ For riffs, scales and single-note songs: anything where one note is played at a 
 
 ```ts
 import { NoteListener } from 'ear-engine';
-const listener = new NoteListener({ sampleRate });
+const listener = new NoteListener({ sampleRate, clickHz: [2600, 3900] });
 listener.push(block, (note) => { /* note.midi, note.cents, note.at: seconds from the first sample fed */ });
 ```
 
-Feed every sample, in order, in blocks of any size. Call `reset()` if the microphone was off in between: it forgets what was ringing, and `note.at` counts from 0 again. `a4Hz` sets another tuning reference.
+Feed every sample, in order, in blocks of any size. Call `reset()` if the microphone was off in between: it forgets what was ringing, and `note.at` counts from 0 again. `a4Hz` sets another tuning reference. `clickHz` names the tones of a click the app plays itself, its metronome's for instance, so that it is not reported as a note and does not make a ringing string count again. They must be over 1400 Hz, or the constructor throws. Leave it out if the app plays no click.
 
 `note.at` is when the note was played, not when it is reported. The report comes about 0.11 s later, 0.3 s at most on the solos below. There, eight in ten `at` are between 27 ms before and 7 ms after the labelled start. Now and then two reports come in the wrong order (1 of 1,215), so sort by `at` if order matters.
 
 ## How it decides
-1. **A plucked note.** `AttackDetector` finds the moment the sound jumps in some part of the spectrum, even under strings that still ring. The note is named when 6 pitch frames in a row (about 70 ms) agree, and only if its own partials did not shrink at that moment. The same note again must have grown by 3 dB, or it is the old one ringing on. A metronome's click or a knock within 70 ms of the pluck is a second jump; the note started at the one where it grew most.
+1. **A plucked note.** `AttackDetector` finds the moment the sound jumps in some part of the spectrum, even under strings that still ring. The note is named when 6 pitch frames in a row (about 70 ms) agree, and only if its own partials did not shrink at that moment. The same note again must have grown by 3 dB, or it is the old one ringing on. A metronome's click or a knock close to the pluck is a second jump; the note started at the one where it grew most. A click named in `clickHz` spills into the strings' range. If it already sounds at the jump, the spill is measured just above its tones, where a guitar has next to nothing, and does not count as growth. A pitch made of nothing but those tones is not a note, and neither is one above the guitar's range (1400 Hz).
 2. **A note without a pluck** (hammer-on, pull-off, slide, bend). The pitch must hold for 0.15 s and must have grown by 3 dB. A bend does not grow, so it is known by a pitch that glided there from the last note.
 3. **How loud is loud enough** follows the room. A fixed level throws away quiet playing. This is `followRoom`, an option of `PitchTracker` that is off there by default.
 4. **Two strings ringing together** can look like one low note nobody played. Such a note has no partials of its own, which is how it is caught. Not every time: see Limits.
@@ -28,12 +28,12 @@ GuitarSet, players 03 to 05, 18 solos, 1369 notes. Players 00 to 02 were used to
 
 | | steady pitch: heard | wrong | NoteListener: heard | wrong |
 |---|---|---|---|---|
-| as recorded | 72.5% | 3.3 | **82.5%** | 4.7 |
-| quiet microphone | 21.3% | 0.8 | **81.1%** | 3.5 |
-| fan, 10 dB under the guitar | 61.8% | 1.1 | **67.6%** | 1.5 |
-| TV, 10 dB under the guitar | 55.7% | 4.5 | **59.8%** | 2.1 |
+| as recorded | 72.5% | 3.3 | **82.5%** | 4.8 |
+| quiet microphone | 21.3% | 0.8 | **81.2%** | 3.4 |
+| fan, 10 dB under the guitar | 61.8% | 1.1 | **67.7%** | 1.5 |
+| TV, 10 dB under the guitar | 55.7% | 4.5 | **59.8%** | 2.2 |
 
-A note that repeats the one before it: 61.4% heard with steady pitch, 86.7% with `NoteListener`. Delay, as recorded: median 154 ms and 108 ms; one in ten takes longer than 202 ms and 152 ms. Counting only reports that arrive within 0.25 s of the pluck: 70.6% and 82.9% heard.
+A note that repeats the one before it: 61.4% heard with steady pitch, 86.1% with `NoteListener`. Delay, as recorded: median 154 ms and 108 ms; one in ten takes longer than 202 ms and 152 ms. Counting only reports that arrive within 0.25 s of the pluck: 70.6% and 82.9% heard.
 
 **Most of the gain on a quiet microphone comes from `followRoom`**, which steady pitch can use too. On players 00 to 02 it hears 4.0% of the notes, 45.3% with `followRoom: true`, and `NoteListener` 54.7% (wrong per 100: 0.2, 2.9 and 2.3).
 
@@ -44,7 +44,7 @@ A note that repeats the one before it: 61.4% heard with steady pitch, 86.7% with
 The drill, metronome and 0.25 s figures come from scripts that are not in this repo.
 
 ### Electric guitar
-Guitar-TECHS, player P2. Close is the amplifier's microphone or the direct signal; room is a microphone on the player's head or one 1.5 m in front. No setting was chosen on these recordings, but some were chosen on scales by the same player, so another guitar may do a little worse. Scored with a script that is not in this repo.
+Guitar-TECHS, player P2. Close is the amplifier's microphone or the direct signal; room is a microphone on the player's head or one 1.5 m in front. No setting was chosen on these recordings as they are, but some were chosen on scales by the same player, and one, for a click that comes after the pluck, on the single notes with a click added. So another guitar may do a little worse. Scored with a script that is not in this repo.
 
 | | notes | steady pitch: heard | wrong | again | NoteListener: heard | wrong | again |
 |---|---|---|---|---|---|---|---|
@@ -64,25 +64,26 @@ Guitar-TECHS, player P2. Close is the amplifier's microphone or the direct signa
 | pinch harmonics, close | 220 | 77.7% | 31.8 | 0.5 | 72.3% | 39.1 | 0.0 |
 | pinch harmonics, room | 220 | 75.9% | 36.4 | 1.8 | 65.9% | 28.2 | 0.5 |
 
-Neither table is a blind test. The solos were scored at five versions of the listener and these recordings at four, and what they showed decided what to work on next. They showed that bends were being lost, for one; the rule for bends was then written and tuned on player P1.
+Neither table is a blind test. The solos were scored at seven versions of the listener and these recordings at five, the single notes at more, and what they showed decided what to work on next. They showed that bends were being lost, for one; the rule for bends was then written and tuned on player P1.
 
 ### Nobody playing
 13 people reading aloud, no guitar (Mini LibriSpeech, not used to choose any setting): 9.0 notes reported a minute, against 14.6 for steady pitch. With a fan behind the voice: 7.7 against 9.8. Same script, not in this repo.
 
 ## What got worse
-- **More wrong notes in clean recordings**: 3.3 to 4.7 per 100 on the solos, 0.7 to 2.2 on close single notes. It is not the same for everyone. Of the 18 solos 12 have more wrong notes, 3 fewer and 3 as many. One of them (`03_Rock3`, 15 down to 9) hides part of the rise: without it, 2.3 to 4.4. Player 04 went from 5 to 20 in 468 notes. All 18 have more notes heard.
+- **More wrong notes in clean recordings**: 3.3 to 4.8 per 100 on the solos, 0.7 to 2.2 on close single notes. It is not the same for everyone. Of the 18 solos 12 have more wrong notes, 3 fewer and 3 as many. One of them (`03_Rock3`, 15 down to 9) hides part of the rise: without it, 2.3 to 4.5. Player 04 went from 5 to 20 in 468 notes. All 18 have more notes heard.
 - **Bends**: fewer heard (78.3 to 73.7% close) and more wrong. Many of the wrong ones are in the sound but not in the labels: of the 72 notes reported in player P1's bends (direct signal) that no label backs, 64 were louder than either neighbouring semitone.
 - **Pinch harmonics**: 5 to 10 points fewer heard. **Harmonics**: more heard, and more wrong.
 - **A loud fan or TV next to an electric guitar**: 1.5 and 7 points fewer heard, for a third of the wrong notes or less.
-- **Work**: 19 ms of processor time per second of sound, about 2% of one core, against 11.5 ms for steady pitch (Node, on a busy server; no phone was measured).
+- **Work**: 18 ms of processor time per second of sound, about 2% of one core, against 11 ms for steady pitch (Node, on a busy server; no phone was measured).
 
 ## Limits
 - **One note at a time.** A note plucked under a louder string that keeps ringing is not heard.
 - **Strings an octave, a twelfth or two octaves apart** that ring together can still be reported as one low note nobody played.
-- **Strummed chords** are reported as single notes, 59 a minute on GuitarSet's strummed takes, and in 34% of those no string was sounding that note (steady pitch: 76 and 43%). Use `ChordVerifier` for chords, and don't read `NoteListener` while a chord is due.
+- **Strummed chords** are reported as single notes, 60 a minute on GuitarSet's strummed takes, and in 34% of those no string was sounding that note (steady pitch: 76 and 43%). Use `ChordVerifier` for chords, and don't read `NoteListener` while a chord is due.
 - **Speech** is reported as notes, 9 a minute. Don't count notes while the player is talking or a voice is playing from the speaker.
 - **Beeps and knocks.** A beep of 0.1 s or more can be a note: all of 48 at 880 Hz for 0.1 s (steady pitch: none), all of 48 at 440 Hz for 0.2 s (steady pitch: all). Ticks of 30 to 50 ms at 1000 and 1500 Hz were not. Of 36 knocks on the guitar's body 26 were (steady pitch: 24). All synthetic.
-- **A click just before a note.** 20 to 40 ms before the pluck, the note is heard but can be stamped at the click, 18 to 45 ms early. 10 ms before, 15 of 18 notes were heard, against all 18 without a click (synthetic).
+- **A click close to a note.** 15 to 40 ms before the pluck, the note can be stamped at the click, up to 45 ms early (synthetic). The same note played again is the one that gets lost. With a loud click on every note of the solos of players 00 to 02, 216 of 317 such repeats are heard when it falls on the pluck and 170 when it comes 40 ms after, against 234 without a click. In a room that echoes for 0.4 s it is 157 and 121. Naming the click hardly changes this.
+- **A click that a small speaker distorts**, while a high string rings (G#4 to D#5), is now and then reported as E6. That is the difference of its two tones, 1300 Hz (synthetic).
 - **The second note of a fast run** can be missed on the low strings, when it is higher than the first and the first is damped as it is plucked: too little of the sound jumps (synthetic, 0.12 to 0.14 s apart).
 - **A microphone that changes its own level.** When the level jumped 2 to 8 times while a note rang, a third of the notes were reported again (synthetic). Turn automatic gain control off.
 - **The first 20 ms.** Of 36 notes plucked 10 ms after the first sample 3 were heard, from 20 ms on all of them (synthetic; steady pitch: all).
