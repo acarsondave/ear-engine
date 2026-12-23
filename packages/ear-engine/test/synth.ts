@@ -22,6 +22,18 @@ export function noise(sec: number, sr: number, amp = 0.2, seed = 1): Float32Arra
   return x;
 }
 
+/** A plucked string by the level of each of its partials, dB: there in 2 ms, then fading to 1/e every `tau` seconds. */
+export function struck(hz: number, levels: number[], sec: number, sr: number, tau: number): Float32Array {
+  const x = new Float32Array(Math.round(sec * sr));
+  levels.forEach((level, k) => {
+    for (let i = 0; i < x.length; i++) {
+      const t = i / sr;
+      x[i]! += 0.2 * 10 ** (level / 20) * Math.min(1, t / 0.002) * Math.exp(-t / tau) * Math.sin(2 * Math.PI * hz * (k + 1) * t + k);
+    }
+  });
+  return x;
+}
+
 /** Karplus-Strong pluck. Actual pitch = sr / (round(sr/hz) - 0.5): the loop averages line[p] with the NEWER sample line[p+1], so the filter leads by half a sample (checked against integer-lag autocorrelation in the test). */
 export function pluck(hz: number, sec: number, sr: number, seed = 7, decay = 0.996): { x: Float32Array; actualHz: number } {
   const N = Math.round(sr / hz);

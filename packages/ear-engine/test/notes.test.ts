@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { NoteListener, decodeWav, midiToHz, resample, type HeardNote } from '../src/index.js';
-import { chunks, clickInRoom, concat, mix, noise, pluck, tone } from './synth.js';
+import { chunks, clickInRoom, concat, mix, noise, pluck, struck, tone } from './synth.js';
 
 // Real playing, a few seconds each: fixtures/notes/notes.json says where each clip comes from and what was played.
 const dir = fileURLToPath(new URL('../../../../fixtures/notes/', import.meta.url));
@@ -175,6 +175,13 @@ test('a soft note just before a louder one that shares its overtones does not ta
   }
 });
 
+test('a loud click in an echoing room 0.2 s after each note takes none of them', () => {
+  const x = resample(load('scale-room.wav'), CLIP_SR, SR), peak = x.reduce((m, v) => Math.max(m, Math.abs(v)), 0), click = clickInRoom(0.8, SR, 4 * peak);
+  const { notes } = clips.find((c) => c.file === 'scale-room.wav')!;
+  const got = hear(mix(x, ...notes.map(([at]) => late(click, at + 0.22))), SR, 512, new NoteListener({ sampleRate: SR, clickHz }));
+  assert.deepEqual(names(got), notes.map(([, midi]) => midi));
+});
+
 test('a click it cannot tell from a string is refused', () => {
   for (const hz of [[1000, 1500], [1400], [NaN]]) assert.throws(() => new NoteListener({ sampleRate: SR, clickHz: hz }), /clickHz must be over 1400 Hz/);
 });
@@ -190,6 +197,30 @@ test('two strings left ringing are not a third, low note', () => {
   const e = pluck(midiToHz(64), 1.6, SR, 5, 0.999).x, a = pluck(midiToHz(69), 1.2, SR, 9, 0.999).x;
   const got = names(hear(mix(room(2.2), late(e, 0.4), late(a, 0.8)), SR));
   assert.deepEqual(got, [64, 69]);
+});
+
+test('one string whose own partials are weak is not two higher ones', () => {
+  // Its 2nd and 3rd partials are 21 dB over the 1st, as on some strings of an acoustic: an octave and a twelfth up, alone, would sound much the same.
+  for (const midi of [57, 60, 64, 67]) {
+    const string = struck(midiToHz(midi), [-21, 0, 0, -21, -21, -6, -21, -12, -12, -21], 1.1, SR, 0.5);
+    assert.deepEqual(names(hear(mix(room(1.6), late(string, 0.4)), SR)), [midi], `note ${midi}`);
+  }
+});
+
+test('the thump of a pluck is not a note under the string', () => {
+  // The pick and the body of an acoustic: a low sound an octave, a twelfth or two octaves under the string, for the first 0.1 s.
+  for (const times of [2, 3, 4]) for (const midi of [57, 60, 64]) {
+    const string = struck(midiToHz(midi), [0, -6, -12, -14, -24], 1.1, SR, 0.5), thump = struck(midiToHz(midi) / times, [-3, -15], 0.8, SR, 0.05);
+    assert.deepEqual(names(hear(mix(room(1.6), late(string, 0.4), late(thump, 0.4)), SR)), [midi], `note ${midi}, thump ${times} times lower`);
+  }
+});
+
+test('says which note sounds now, also one that rang before it listened', () => {
+  const listener = new NoteListener({ sampleRate: SR }), a = pluck(midiToHz(57), 2.5, SR, 1, 0.999).x, told = hear(a.subarray(Math.round(1.2 * SR)), SR, 512, listener);
+  assert.deepEqual(names(told), []);
+  assert.equal(listener.sounding, 57);
+  hear(room(1.5), SR, 512, listener);
+  assert.equal(listener.sounding, null);
 });
 
 test('a note without an attack is heard once its pitch has held, and stamped where that began', () => {

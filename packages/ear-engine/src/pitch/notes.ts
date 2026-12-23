@@ -50,7 +50,7 @@ const CLAIM_SEC = 0.4;
 /** Attacks this close together are one note and something else: a metronome's click, a knock. The note started at the one where it grew most. */
 const TOGETHER_SEC = 0.07;
 /** Reads reach back this far: the oldest attack, the window before it, and half a pitch frame. */
-const KEEP_SEC = 0.48;
+const KEEP_SEC = 0.6;
 /** A partial this close to one of the click's tones, Hz, can't be told from it. */
 const CLICK_NEAR_HZ = 80;
 /** A pitch is the click's when its other partials all have less than this share of the power of the click's tones. A speaker that distorts makes some. */
@@ -70,6 +70,14 @@ const ATTACK_SEC = 0.02, CLICK_STARTED = 0.5;
 const SHARED: readonly (readonly [number, number])[] = [[2, 2], [3, 3], [2, 3], [3, 4], [4, 4], [4, 5], [3, 5], [2, 5], [5, 6], [4, 6], [4, 7], [5, 7], [5, 8], [3, 8], [6, 8]];
 /** How far under the loudest partial its own must all be, dB: for one real note, and for two. */
 const NO_OWN_ONE_DB = -20, NO_OWN_TWO_DB = -17;
+/** One string can have weak partials there too. They came with its pluck, so they grew by more than this, dB: then it is no pair, unless it is the app's click. */
+const OWN_GREW_DB = 15;
+/**
+ * The pick and the body of an acoustic thump at the pluck. With a room's echo that can pass for a note up to this many times lower than the
+ * string for its first 0.1 s. The thump only reaches such a note's first two partials: while the others are all this far under the string's, dB,
+ * the note is in doubt and not named yet, but no longer than this after its attack: a string can sound like that too, and waiting costs notes.
+ */
+const THUMP_TIMES = 6, THUMP_DB = -30, THUMP_SEC = 0.2;
 
 const db = (power: number) => 10 * Math.log10(power);
 const hann = (n: number) => Float64Array.from({ length: n }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n));
@@ -156,6 +164,11 @@ export class NoteListener {
     this.riseWindow = hann(Math.round(RISE_SEC * o.sampleRate));
     this.attackWindow = hann(Math.round(ATTACK_SEC * o.sampleRate));
     this.partialsWindow = hann(Math.round(PARTIALS_SEC * o.sampleRate));
+  }
+
+  /** The note sounding now, MIDI, whether it was just played or still rings; null when there is none. */
+  get sounding(): number | null {
+    return this.on?.midi ?? null;
   }
 
   /** Forget everything heard; time starts again at 0. */
@@ -263,16 +276,16 @@ export class NoteListener {
     struck.sure = confidence >= STRUCK_CONFIDENCE ? struck.sure + 1 : 0;
     if (struck.sure < STRUCK_FRAMES) return null;
     const heard = agreed(this.pitches.slice(-STRUCK_FRAMES), STRUCK_FRAMES, STRUCK_CENTS);
-    if (heard === null || this.isClick(heard)) return null;
-    const { at, pitch, rise, needs } = this.grewMost(heard, time), note = this.named(pitch, at);
+    if (heard === null || this.isClick(heard) || (time < struck.at + THUMP_SEC && this.inDoubt(heard))) return null;
+    const { at, pitch, rise, needs } = this.grewMost(heard), note = this.named(pitch, at);
     if (!note || rise < (note.midi === this.ringing ? NEW_DB : needs)) return null;
     this.claim();
     return note;
   }
 
   /** Where `pitch` grew most: at the last attack or one close to it, or if it did not grow there at an earlier one. A click may come before the note is named. */
-  private grewMost(pitch: number, time: number): Growth {
-    const starts = this.unclaimed.filter(({ at }) => time - at <= CLAIM_SEC), last = starts[starts.length - 1]!.at;
+  private grewMost(pitch: number): Growth {
+    const starts = this.unclaimed, last = starts[starts.length - 1]!.at;
     const among = (some: Start[]): Growth => some.map((start) => this.growth(pitch, start)).reduce(most);
     const close = among(starts.filter(({ at }) => last - at < TOGETHER_SEC));
     return close.rise < NEW_DB ? among(starts) : close;
@@ -342,15 +355,32 @@ export class NoteListener {
 
   /** The notes really ringing when `pitch` is only the period they share, else null. */
   private realNotes(pitch: number, at: number): number[] | null {
-    const hz = midiToHz(pitch, this.a4), start = Math.round((at + 0.01) * this.sr), partials: number[] = [0];
-    for (let h = 1; h <= 10 && hz * h < 6000; h++) partials.push(this.power(start, this.partialsWindow, hz * h));
-    const top = Math.max(...partials) + 1e-12;
+    const hz = midiToHz(pitch, this.a4), partials = this.partialsOf(hz, Math.round((at + 0.01) * this.sr)), top = Math.max(...partials) + 1e-12;
     for (const [a, b] of SHARED) {
       if (!(partials[a]! > top * AUDIBLE_PAIR && partials[b]! > top * AUDIBLE_PAIR)) continue;
-      const own = Math.max(...partials.filter((_, h) => h % a && h % b)) + 1e-12;
-      if (db(own / top) < (a === b ? NO_OWN_ONE_DB : NO_OWN_TWO_DB)) return (a === b ? [a] : [a, b]).map((h) => pitch + 12 * Math.log2(h));
+      const own = partials.reduce((best, p, h) => (h % a && h % b && p > partials[best]! ? h : best), 1), power = partials[own]! + 1e-12;
+      if (db(power / top) >= (a === b ? NO_OWN_ONE_DB : NO_OWN_TWO_DB)) continue;
+      if (a === b) return [pitch + 12 * Math.log2(a)];
+      const old = this.power(Math.round((at - 0.005) * this.sr) - this.partialsWindow.length, this.partialsWindow, hz * own), click = this.nearClick(hz * a) && this.nearClick(hz * b);
+      if (click || db(power / (old + top * 1e-4)) <= OWN_GREW_DB) return [a, b].map((h) => pitch + 12 * Math.log2(h));
     }
     return null;
+  }
+
+  /** Whether `pitch` may be no more than the thump under a string plucked higher up: see `THUMP_TIMES`. */
+  private inDoubt(pitch: number): boolean {
+    const partials = this.partialsOf(midiToHz(pitch, this.a4), this.fed - this.partialsWindow.length), top = Math.max(...partials);
+    for (let times = 2; times <= THUMP_TIMES; times++) {
+      if (partials[times]! > top * AUDIBLE_PAIR && partials.every((p, h) => h < 3 || h % times === 0 || p < top * 10 ** (THUMP_DB / 10))) return true;
+    }
+    return false;
+  }
+
+  /** The power of the first ten partials of `hz`, from index 1, in the audio from sample `start`. */
+  private partialsOf(hz: number, start: number): number[] {
+    const partials = [0];
+    for (let h = 1; h <= 10 && hz * h < 6000; h++) partials.push(this.power(start, this.partialsWindow, hz * h));
+    return partials;
   }
 
   /** Power at `hz` in one window of the audio from sample `start` (Goertzel's algorithm); 0 before the first sample. */
