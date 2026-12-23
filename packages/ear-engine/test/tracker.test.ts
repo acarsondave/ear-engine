@@ -8,13 +8,13 @@ const SR = 44100;
 const cents = (hz: number, ref: number) => 1200 * Math.log2(hz / ref);
 
 /** Harmonic pluck-like tone, optionally with a weak fundamental. */
-function harm(hz: number, sec: number, { weakF0 = false, noiseAmp = 0, seed = 1 } = {}): Float32Array {
+function harm(hz: number, sec: number, { weakF0 = false, noiseAmp = 0, seed = 1, sr = SR } = {}): Float32Array {
   const r = lcg(seed);
-  const n = Math.floor(SR * sec);
+  const n = Math.floor(sr * sec);
   const x = new Float32Array(n);
-  for (let h = 1; h <= 8; h++) {
+  for (let h = 1; h <= 8 && h * hz < sr / 2; h++) {
     const amp = (1 / h ** 1.2) * (h === 1 && weakF0 ? 0.15 : 1);
-    for (let i = 0; i < n; i++) x[i]! += amp * Math.sin((2 * Math.PI * hz * h * i) / SR + h * 1.7) * Math.exp((-(1 + h * 0.5) * i) / SR);
+    for (let i = 0; i < n; i++) x[i]! += amp * Math.sin((2 * Math.PI * hz * h * i) / sr + h * 1.7) * Math.exp((-(1 + h * 0.5) * i) / sr);
   }
   let pk = 0;
   for (const v of x) pk = Math.max(pk, Math.abs(v));
@@ -104,6 +104,47 @@ test('constructor rejects a frame too small for minHz, and reset() restarts fram
   t.reset();
   const b = t.pushCollect(harm(220, 0.3));
   assert.deepEqual(b.map((f) => f.hz), a.map((f) => f.hz));
+});
+
+test('the level of the room rises by about 1 dB a second when the room gets louder, and reset forgets it', () => {
+  const t = new PitchTracker({ sampleRate: SR, followRoom: true }), db = () => 20 * Math.log10(t.roomRms);
+  t.push(noise(1, SR, 0.001, 3), () => {});
+  const quiet = db();
+  t.push(noise(5, SR, 0.1, 4), () => {});
+  assert.ok(db() - quiet > 4 && db() - quiet < 7, `rose ${(db() - quiet).toFixed(1)} dB in 5 s`);
+  t.reset();
+  assert.equal(t.roomRms, 0);
+});
+
+test('a caller that sets only the frame size in samples keeps the hop of 512', () => {
+  const t = new PitchTracker({ sampleRate: SR, frameSize: 4096 });
+  assert.deepEqual([t.frameSize, t.hop], [4096, 512]);
+});
+
+test('one broken sample (NaN, infinity) in the first frame does not end the telling of silence from sound', () => {
+  // The level of the room is learnt from every frame, and starts with the first.
+  const x = noise(0.4, SR, 0.002, 3), after = (y: Float32Array) => new PitchTracker({ sampleRate: SR, followRoom: true }).pushCollect(y).slice(8).map((f) => f.abstain);
+  assert.ok(after(x).every((why) => why === 'silence'));
+  for (const bad of [NaN, Infinity]) assert.deepEqual(after(x.map((v, i) => (i === 1000 ? bad : v))), after(x), String(bad));
+});
+
+test('the presets work at every rate a mic can run at, over the same stretch of time', () => {
+  for (const sr of [8000, 16000, 22050, 32000, 44100, 48000, 88200, 96000, 176400, 192000]) {
+    for (const [name, preset, notes] of [['guitar', TRACKER_PRESETS.guitar, [82.407, 329.63, 987.77]], ['voice', TRACKER_PRESETS.voice, [110, 440]]] as const) {
+      const t = new PitchTracker({ ...preset, sampleRate: sr });
+      const window = name === 'guitar' ? 43 : 21;
+      assert.ok(t.windowMs > window * 0.99 && t.windowMs < window * 1.6, `${name} at ${sr}: ${t.windowMs.toFixed(0)} ms window`);
+      for (const hz of notes) {
+        const fr = new PitchTracker({ ...preset, sampleRate: sr }).pushCollect(harm(hz, 0.6, { sr })).filter((f) => f.time > 0.15 && f.time < 0.5);
+        assert.ok(fr.length > 15 && fr.every((f) => f.hz !== null && Math.abs(cents(f.hz, hz)) < 10), `${name} at ${sr}: ${hz} Hz read ${fr.map((f) => f.hz?.toFixed(1)).slice(0, 4)}`);
+      }
+    }
+  }
+  // The rates everything was measured at keep the sizes it was measured with.
+  for (const sampleRate of [44100, 48000]) {
+    const g = new PitchTracker({ ...TRACKER_PRESETS.guitar, sampleRate }), v = new PitchTracker({ ...TRACKER_PRESETS.voice, sampleRate });
+    assert.deepEqual([g.frameSize, g.hop, v.frameSize, v.hop], [2048, 512, 1024, 256]);
+  }
 });
 
 test('core entry is browser-safe: no node: imports or Buffer/process/fs in files reachable from index', () => {

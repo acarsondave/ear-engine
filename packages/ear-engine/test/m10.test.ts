@@ -112,6 +112,20 @@ test('onsetStrength: flux stays under its threshold on a steady noise floor and 
   assert.ok(reads.some((r) => r.t >= 1.5 && r.t < 1.6 && r.over), 'a crossing within 0.1 s of the pluck');
 });
 
+test('one broken sample (NaN, infinity) changes nothing about the strums after it', () => {
+  const sr = 44100;
+  const strum = (seed: number) => mix(pluck(146.83, 1, sr, seed).x, pluck(220, 1, sr, seed + 1).x, pluck(293.66, 1, sr, seed + 2).x);
+  const x = concat(noise(1, sr, 0.003, 5), strum(3), strum(7), strum(11));
+  const onsets = (y: Float32Array): string[] => {
+    const L = new StrumListener({ sampleRate: sr }), out = new Set<string>();
+    for (const c of chunks(y, 512)) for (const e of L.push(c)) out.add(e.onsetTime.toFixed(3));
+    return [...out];
+  };
+  const want = onsets(x);
+  assert.ok(want.length >= 3);
+  for (const bad of [NaN, Infinity, -Infinity]) assert.deepEqual(onsets(x.map((v, i) => (i === 1000 ? bad : v))), want, String(bad));
+});
+
 test('takeOnsetPeak: one read per long block sees the peak that per-frame reads see, then starts over', () => {
   const sr = 16000;
   const audio = concat(noise(1.5, sr, 0.003, 5), mix(pluck(146.83, 1, sr, 3).x, pluck(220, 1, sr, 4).x, pluck(293.66, 1, sr, 5).x));
