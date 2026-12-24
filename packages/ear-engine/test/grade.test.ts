@@ -17,6 +17,11 @@ test('an unsure accept, or two silent strings, is partial', () => {
   assert.equal(gradeStrum(v('accept', 'ok', 0.9, [1, 0, 0, 1, 1])), 'partial');
 });
 
+test('a string that should be silent but rang makes a sure accept partial', () => {
+  const ringing = [{ string: 0, midi: 40, kind: 'extra' as const, confidence: 0.9 }];
+  assert.equal(gradeStrum({ ...v('accept', 'ok', 0.9, [1, 1, 1, 1, 1]), ringing }), 'partial');
+});
+
 test('a silent string is close while every note still sounds', () => {
   assert.equal(gradeStrum(v('partial', 'strings-missing', 0.8, [1, 1, 0, 1, 0])), 'close');
   assert.equal(gradeStrum({ ...v('partial', 'strings-missing', 0.8, [1, 1, 0, 1, 0]), contested: true }), null);
