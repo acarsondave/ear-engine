@@ -82,6 +82,36 @@ test('the same string again, softer each time, is one steady answer', () => {
   for (const s of v) assert.ok(Math.abs(cents(s.hz, A2)) < 3, `${s.hz} at ${s.time}`);
 });
 
+test('a string plucked, damped and plucked again is heard to the end of every pluck, and a peg turned in the last one shows', () => {
+  for (const gap of [0.2, 0.4, 0.7, 1, 1.4, 1.7]) {
+    const pluck = (peg?: (t: number) => number) => {
+      const x = string(A2, { sec: 1.6, peg });
+      for (let i = 0; i < 2400; i++) x[x.length - 1 - i]! *= i / 2400;
+      return x;
+    };
+    const parts: Float32Array[] = [wait(0.3)];
+    for (let i = 0; i < 5; i++) parts.push(pluck(), wait(gap));
+    const f = run(mix(concat(...parts, pluck((t) => 25 * Math.min(1, Math.max(0, t - 0.5) / 0.4))), noise(0.3 + 6 * 1.6 + 5 * gap, SR, 0.0005)));
+    for (let i = 0; i < 6; i++) {
+      const on = 0.3 + i * (1.6 + gap), ring = between(f, on + 0.15, on + 1.5);
+      assert.ok(heard(ring).length > 0.95 * ring.length, `${gap} s apart, pluck ${i + 1}: ${heard(ring).length} of ${ring.length} frames`);
+    }
+    const last = heard(f).at(-1)!;
+    assert.ok(Math.abs(cents(last.hz, A2) - 25) < 3, `${gap} s apart: turned 25 cents sharp, read ${cents(last.hz, A2)}`);
+  }
+});
+
+test('a string that starts out of complete silence is heard, also straight after its neighbour', () => {
+  // A gated microphone cuts the start of the pluck off and opens with a click, the brightest sound of all. A plain string,
+  // so that nothing but its level gives the pluck away.
+  for (let i = 0; i < 5; i++) for (const late of [0, 0.004, 0.008]) {
+    const one = OPEN[i]!, two = OPEN[i + 1]!, x = string(two, { sec: 1, levels: LEVELS.slice(0, 4) }).subarray(480);
+    for (let k = 0; k < 48; k++) x[k]! += 0.3 * Math.sin((2 * Math.PI * k) / 24);
+    const v = heard(between(run(concat(wait(0.3), string(one, { sec: 1 }), wait(0.35 + late), x)), 1.8, 2.6));
+    assert.ok(v.length > 70 && v.every((f) => Math.abs(cents(f.hz, two)) < 3), `${two} Hz after ${one} Hz: ${v.length} frames, ${v[0]?.hz}`);
+  }
+});
+
 test('the next string is named over the one still ringing, and nothing else is', () => {
   for (let i = 0; i < 5; i++) for (const gain of [0.1, 0.04]) {
     const one = OPEN[i]!, two = OPEN[i + 1]!, f = run(mix(concat(wait(0.3), string(one, { sec: 3 })), concat(wait(1.8), string(two, { sec: 1.5, gain }))));
@@ -105,13 +135,22 @@ test('a quiet guitar is heard: 60 dB under full scale, over a quiet room', () =>
   }
 });
 
-test('mains hum is not a string, and a string plucked in it is', () => {
+test('mains hum is not a string, a string plucked in it is, and so is one at the same pitch', () => {
   for (const mains of [50, 60]) {
-    const hum = new Float32Array(3 * SR);
-    for (let i = Math.round(0.2 * SR); i < hum.length; i++) [1, 0.8, 0.9, 0.4, 0.6, 0, 0.3].forEach((g, k) => { hum[i]! += 0.003 * g * Math.sin((2 * Math.PI * mains * (k + 1) * i) / SR + k * k); });
-    assert.equal(heard(run(hum)).length, 0, `${mains} Hz hum was named`);
-    const v = heard(run(mix(hum, concat(wait(1.5), string(G3, { sec: 1.5 })))));
-    assert.ok(v.length > 60 && v.every((f) => Math.abs(cents(f.hz, G3)) < 5), `G3 in ${mains} Hz hum`);
+    const hum = (from: number) => {
+      const x = new Float32Array(4 * SR);
+      for (let i = Math.round(from * SR); i < x.length; i++) [1, 0.8, 0.9, 0.4, 0.6, 0, 0.3].forEach((g, k) => { x[i]! += 0.003 * g * Math.sin((2 * Math.PI * mains * (k + 1) * i) / SR + k * k); });
+      return x;
+    };
+    assert.equal(heard(run(hum(0))).length, 0, `${mains} Hz hum was named`);
+    // Switched on it starts like a pluck, but it never fades.
+    assert.equal(heard(between(run(hum(0.3)), 1.6, 4)).length, 0, `${mains} Hz hum was kept`);
+    const v = heard(between(run(mix(hum(0), concat(wait(1.5), string(G3, { sec: 2 })))), 1.6, 3.4));
+    assert.ok(v.length > 100 && v.every((f) => Math.abs(cents(f.hz, G3)) < 5), `G3 in ${mains} Hz hum`);
+  }
+  for (const hz of [60, 100, 120]) {
+    const v = heard(run(concat(wait(0.3), string(hz))));
+    assert.ok(v.length > 200 && v[0]!.time < 0.45 && v.slice(8).every((f) => Math.abs(cents(f.hz, hz)) < 3), `a string at ${hz} Hz: ${v.length} frames from ${v[0]?.time}`);
   }
 });
 

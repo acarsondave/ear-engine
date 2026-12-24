@@ -36,7 +36,7 @@ string.push(block, (f) => { /* the same frames as PitchTracker, reused too */ })
 
 `PitchTracker` asks every window afresh what repeats in it. As a string dies away its partials go one by one and that answer moves
 with them, by a few cents or by a twelfth. `StringTracker` names the string at the pluck and then follows its partials, so the
-reading stays with the string until it has rung out. Use it for one plucked string at a time, not for voice or running notes.
+reading stays with the string for as long as it can be heard. Use it for one plucked string at a time, not for voice or running notes.
 How it was measured: `docs/DECISIONS.md`, "Following one string".
 
 ## Notes, strums and chords

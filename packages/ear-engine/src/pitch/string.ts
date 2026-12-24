@@ -30,7 +30,9 @@ const AS_LOUD = 10 ** -1.8, FORGET = 2;
 /** How far a partial may sit from its place, cents, to be the string's: at first and once followed. */
 const FIT = 38, FOLLOW = 32;
 /** Share of what was heard that one string must explain to be named, and to be kept against another. */
-const NAME = 0.62;
+const NAME = 0.62, BEAT = 0.12;
+/** The followed string explains less than this of what is heard: it is gone, and what is heard is another. */
+const GONE = 0.3;
 /** How far under the loudest partial of the last plucks another string's may be, dB. Softer, it is an open string humming along. */
 const NEAR = 20;
 /** A pluck this many times the power of what was followed starts from nothing: that was the room, or a string long gone. */
@@ -48,8 +50,11 @@ const CLEAR = 0.8, CLEAR_PARTIALS = 3, DOUBTFUL = 6;
 const RISEN = 5, RISEN_OVER = 6, RISE = 12;
 /** How long after a pluck its own rise is still in the last 0.1 s of spectra, seconds. */
 const RISING_SEC = 0.25;
-/** Mains hum has perfect partials too, but it never fades: this close to it, cents, a string has first to have lost this much, dB. */
-const MAINS = [60, 100, 120], MAINS_NEAR = 16, FADED = 1.5;
+/**
+ * Mains hum has perfect partials too, but it never fades. This close to it, cents, a sound nobody plucked has first to have
+ * lost this share of its power, and a plucked one is let go if it has not by then, seconds: that was hum being switched on.
+ */
+const MAINS = [60, 100, 120], MAINS_NEAR = 16, FADED = 0.3, FADED_SEC = 1;
 /** Frames in a row another string must be heard before it takes over with no pluck. */
 const TAKEOVER = 7;
 /** The same when nothing is followed: a string already ringing when the tuner opens is worth a wait, a tune on the TV is not. */
@@ -70,6 +75,7 @@ const UNSURE = 12;
 const SURE = 4;
 
 const cents = (ratio: number) => 1200 * Math.log2(ratio);
+const mains = (hz: number) => MAINS.some((m) => Math.abs(cents(hz / m)) < MAINS_NEAR);
 
 /**
  * The pitch of one plucked string for as long as it rings: a tuner's ear.
@@ -134,8 +140,9 @@ export class StringTracker {
   private loudest = -200;
   /** The loudest partial this pluck has had, dB. */
   private loud = -200;
-  /** The loudest peak heard since the last pluck, dB. */
-  private crest = -200;
+  /** The most power there was since the last pluck, four hops of it, and whether a good part of that has gone. */
+  private crest = 0;
+  private faded = false;
 
   /** The string being followed: the pitch its state is measured from, 0 when there is none. */
   private ref = 0;
@@ -207,7 +214,8 @@ export class StringTracker {
     this.lineAt = this.phase = this.sinceHop = this.samples = this.frames = this.ref = this.wasStruck = 0;
     this.since = 60;
     this.quiet = this.rival = this.rivalHz = this.mess = this.struck = 0;
-    this.loud = this.loudest = this.crest = -200;
+    this.loud = this.loudest = -200;
+    this.crest = 0;
   }
 
   /** Feed samples of any length; `onFrame` is called once a hop. The frame object is REUSED between calls. */
@@ -256,17 +264,25 @@ export class StringTracker {
     const dt = hop / this.fs;
     // Over two hops and against the loudest just before: one hop is shorter than a low E's cycle, so its level wobbles as
     // the string rings, and a wobble taken for a pluck throws away the window and lets the string be renamed.
+    // Nor is the sound that was already there when the microphone opened.
     // Of the slope, not the signal: a pluck is bright, while a knock on the body or a rumbling room is all bass.
-    let e = 0;
-    for (let i = size - 2 * hop; i < size; i++) e += (buf[i]! - buf[i - 1]!) ** 2;
+    let e = 0, now = 0;
+    for (let i = size - 2 * hop; i < size; i++) {
+      e += (buf[i]! - buf[i - 1]!) ** 2;
+      now += buf[i]! ** 2;
+    }
     e /= 2 * hop;
     let high = 0;
     for (let i = 0; i < Math.min(this.frames, powers.length); i++) high = Math.max(high, powers[i]!);
-    const pluck = this.frames > 0 && this.out.rms > FLOOR_RMS && e > PLUCK * high && this.since > REPLUCK_SEC && (this.ref === 0 || e > AS_LOUD * this.struck);
+    const pluck = this.frames > powers.length && now > 2 * hop * FLOOR_RMS ** 2 && e > PLUCK * high && this.since > REPLUCK_SEC && (this.ref === 0 || e > AS_LOUD * this.struck);
     if (pluck) this.wasStruck = this.struck;
     this.struck = Math.max(this.struck * 10 ** ((-FORGET * dt) / 10), this.since < 0.2 || pluck ? e : 0);
     powers[this.frames++ % powers.length] = e;
     if (pluck) this.begin(this.past[(this.frames + 6) % 10]!, 0);
+    let bright = 0;
+    for (let i = 1; i <= 4; i++) bright += powers[(this.frames + powers.length - i) % powers.length]!;
+    this.crest = Math.max(this.crest, bright);
+    this.faded = bright < (1 - FADED) * this.crest;
     this.since = Math.min(this.since + dt, 60);
     this.loudest -= FORGET * dt;
 
@@ -305,10 +321,23 @@ export class StringTracker {
   private begin(before: Float64Array, since: number): void {
     this.before.set(before);
     this.since = since;
-    this.loud = this.crest = -200;
+    this.loud = -200;
+    this.crest = 0;
     this.level.fill(-200);
     this.jitter.fill(0);
     this.lean.fill(0);
+    // Every partial rings again, so none is less known than on the first pluck. Left to grow through each pause, the doubt
+    // would outlast the start of the next pluck and silence the rest of it.
+    this.doubt();
+  }
+
+  /** What is known of a string just plucked: its pitch to 30 cents, its stretch, and each partial's own offset to 3. */
+  private doubt(): void {
+    const { P, n } = this;
+    P.fill(0);
+    P[0] = 30 ** 2;
+    P[n + 1] = 0.15 ** 2;
+    for (let i = 2; i < n; i++) P[i * n + i] = 3 ** 2;
   }
 
   /** Nothing to follow this frame: after a while the string is forgotten, so the next sound is named afresh. */
@@ -398,6 +427,15 @@ export class StringTracker {
   /** Name the string: at a pluck the one that explains the sound best, later only another string that stays. */
   private name(): void {
     const { pHz, pSay, peaks } = this;
+    // First, and whatever the string explains: an octave above it hides among its partials.
+    if (this.ref !== 0 && this.since > RISING_SEC && this.joined()) this.begin(this.past[(this.frames + 1) % 10]!, WINDOW_SEC);
+    if (this.ref !== 0 && this.since > FADED_SEC && !this.faded && mains(this.ref)) this.ref = 0;
+    const now = this.ref * 2 ** (this.s[0]! / 1200), still = this.ref === 0 ? 0 : this.explains(now);
+    // Another string must explain BEAT more, and none can explain more than all of it.
+    if (still > 1 - BEAT) {
+      this.mess = this.rival = 0;
+      return;
+    }
     let best = 0, bestHz = 0, partials = 0;
     // Every loud peak as each of the string's first partials in turn.
     for (let i = 0; i < peaks; i++) {
@@ -409,12 +447,8 @@ export class StringTracker {
         if (v > best) { best = v; bestHz = hz; partials = this.matched; }
       }
     }
-    let top = -200;
-    for (let i = 0; i < peaks; i++) top = Math.max(top, this.pDb[i]!);
-    this.crest = Math.max(this.crest, top);
-    if (top > this.crest - FADED && MAINS.some((hz) => Math.abs(cents(bestHz / hz)) < MAINS_NEAR)) best = 0;
+    if (this.since > FRESH_SEC && !this.faded && mains(bestHz)) best = 0;
     if (this.ref === 0 && this.since > FRESH_SEC && this.frames > 10 && best >= NAME && this.risen(bestHz) >= RISEN) this.begin(this.past[(this.frames + 1) % 10]!, WINDOW_SEC);
-    else if (this.ref !== 0 && this.since > RISING_SEC && this.joined()) this.begin(this.past[(this.frames + 1) % 10]!, WINDOW_SEC);
     // Long after a pluck only something about as loud as a string can be one: the room has peaks of its own.
     if (this.since > FRESH_SEC && !this.strong(bestHz)) best = 0;
     if (best < NAME) {
@@ -430,14 +464,13 @@ export class StringTracker {
       if (this.rival >= (this.since < FRESH_SEC ? fresh : UNPLUCKED)) this.start(bestHz);
       return;
     }
-    const now = this.ref * 2 ** (this.s[0]! / 1200), off = Math.abs(cents(bestHz / now));
+    const off = Math.abs(cents(bestHz / now));
     if (off < FOLLOW - 7) { this.rival = 0; return; }
     // What is left of a dying string is one of its own partials, or one with the room's hum for company, which a lower
     // string would explain too. Neither is a new string without a pluck.
-    if (this.since > 0.25 && this.related(bestHz / now)) { this.rival = 0; return; }
+    if (this.since > 0.25 && still > GONE && this.related(bestHz / now)) { this.rival = 0; return; }
     if (!this.ownVoice(bestHz, now)) { this.rival = 0; return; }
-    const still = this.explains(now);
-    if (best < still + 0.12) { this.rival = 0; return; }
+    if (best < still + BEAT) { this.rival = 0; return; }
     if (this.rival > 0 && Math.abs(cents(bestHz / this.rivalHz)) < 40) this.rival++;
     else this.rival = 1;
     this.rivalHz = bestHz;
@@ -503,11 +536,8 @@ export class StringTracker {
     this.rival = 0;
     this.quiet = 0;
     this.s.fill(0);
-    this.P.fill(0);
-    this.P[0] = 30 ** 2;
     this.s[1] = 0.1;
-    this.P[this.n + 1] = 0.15 ** 2;
-    for (let i = 2; i < this.n; i++) this.P[i * this.n + i] = 3 ** 2;
+    this.doubt();
   }
 
   /** Fold this frame's partials into the string's pitch. Returns how sure it is, 0 when none was clear enough. */
