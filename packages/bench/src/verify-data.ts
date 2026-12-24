@@ -61,6 +61,6 @@ export function cachedEvidence(e: Excerpt, opts: Partial<StrumListenerOptions> =
 /** Fingerprint of the engine code that produces evidence and of the way it is stored, so cached evidence never outlives a change. */
 export function engineHash(): string {
   const h = createHash('sha1').update('typed arrays as bytes');
-  for (const f of ['salience.js', 'chroma.js', 'low-cut.js', 'listener.js']) h.update(readFileSync(new URL(`../../../ear-engine/dist/chords/${f}`, import.meta.url)));
+  for (const f of ['salience.js', 'chroma.js', 'low-cut.js', 'rise.js', 'listener.js']) h.update(readFileSync(new URL(`../../../ear-engine/dist/chords/${f}`, import.meta.url)));
   return h.digest('hex').slice(0, 8);
 }
