@@ -45,7 +45,10 @@ for (const e of chords.push(block)) if (e.type === 'verdict' && e.source === 'st
 ```
 
 `ChordVerifier` also judges a chord that rings on, about every 0.5 s, with `source: 'sustain'`. Counting those as strums counts one
-strum many times: filter as above, or turn them off with `sustainSec: 0`. It has no `clickHz`: a metronome it can hear is judged as
-strums, nearly always `reject`, so keep the click out of the microphone or ignore verdicts at the times of your own clicks.
+strum many times: filter as above, or turn them off with `sustainSec: 0`. One strum can still give more than one `strike` verdict.
+
+It has no `clickHz`: a metronome it can hear is judged as strums. In silence they come out as `reject`, but while the right chord
+still rings often as `accept`. Keep the click out of the microphone. Ignoring verdicts at the times of your own clicks also loses the
+strums played on the beat.
 
 How they were measured and where they fail: `docs/NOTE-LISTENER.md`, `docs/STRUM-DETECTOR.md`, and `docs/STRICTNESS-POLICY.md` for chords.
