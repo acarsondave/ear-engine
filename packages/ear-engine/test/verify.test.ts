@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ChordVerifier, GUITAR_SHAPES, targetFromName, voicingFromFrets, type VerifyEvent } from '../src/index.js';
+import { ChordVerifier, DEFAULT_VERIFY, GUITAR_SHAPES, targetFromName, voicingFromFrets, type VerifyEvent } from '../src/index.js';
 import { chunks, concat, lcg, mix, noise, pluck } from './synth.js';
 
 const SR = 44100;
@@ -221,4 +221,34 @@ test('verify: a strum cut short is judged by how much of it was heard, not by wh
   };
   assert.equal(stopped('D'), 'unclear');
   assert.equal(stopped('Dm', [50]), 'unclear');
+});
+
+test('verify: with other checkpoints, how much of the strum was heard decides what a doubted string does', () => {
+  const last = (checkpoints: number[], kind: 'soft' | 'hard', cutAt = 1.2) => {
+    const v = new ChordVerifier({ sampleRate: SR, target: targetFromName('D'), checkpoints, sustainSec: 0 });
+    // A string veto that always doubts one string: a little (wait for a longer window) or enough to object.
+    const suspects = [{ string: 0, midi: 50, kind: 'wrong-note', confidence: kind === 'hard' ? 1 : DEFAULT_VERIFY.vetoWrongAt * DEFAULT_VERIFY.deferFrac }];
+    (v as unknown as { veto: unknown }).veto = { analyze: () => ({ strings: [], suspects }), moved: () => [] };
+    const x = concat(lead(0.4), strum('D', cutAt).subarray(0, cutAt * SR), strum('D', 1.2));
+    const e = verdicts([...[...chunks(x, 1024)].flatMap((c) => v.push(c)), ...v.flush()])[0];
+    return `${e?.verdict} at ${e?.checkpoint}`;
+  };
+  // A little doubt passes once 0.28 s was heard. A list that ends sooner never hears enough.
+  assert.equal(last([0.12, 0.19, 0.28], 'soft'), 'accept at 2');
+  assert.equal(last([0.12, 0.28], 'soft'), 'accept at 1');
+  assert.equal(last([0.12, 0.19], 'soft'), 'unclear at 1');
+  // A string known to be wrong is never credited: not at a first look that is also the last, nor when the next strum cuts this one short.
+  assert.equal(last([0.12, 0.19, 0.28], 'hard'), 'partial at 1');
+  assert.equal(last([0.28], 'hard'), 'partial at 0');
+  assert.equal(last([0.25, 0.4], 'hard', 0.2), 'partial at 0');
+});
+
+test('verify: one look at the full strum is enough to reject another chord', () => {
+  const pool = ['D', 'Dm', 'A', 'C', 'Am'].map((n) => targetFromName(n));
+  const heard = (name: string, checkpoints: number[]) => {
+    const v = new ChordVerifier({ sampleRate: SR, target: targetFromName('D'), pool, checkpoints, sustainSec: 0 });
+    return verdicts([...[...chunks(concat(lead(0.4), strum(name, 1.2)), 1024)].flatMap((c) => v.push(c)), ...v.flush()]).at(-1)?.verdict;
+  };
+  for (const name of ['Dm', 'A', 'C', 'Am']) assert.equal(heard(name, [0.28]), 'reject', name);
+  assert.equal(heard('D', [0.28]), 'accept');
 });

@@ -26,14 +26,14 @@ export interface FluxOptions {
   /** Peak threshold: local-mean(odf) + delta * scale, where scale = median of positive ODF values. Default 3. */
   delta?: number;
   /** Local-mean window before/after the candidate, seconds. */
-  meanPreSec?: number; // default 0.12
+  meanPreSec?: number; // default 0.2
   meanPostSec?: number; // default 0.04
-  /** A peak must be the maximum within +- this many seconds. Default 0.03. */
+  /** A peak must be the maximum within +- this many seconds. Default 0.05. */
   peakHalfSec?: number;
   /** Minimum spacing of reported onsets, seconds. Default 0.03. */
   minGapSec?: number;
-  /** Seconds subtracted from detected times (frame-centre/attack lag compensation). Default 0.
-   * Fitted on a dev set by the bench; see README. */
+  /** Seconds subtracted from detected times (frame-centre/attack lag compensation). Default -0.01: times come out 10 ms later.
+   * Fitted on a dev set by the bench. */
   timeShiftSec?: number;
   /** Absolute ODF floor. Without it, the median-based scale collapses on a perfectly steady tone and numerical ripple
    * (1e-3) passes the relative test (found by the steady-tone unit test). Default 0.2 (log-compressed units). */

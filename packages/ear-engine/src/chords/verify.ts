@@ -173,7 +173,7 @@ export interface VerifyOptions {
   poolRatio?: number;
   /** With a pool and a voiced target: a pool accept also needs pAccept at least this (default 0 = off; a known shape's strings must not contradict it). */
   poolMinAccept?: number;
-  /** With a pool: a 'wrong-chord' reject on a dominant rival (rival > 0.5 and >= poolRatio x the target's identity) is only issued from this checkpoint on (default 2; 1 = pre-m8). A half-heard slow strum can show a rival at checkpoint 1 that the full strum rules out. */
+  /** With a pool: a 'wrong-chord' reject on a dominant rival (rival > 0.5 and >= poolRatio x the target's identity) is only issued from this checkpoint on (default 2, or any that hears 0.28 s of the strum; 1 = pre-m8). A half-heard slow strum can show a rival at checkpoint 1 that the full strum rules out. */
   rejectFromCheckpoint?: number;
   /**
    * With a pool: "clear-margin" accept for quiet playing. When every rival is nearly ruled out (target pIdentity >= `poolClearRatio` x the
@@ -261,6 +261,9 @@ export interface StrumVerdict {
   changeAt: number | null;
 }
 
+/** As much of the strum was heard as the default listener's last checkpoint gives, whatever the checkpoints are (1 ms for rounding to samples). */
+const heardInFull = (ev: StrumEvidence): boolean => ev.time - ev.onsetTime > DEFAULT_LISTENER.checkpoints.at(-1)! - 0.001;
+
 /** Per-strum decision for ONE voicing over successive checkpoints; stops at the first confident one. */
 class VoicingDecider {
   private last: { ev: StrumEvidence; j: Judgement | null } | null = null;
@@ -316,15 +319,15 @@ class VoicingDecider {
   private deferred = false;
   /** Third strings the tie-break re-labelled for the evidence being judged (see VerifyOptions.thirdTieBreak). */
   private detuned: DetunedNote[] | null = null;
-  /** Accept, unless the string veto objects. Suspicious evidence waits for a later checkpoint (a longer window); at/after the second checkpoint a hard suspect turns the accept into 'partial'. A strum cut short in its first 0.12 s (the default first checkpoint) is never credited: that little sound can't show whether every string is right. */
+  /** Accept, unless the string veto objects. Suspicious evidence waits for a longer window, until the strum was heard in full or was cut short: then a little doubt passes. A hard suspect never does: it turns the accept into 'partial' there, or from the second checkpoint on. A strum cut short in its first 0.12 s (the default first checkpoint) is never credited: that little sound can't show whether every string is right. */
   private accept(ev: StrumEvidence, j: Judgement, confidence: number): StrumVerdict | null {
     if (ev.cut && ev.checkpoint === 0 && ev.time - ev.onsetTime < DEFAULT_LISTENER.checkpoints[0]!) { this.deferred = true; return null; }
     const vt = this.vetoed(ev);
     const dt = this.detuned;
     // the tie-break measured this string nearer the right fret than the one-off neighbour: out of tune, not a wrong note
     if (vt && dt) vt.hard = vt.hard.filter((s) => !(s.kind === 'wrong-note' && dt.some((d) => d.string === s.string && d.midi === s.midi)));
-    const last = ev.checkpoint >= DEFAULT_LISTENER.checkpoints.length - 1 || ev.cut;
-    if (vt && vt.hard.length && ev.checkpoint >= 1) { const r = this.mk(ev, j, 'partial', j.pIdentity, 'wrong-string'); r.suspectStrings = this.withoutOvertones(ev, vt.hard); return (this.result = r); }
+    const last = ev.cut || heardInFull(ev);
+    if (vt && vt.hard.length && (ev.checkpoint >= 1 || last)) { const r = this.mk(ev, j, 'partial', j.pIdentity, 'wrong-string'); r.suspectStrings = this.withoutOvertones(ev, vt.hard); return (this.result = r); }
     if (vt && (vt.hard.length || vt.soft) && !last) { this.deferred = true; return null; }
     const r = this.mk(ev, j, 'accept', confidence, 'ok');
     if (dt) r.detuned = dt;
@@ -356,9 +359,9 @@ class VoicingDecider {
           && j.strings.filter((s) => s.presence < d.poolCleanFloor).length < d.poolCleanAbsent * j.strings.length
           && (d.poolCleanPcFloor <= 0 || [...new Set(j.strings.map((s) => s.midi % 12))].every((pc) => j.strings.some((s) => s.midi % 12 === pc && s.presence >= d.poolCleanPcFloor)));
         if ((j.pIdentity >= pa || clear) && j.pIdentity >= d.poolRatio * rival && (j.mode !== 'voicing' || j.pAccept >= d.poolMinAccept)) { const r = this.accept(ev, j, j.pIdentity); if (r || this.deferred) return r; }
-        if (ev.checkpoint >= (d.rejectFromCheckpoint ?? 1) && rival > 0.5 && rival >= d.poolRatio * j.pIdentity) return (this.result = this.mk(ev, j, 'reject', rival, 'wrong-chord'));
+        if ((ev.checkpoint >= d.rejectFromCheckpoint || (this.o.rejectFromCheckpoint === undefined && heardInFull(ev))) && rival > 0.5 && rival >= d.poolRatio * j.pIdentity) return (this.result = this.mk(ev, j, 'reject', rival, 'wrong-chord'));
       }
-      if (ev.checkpoint >= 1 || ev.cut) {
+      if (ev.checkpoint >= 1 || ev.cut || heardInFull(ev)) {
         if (j.mode === 'voicing' && j.pIdentity >= d.partialAt && j.strings.some((s) => s.status === 'missing')) {
           const r = this.mk(ev, j, 'partial', j.pIdentity, 'strings-missing');
           // Never checked on the way here: an accept meets both the string veto and the rivals, this verdict neither.

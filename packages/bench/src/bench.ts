@@ -7,7 +7,7 @@
  *
  * Read the caveats before quoting numbers:
  *  - 8 single-note guitar clips + 1 vocal clip: this is a regression tripwire, NOT a benchmark of
- *    general accuracy. No held-out split is defined yet (M1).
+ *    general accuracy. These clips have no held-out split; the GuitarSet one is in data.ts.
  *  - Guitar onset labels come from the dataset's MIDI, which its authors warn can be off by up to
  *    ~100 ms; offsets there are crop ends, so only onset+pitch F1 is scored for guitar.
  *  - Vocal truth is the human-corrected annotation of one annotator.
@@ -136,7 +136,7 @@ async function main() {
     yinAlgorithmicLatencyMsAt44k1: Math.round(yinProbe.algorithmicLatencyMs * 10) / 10,
     fixtures: fixtures.map((f) => ({ id: f.id, kind: f.kind, sha256: f.sha256, refNotes: f.truth.notes.length })),
     results: rows,
-    caveats: ['9 fixtures; regression tripwire only', 'guitar onset labels may be off by up to ~100 ms', 'no held-out split yet'],
+    caveats: ['9 fixtures; regression tripwire only', 'guitar onset labels may be off by up to ~100 ms', 'no held-out split in these clips'],
   };
   mkdirSync(root + 'packages/bench/results', { recursive: true });
   writeFileSync(root + 'packages/bench/results/latest.json', JSON.stringify(out, null, 1));

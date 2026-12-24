@@ -22,3 +22,33 @@ checkSungInterval({ rootMidi: 60, semitones: 7, sungMidiFloat }, { toleranceCent
 Measurements (synthetic + the few real recordings we have, with their limits) are in
 `packages/realtime-bench/results/realtime.json`; reproduce with `npm run measure -w ear-engine-realtime-bench`.
 It tracks one pitch: two strings ringing together or a chord is not detected as such.
+
+## Notes, strums and chords
+
+All three take blocks of mono samples of any size, and run in the browser.
+
+```ts
+import { NoteListener, StrumDetector, ChordVerifier, targetFromName } from 'ear-engine';
+
+// Each single note once, when it is played. `clickHz` leaves the app's own metronome out (its tones, 2.5 kHz or more).
+const notes = new NoteListener({ sampleRate, clickHz: [7200] });
+notes.push(block, (n) => { /* n.midi, n.cents, n.at: stream seconds of the pluck */ });
+
+// When a chord is strummed, for timing. It says when, not which chord.
+const strums = new StrumDetector({ sampleRate, clickHz: [7200] });
+strums.push(block, (at) => { /* stream seconds of the strum */ });
+
+// Whether each strum is the chord asked for. `pool` holds the chords it could be confused with.
+const target = targetFromName('D'), pool = ['D', 'Dm', 'A', 'G'].map((name) => targetFromName(name));
+const chords = new ChordVerifier({ sampleRate, target, pool });
+for (const e of chords.push(block)) if (e.type === 'verdict' && e.source === 'strike') { /* e.verdict: accept, partial, reject or unclear; e.reason */ }
+```
+
+`ChordVerifier` also judges a chord that rings on, about every 0.5 s, with `source: 'sustain'`. Counting those as strums counts one
+strum many times: filter as above, or turn them off with `sustainSec: 0`. One strum can still give more than one `strike` verdict.
+
+It has no `clickHz`: a metronome it can hear is judged as strums. In silence they nearly always come out as `reject`, but while the
+right chord still rings often as `accept`. Keep the click out of the microphone. Ignoring verdicts at the times of your own clicks
+also loses the strums played on the beat.
+
+How they were measured and where they fail: `docs/NOTE-LISTENER.md`, `docs/STRUM-DETECTOR.md`, and `docs/STRICTNESS-POLICY.md` for chords.
