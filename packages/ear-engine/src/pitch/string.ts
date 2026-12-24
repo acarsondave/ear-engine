@@ -48,8 +48,10 @@ const CLEAR = 0.8, CLEAR_PARTIALS = 3, DOUBTFUL = 6;
  * one string up this much together, dB, is one too: when nothing is followed, and over a string that is.
  */
 const RISEN = 5, RISEN_OVER = 6, RISE = 12;
-/** How long after a pluck its own rise is still in the last 0.1 s of spectra, seconds. */
+/** How long after a pluck its own rise is still in the last 0.15 s of spectra, seconds. */
 const RISING_SEC = 0.25;
+/** Frames of spectra kept: more than the longest window, so the oldest holds nothing of a sound that has just begun. */
+const PAST = 14;
 /**
  * Mains hum has perfect partials too, but it never fades. This close to it, cents, a sound nobody plucked has first to have
  * lost this share of its power, and a plucked one is let go if it has not by then, seconds: that was hum being switched on.
@@ -63,6 +65,8 @@ const UNPLUCKED = 24;
 const LET_GO_SEC = 1.5;
 /** How fast a partial's expected level may fall, dB a second. */
 const FADE = 40;
+/** The levels are learned this long after the pluck, seconds, and this long after the naming when that comes late. */
+const LEARN_SEC = 0.3, LEARN_LATE_SEC = 0.1;
 /** How closely a ringing string's partials move together, cents. */
 const AGREE = 7;
 /** How long a partial's jumping about is remembered, seconds. */
@@ -151,13 +155,15 @@ export class StringTracker {
   private readonly pSay = new Float64Array(PEAKS);
   /** The spectrum just before the last pluck: what already rang does not name the new string. */
   private readonly before: Float64Array;
-  /** The last 0.1 s of spectra. A pluck is noticed a frame or two late, and its own attack must not count as what rang before it. */
+  /** The last 0.15 s of spectra. A pluck is noticed a frame or two late, and its own attack must not count as what rang before it. */
   private readonly past: Float64Array[];
 
   private readonly powers = new Float64Array(10);
   private frames = 0;
   /** Seconds since the last pluck; long ago when there has been none. */
   private since = 60;
+  /** Until when, on that clock, the followed string's levels are learned. */
+  private learn = LEARN_SEC;
   /** The power of the last pluck, fading slowly. */
   private struck = 0;
   /** What `struck` was before the last pluck. */
@@ -231,7 +237,7 @@ export class StringTracker {
     this.sin = Float64Array.from({ length: this.bins + 1 }, (_, k) => Math.sin((2 * Math.PI * k) / M));
     this.db = new Float64Array(this.bins + 1);
     this.before = new Float64Array(this.bins + 1).fill(-200);
-    this.past = Array.from({ length: 10 }, () => new Float64Array(this.bins + 1).fill(-200));
+    this.past = Array.from({ length: PAST }, () => new Float64Array(this.bins + 1).fill(-200));
     this.noise = new Float64Array(this.bins + 1);
     this.scratch = new Float64Array(this.bins + 1);
   }
@@ -243,6 +249,7 @@ export class StringTracker {
     for (const p of this.past) p.fill(-200);
     this.lineAt = this.phase = this.sinceHop = this.samples = this.frames = this.ref = this.wasStruck = 0;
     this.since = 60;
+    this.learn = LEARN_SEC;
     this.quiet = this.rival = this.rivalHz = this.mess = this.struck = 0;
     this.loud = this.loudest = -200;
     this.crest = 0;
@@ -308,7 +315,7 @@ export class StringTracker {
     if (pluck) this.wasStruck = this.struck;
     this.struck = Math.max(this.struck * 10 ** ((-FORGET * dt) / 10), this.since < 0.2 || pluck ? e : 0);
     powers[this.frames++ % powers.length] = e;
-    if (pluck) this.begin(this.past[(this.frames + 6) % 10]!, 0);
+    if (pluck) this.begin(this.past[(this.frames + PAST - 4) % PAST]!, 0);
     let bright = 0;
     for (let i = 1; i <= 4; i++) bright += powers[(this.frames + powers.length - i) % powers.length]!;
     this.crest = Math.max(this.crest, bright);
@@ -327,7 +334,7 @@ export class StringTracker {
       return this.say(null, 0, 'silence');
     }
     this.spectrum(len);
-    this.past[this.frames % 10]!.set(this.db);
+    this.past[this.frames % PAST]!.set(this.db);
     this.findPeaks(len);
     if (this.since + dt < FIRST_SEC) {
       if (e > AFRESH * this.wasStruck) this.ref = 0;
@@ -354,6 +361,7 @@ export class StringTracker {
     this.loud = -200;
     this.crest = 0;
     this.level.fill(-200);
+    this.learn = LEARN_SEC;
     this.jitter.fill(0);
     this.lean.fill(0);
     // Every partial rings again, so none is less known than on the first pluck. Left to grow through each pause, the doubt
@@ -466,7 +474,7 @@ export class StringTracker {
   private name(): void {
     const { pHz, pSay, peaks } = this;
     // First, and whatever the string explains: an octave above it hides among its partials.
-    if (this.ref !== 0 && this.since > RISING_SEC && this.joined()) this.begin(this.past[(this.frames + 1) % 10]!, WINDOW_SEC);
+    if (this.ref !== 0 && this.since > RISING_SEC && this.joined()) this.begin(this.past[(this.frames + 1) % PAST]!, WINDOW_SEC);
     if (this.ref !== 0 && this.since > FADED_SEC && !this.faded && mains(this.ref)) this.ref = 0;
     const now = this.ref * 2 ** (this.s[0]! / 1200), still = this.ref === 0 ? 0 : this.explains(now);
     // Another string must explain BEAT more, and none can explain more than all of it.
@@ -486,7 +494,7 @@ export class StringTracker {
       }
     }
     if (this.since > FRESH_SEC && !this.faded && mains(bestHz)) best = 0;
-    if (this.ref === 0 && this.since > FRESH_SEC && this.frames > 10 && best >= NAME && this.risen(bestHz) >= RISEN) this.begin(this.past[(this.frames + 1) % 10]!, WINDOW_SEC);
+    if (this.ref === 0 && this.since > FRESH_SEC && this.frames > 10 && best >= NAME && this.risen(bestHz) >= RISEN) this.begin(this.past[(this.frames + 1) % PAST]!, WINDOW_SEC);
     // Long after a pluck only something about as loud as a string can be one: the room has peaks of its own.
     if (this.since > FRESH_SEC && !this.strong(bestHz)) best = 0;
     if (best < NAME) {
@@ -515,14 +523,14 @@ export class StringTracker {
     if (this.rival >= (this.since < FRESH_SEC ? fresh : TAKEOVER)) this.start(bestHz);
   }
 
-  /** Has this peak come up in the last 0.1 s? Not when it only moved here: a turning peg takes its partials along. */
+  /** Has this peak come up in the last 0.15 s? Not when it only moved here: a turning peg takes its partials along. */
   private rose(i: number): boolean {
-    const old = this.past[(this.frames + 1) % 10]!, k = (this.pHz[i]! * this.points) / this.fs, by = Math.max(1, k * (2 ** (FOLLOW / 1200) - 1));
+    const old = this.past[(this.frames + 1) % PAST]!, k = (this.pHz[i]! * this.points) / this.fs, by = Math.max(1, k * (2 ** (FOLLOW / 1200) - 1));
     for (let j = Math.max(0, Math.round(k - by)); j <= Math.min(this.bins, Math.round(k + by)); j++) if (this.pDb[i]! < old[j]! + RISE) return false;
     return true;
   }
 
-  /** How many partials of the string at `hz` have come up in the last 0.1 s. */
+  /** How many partials of the string at `hz` have come up in the last 0.15 s. */
   private risen(hz: number): number {
     let n = 0;
     for (let i = 0; i < this.peaks; i++) {
@@ -576,6 +584,7 @@ export class StringTracker {
     this.s.fill(0);
     this.s[1] = 0.1;
     this.doubt();
+    this.learn = Math.max(LEARN_SEC, this.since + LEARN_LATE_SEC);
   }
 
   /** Fold this frame's partials into the string's pitch. Returns how sure it is, 0 when none was clear enough. */
@@ -595,8 +604,8 @@ export class StringTracker {
         continue;
       }
       // A partial only fades between plucks. One that comes up louder than it was, or out of nothing, is the room.
-      if (this.since > 0.3 && pDb[p]! > level[h]! + 5) continue;
-      level[h] = this.since < 0.3 ? Math.max(level[h]!, pDb[p]!) : Math.max(pDb[p]!, level[h]! - FADE * dt);
+      if (this.since > this.learn && pDb[p]! > level[h]! + 5) continue;
+      level[h] = this.since <= this.learn ? Math.max(level[h]!, pDb[p]!) : Math.max(pDb[p]!, level[h]! - FADE * dt);
       this.loud = Math.max(this.loud, pDb[p]!);
       this.loudest = Math.max(this.loudest, pDb[p]!);
       seen[h] = 1;

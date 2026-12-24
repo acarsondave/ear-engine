@@ -112,6 +112,18 @@ test('a string that starts out of complete silence is heard, also straight after
   }
 });
 
+test('a string that swells in with no pluck is still read', () => {
+  // As on a volume pedal, and plain, so that its partials do not give it away either: it is named late, on its steadiness.
+  // After a knock on the guitar: that starts like a pluck, with nothing learned from it to judge a later string by.
+  for (const hz of [A2, G3, E4]) {
+    const x = string(hz, { sec: 5, levels: LEVELS.slice(0, 4), taus: TAUS.map(() => 60) });
+    // 15 dB a second, from under the noise: at no moment twice what it was a tenth of a second before.
+    for (let i = 0; i < 3 * SR; i++) x[i]! *= 10 ** (-2.3 * (1 - i / (3 * SR)));
+    const v = heard(between(run(mix(concat(wait(0.3), noise(0.05, SR, 0.2), wait(2.95), x), noise(8.3, SR, 0.0005))), 6.3, 8.2));
+    assert.ok(v.length > 170 && v.every((f) => Math.abs(cents(f.hz, hz)) < 3), `${hz} Hz: ${v.length} frames`);
+  }
+});
+
 test('the next string is named over the one still ringing, and nothing else is', () => {
   for (let i = 0; i < 5; i++) for (const gain of [0.1, 0.04]) {
     const one = OPEN[i]!, two = OPEN[i + 1]!, f = run(mix(concat(wait(0.3), string(one, { sec: 3 })), concat(wait(1.8), string(two, { sec: 1.5, gain }))));
