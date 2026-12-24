@@ -22,6 +22,7 @@ import type { ChordTarget } from './voicings.js';
 import { StringVeto, type SuspectString, type StringModel } from './strings.js';
 import { STRING_MODEL } from './strings-model.js';
 import { VERIFY_MODELS, type VerifyModels } from './verify-model.js';
+import { ringsOpen } from './open-string.js';
 import { thirdTieBreak, type ThirdTieBreakOptions, type DetunedNote } from './third.js';
 export { thirdTieBreak, parallelStep, DEFAULT_THIRD_TIE_BREAK, type ThirdTieBreakOptions, type DetunedNote } from './third.js';
 
@@ -255,6 +256,8 @@ export interface StrumVerdict {
   contested?: boolean;
   /** Accepts only: voiced third strings the third tie-break measured out of tune (a "tune this string" hint). */
   detuned?: DetunedNote[];
+  /** Accepts only: open strings the shape leaves silent that rang and only add a note of the chord (D over the open A), measured to be open. */
+  ringing?: SuspectString[];
   /** 'strike': a detected strum; 'sustain': a chord sounding with no detected strike (see StrumListenerOptions.sustainSec). */
   source: 'strike' | 'sustain';
   /** Stream time (s) at which the player changed to / struck this chord: the detected strike time. null for 'sustain' verdicts (no strike was seen). */
@@ -304,7 +307,7 @@ class VoicingDecider {
   /**
    * An extra open string's third harmonic can pass for a wrong note on another string: the open A under D sounds E4, which reads as the high e
    * let go. So when both are flagged, the wrong notes are asked about again with the extra string counted as part of the shape, and only those
-   * still flagged stay. Runs after the strum is refused, so it changes only which strings are named.
+   * still flagged stay. It also decides whether a ringing open string is all that is wrong (onlyRinging).
    */
   private withoutOvertones(ev: StrumEvidence, hard: SuspectString[]): SuspectString[] {
     const extras = hard.filter((s) => s.kind === 'extra'), v = this.veto, spec = ev.spec, winLen = ev.specL;
@@ -316,7 +319,17 @@ class VoicingDecider {
     return hard.filter((s) => s.kind === 'extra' || wrong.has(s.midi));
   }
 
+  /** The suspects, when all that is wrong is strings the shape leaves silent whose open pitch is a note of the chord; null otherwise. */
+  private onlyRinging(ev: StrumEvidence, hard: SuspectString[]): SuspectString[] | null {
+    const adds = (s: SuspectString): boolean => s.kind === 'extra' && this.target.pcs.includes(s.midi % 12);
+    if (!hard.some(adds)) return null;
+    const left = this.withoutOvertones(ev, hard);
+    return left.every(adds) ? left : null;
+  }
+
   private deferred = false;
+  /** The refusal a strum over a ringing open string gets if the longer window it waits for settles nothing. */
+  private held: StrumVerdict | null = null;
   /** Third strings the tie-break re-labelled for the evidence being judged (see VerifyOptions.thirdTieBreak). */
   private detuned: DetunedNote[] | null = null;
   /** Accept, unless the string veto objects. Suspicious evidence waits for a longer window, until the strum was heard in full or was cut short: then a little doubt passes. A hard suspect never does: it turns the accept into 'partial' there, or from the second checkpoint on. A strum cut short in its first 0.12 s (the default first checkpoint) is never credited: that little sound can't show whether every string is right. */
@@ -327,10 +340,22 @@ class VoicingDecider {
     // the tie-break measured this string nearer the right fret than the one-off neighbour: out of tune, not a wrong note
     if (vt && dt) vt.hard = vt.hard.filter((s) => !(s.kind === 'wrong-note' && dt.some((d) => d.string === s.string && d.midi === s.midi)));
     const last = ev.cut || heardInFull(ev);
+    // Struck strums only: a sustain has no onset, so its window can still hold the chord before.
+    const ringing = vt && !ev.sustain ? this.onlyRinging(ev, vt.hard) : null;
+    if (vt && ringing) {
+      // The longest window places the string's pitch best.
+      if (!last) {
+        this.deferred = true;
+        if (ev.checkpoint >= 1) this.held = { ...this.mk(ev, j, 'partial', j.pIdentity, 'wrong-string'), suspectStrings: ringing };
+        return null;
+      }
+      if (ringing.every((s) => ringsOpen(ev, this.target, s.midi))) vt.hard = [];
+    }
     if (vt && vt.hard.length && (ev.checkpoint >= 1 || last)) { const r = this.mk(ev, j, 'partial', j.pIdentity, 'wrong-string'); r.suspectStrings = this.withoutOvertones(ev, vt.hard); return (this.result = r); }
     if (vt && (vt.hard.length || vt.soft) && !last) { this.deferred = true; return null; }
     const r = this.mk(ev, j, 'accept', confidence, 'ok');
     if (dt) r.detuned = dt;
+    if (ringing) r.ringing = ringing;
     return (this.result = r);
   }
 
@@ -375,10 +400,11 @@ class VoicingDecider {
     return null;
   }
 
-  /** No more evidence is coming for this strum: settle on "unclear". */
+  /** No more evidence is coming for this strum: settle on the refusal held back, else "unclear". */
   finish(): StrumVerdict {
     if (this.result) return this.result;
     const l = this.last;
+    if (this.held && l) return (this.result = { ...this.held, time: l.ev.time, latencySec: l.ev.time - l.ev.onsetTime });
     if (!l) throw new Error('finish() before any evidence');
     const reason = l.j === null ? (l.ev.snrDb < DEFAULT_LISTENER.minSnrDb && l.ev.windowSec >= DEFAULT_LISTENER.minWindowSec ? 'too-quiet' : 'too-short') : 'ambiguous';
     return (this.result = this.mk(l.ev, l.j, 'unclear', 0, reason));

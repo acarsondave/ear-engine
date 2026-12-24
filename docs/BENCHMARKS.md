@@ -48,11 +48,11 @@ Here the app names the chord it expects and the engine accepts or rejects each s
 |---|---|---|---|---|
 | clean (244) | **ear-engine** | **0.951** (worst player 0.882) | **0.008** (worst 0.021) | 120 ms |
 | clean | Daily Fret | 0.860 (0.707) | 0.012 (0.029) | 205 ms |
-| all (505) | ear-engine | 0.680 (0.408) | 0.016 | 120 ms |
+| all (505) | ear-engine | 0.672 (0.394) | 0.016 | 120 ms |
 | all | Daily Fret | 0.696 (0.554) | 0.030 | 215 ms |
-| clean, 36 chords to choose from | ear-engine | 0.689 (0.540) | 0.001 | 190 ms |
+| clean, 36 chords to choose from | ear-engine | 0.684 (0.540) | 0.001 | 190 ms |
 
-*Clean* strums contain only notes of the labelled chord. On all strums the engine accepts slightly fewer right chords than the older detector, and it is worse on players 03 and 05. Many of those strums contain a seventh or ninth that the label leaves out ([DECISIONS.md](DECISIONS.md)).
+*Clean* strums contain only notes of the labelled chord. On all strums the engine accepts slightly fewer right chords than the older detector, and it is clearly worse on players 03 and 05. Many of those strums contain a seventh or ninth that the label leaves out ([DECISIONS.md](DECISIONS.md)).
 
 The table scores the chord model on its own. The parts of `ChordVerifier` that follow a live drill, such as changing the target or judging a chord that rings on, are covered by unit tests.
 

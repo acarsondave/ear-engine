@@ -82,10 +82,10 @@ function tools(fs: number): Tools {
   return t;
 }
 
-const hz = (m: number, tune: number): number => 440 * 2 ** ((m - 69 + tune / 100) / 12);
+export const hz = (m: number, tune: number): number => 440 * 2 ** ((m - 69 + tune / 100) / 12);
 
 /** Magnitude spectrum of `seg` (Hann, zero-padded to 8192) into the shared buffer. */
-function spectrum(seg: Float32Array, fs: number): Float64Array {
+export function spectrum(seg: Float32Array, fs: number): Float64Array {
   const t = tools(fs), L = Math.min(seg.length, SIZE);
   if (t.spectrumOf === seg) return t.mag;
   t.re.fill(0); t.im.fill(0);
@@ -100,7 +100,7 @@ function spectrum(seg: Float32Array, fs: number): Float64Array {
  * Strongest local spectral maximum between `loHz` and `hiHz`, refined by parabolic interpolation on the log magnitude.
  * Returns its frequency and magnitude, or null when the band holds no local maximum.
  */
-function peakIn(mag: Float64Array, fs: number, loHz: number, hiHz: number): { f: number; a: number } | null {
+export function peakIn(mag: Float64Array, fs: number, loHz: number, hiHz: number): { f: number; a: number } | null {
   const bw = fs / SIZE, lo = Math.max(1, Math.ceil(loHz / bw)), hi = Math.min(mag.length - 2, Math.floor(hiHz / bw));
   let best = -1;
   for (let k = lo; k <= hi; k++) if (mag[k]! >= mag[k - 1]! && mag[k]! >= mag[k + 1]! && (best < 0 || mag[k]! > mag[best]!)) best = k;

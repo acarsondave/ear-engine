@@ -2,7 +2,7 @@ import type { StrumVerdict } from './verify.js';
 
 /**
  * How well a strum of the target was played.
- * clean: accepted, and nothing says a string was lost. partial: accepted, but the engine only just had it, or two strings never sounded.
+ * clean: accepted, and nothing says a string was lost. partial: accepted, but the engine only just had it, two strings never sounded, or a string that should be silent rang.
  * close: not accepted because a string is silent, though every note of the chord sounds and no other chord fits. A strict app counts clean only, a forgiving one
  * may count close as well.
  */
@@ -22,10 +22,10 @@ export const NOTE_PRESENCE = 0.1;
  * partial (about 1 in 30) at the price of letting some muted strings through as clean: see docs/STRICTNESS-POLICY.md. A detuned string
  * is a tuning matter, not a playing one, so it leaves the grade alone.
  */
-export function gradeStrum(v: Pick<StrumVerdict, 'verdict' | 'reason' | 'confidence' | 'strings' | 'contested'>): StrumGrade | null {
+export function gradeStrum(v: Pick<StrumVerdict, 'verdict' | 'reason' | 'confidence' | 'strings' | 'contested' | 'ringing'>): StrumGrade | null {
   if (v.verdict === 'accept') {
     const silent = v.strings.filter((s) => s.presence < SILENT_PRESENCE).length;
-    return v.confidence < CLEAN_CONFIDENCE || silent >= SILENT_STRINGS ? 'partial' : 'clean';
+    return v.confidence < CLEAN_CONFIDENCE || silent >= SILENT_STRINGS || v.ringing?.length ? 'partial' : 'clean';
   }
   if (v.verdict !== 'partial' || v.reason !== 'strings-missing' || v.contested) return null;
   const sounding = new Set(v.strings.filter((s) => s.presence >= NOTE_PRESENCE).map((s) => s.midi % 12));
