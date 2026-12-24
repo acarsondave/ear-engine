@@ -11,7 +11,7 @@ const LEVEL_SEC = 0.023;
 const LEVELS = 64;
 /** The band measured. Under the low E there is only hum and a microphone's DC offset, which hid soft strums; from 6 kHz up there are metronome clicks, often louder than the strum they lead. */
 const LOW_HZ = 70, HIGH_HZ = 1500;
-/** The strike is read until `AFTER_SEC` after the onset, when the first evidence is due, and compared with the `BEFORE_SEC` up to `EDGE_SEC` before it: an onset can sit a little late on its own attack. */
+/** The strike is read until `AFTER_SEC` after the onset, about when the first evidence is due (which can miss the newest unfinished step), and compared with the `BEFORE_SEC` up to `EDGE_SEC` before it: an onset can sit a little late on its own attack. */
 const AFTER_SEC = 0.12, BEFORE_SEC = 0.19, EDGE_SEC = 0.04;
 
 export class LevelRise {
@@ -28,6 +28,7 @@ export class LevelRise {
   private end = 0;
   private sum = 0;
   private summed = 0;
+  private started = false;
 
   constructor(sampleRate: number) {
     this.size = Math.max(1, Math.round(LEVEL_SEC * sampleRate));
@@ -40,6 +41,8 @@ export class LevelRise {
   }
 
   sample(x: number): void {
+    // Start settled on the input's offset, or a DC offset reads as a jump at the first sample.
+    if (!this.started) { this.started = true; this.x1 = this.x2 = x; }
     const y = this.gain * (x - 2 * this.x1 + this.x2) - this.a1 * this.y1 - this.a2 * this.y2;
     this.x2 = this.x1; this.x1 = x; this.y2 = this.y1; this.y1 = y;
     this.once += this.smooth * (y - this.once);

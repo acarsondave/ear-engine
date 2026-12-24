@@ -69,3 +69,10 @@ test('listener: only a strike has a rise', () => {
   assert.ok(heard.some((e) => e.sustain) && heard.some((e) => !e.sustain));
   for (const e of heard) assert.equal(e.rise === undefined, !!e.sustain);
 });
+
+test('listener: a DC offset is not a jump at the very start', () => {
+  const x = mix(concat(lead(0.15), struck(220, [-20, -26], 1, SR, 3))).map((v) => v + 0.3);
+  const strike = listen(x).find((e) => !e.sustain && Math.abs(e.onsetTime - 0.15) < 0.07);
+  assert.ok(strike, 'the strum was not heard');
+  assert.ok(strike.rise === undefined || strike.rise > 2, `rise ${strike.rise}`);
+});
