@@ -166,11 +166,6 @@ export class NoteListener {
     this.partialsWindow = hann(Math.round(PARTIALS_SEC * o.sampleRate));
   }
 
-  /** The note sounding now, MIDI, whether it was just played or still rings; null when there is none. */
-  get sounding(): number | null {
-    return this.on?.midi ?? null;
-  }
-
   /** Forget everything heard; time starts again at 0. */
   reset(): void {
     this.tracker.reset();

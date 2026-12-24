@@ -10,8 +10,6 @@ listener.push(block, (note) => { /* note.midi, note.cents, note.at: seconds from
 
 Feed every sample, in order, in blocks of any size. Call `reset()` if the microphone was off in between: it forgets what was ringing, and `note.at` counts from 0 again. `a4Hz` sets another tuning reference. `clickHz` names the tones of a click the app plays itself, its metronome's for instance, so that it is not reported as a note and does not make a ringing string count again. They must be over 1400 Hz, or the constructor throws. Leave it out if the app plays no click.
 
-`listener.sounding` is the note sounding now (MIDI), whether it was just played or was already ringing when you started, or null.
-
 `note.at` is when the note was played, not when it is reported. On the solos below the report comes 0.11 s after the pluck, and 97 in 100 within 0.2 s. There, eight in ten `at` are between 27 ms before and 7 ms after the labelled start.† Now and then two reports come in the wrong order (1 of 1,215†), so sort by `at` if order matters.
 
 ## How it decides

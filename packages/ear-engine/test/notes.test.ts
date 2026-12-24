@@ -226,14 +226,6 @@ test('a dark string too high to be a thump is named as soon as any other', () =>
   assert.ok(told < 0.12, `${told} s`);
 });
 
-test('says which note sounds now, also one that rang before it listened', () => {
-  const listener = new NoteListener({ sampleRate: SR }), a = pluck(midiToHz(57), 2.5, SR, 1, 0.999).x, told = hear(a.subarray(Math.round(1.2 * SR)), SR, 512, listener);
-  assert.deepEqual(names(told), []);
-  assert.equal(listener.sounding, 57);
-  hear(room(1.5), SR, 512, listener);
-  assert.equal(listener.sounding, null);
-});
-
 test('a note without an attack is heard once its pitch has held, and stamped where that began', () => {
   // The second note swells in as the first dies away: a slide or a hammer-on, with nothing struck.
   const x = mix(room(1.9), late(fade(tone(midiToHz(57), 0.7, SR, 0.15), 0.01, 0.08), 0.4), late(fade(tone(midiToHz(62), 0.7, SR, 0.2), 0.08, 0.05), 1.02));
