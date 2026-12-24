@@ -1,4 +1,4 @@
-// scratch: onset detector sweeps. DEV only unless --heldout.
+// onset detector sweeps. DEV only unless --heldout.
 import { createNodeRuntime } from 'ear-engine/node';
 import { decodeNotes, detectOnsetsFlux, EnergyOnsetDetector, DEFAULT_DECODE_PARAMS, modelFramesToTime, type FluxOptions } from 'ear-engine';
 import { loadGuitarSet, loadAudio22k, cachedModelOutput, type Excerpt } from './data.js';

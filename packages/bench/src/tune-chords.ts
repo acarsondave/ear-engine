@@ -1,4 +1,4 @@
-// scratch: chord recognizer sweeps. DEV only unless --heldout.
+// chord recognizer sweeps. DEV only unless --heldout.
 import { createNodeRuntime } from 'ear-engine/node';
 import { decodeNotes, modelFramesToTime, refineNotes, GUITAR_PROFILE, DEFAULT_DECODE_PARAMS, chromaFromNotes, recognizeChords, type ChordOptions, type ChromaOptions, type ModelOutput, type PitchedNoteEvent } from 'ear-engine';
 import { loadGuitarSet, loadAudio22k, cachedModelOutput, type Excerpt } from './data.js';

@@ -4,3 +4,10 @@ dist-test/
 *.tsbuildinfo
 packages/bench/results/
 .env
+
+# local notes and editor or agent settings
+/notes/
+.DS_Store
+.idea/
+.vscode/
+.claude/

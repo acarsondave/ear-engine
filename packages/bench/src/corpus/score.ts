@@ -77,7 +77,7 @@ export interface CaseResult {
 
 const CHUNK = 512;
 export function runVerifier(b: Built, factory: VerifierFactory): { events: VerifyEvent[]; cpuMs: number } {
-  // rivals are transposed by the capo of the drill, like Daily Fret's pool (EAR_POOL=legacy: capo-unaware names, the m3-corpus behaviour)
+  // rivals are transposed by the capo of the drill, like Daily Fret's pool (EAR_POOL=legacy: names that ignore the capo)
   const poolCapo = process.env.EAR_POOL === 'legacy' ? 0 : b.targets[0]!.capo;
   const poolT = b.pool.map((n) => targetFromName(n, { anyVoicing: true, capo: poolCapo }));
   const first = targetOf(b.targets[0]!);

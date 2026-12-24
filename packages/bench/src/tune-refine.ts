@@ -1,4 +1,4 @@
-// scratch: post-processing experiments. DEV only unless --heldout.
+// post-processing experiments. DEV only unless --heldout.
 import { createNodeRuntime } from 'ear-engine/node';
 import { decodeNotes, detectOnsetsFlux, modelFramesToTime, DEFAULT_DECODE_PARAMS, type DecodeParams, type FluxOptions, type ModelOutput } from 'ear-engine';
 import { refineNotes, type RefineOptions } from 'ear-engine';

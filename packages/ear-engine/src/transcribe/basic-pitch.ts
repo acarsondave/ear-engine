@@ -123,7 +123,7 @@ export function notesToEvents(raw: ReturnType<typeof decodeNotes>, nFrames: numb
   return events;
 }
 
-/** Fold the note-activation posteriorgram into 12 pitch classes at a coarse step. No chord labels in M0. */
+/** Fold the note-activation posteriorgram into 12 pitch classes at a coarse step. No chord labels. */
 export function chromaFrames(out: ModelOutput, stepSec: number): PitchClassFrame[] {
   const t = modelFramesToTime(out.nFrames);
   const frames: PitchClassFrame[] = [];
@@ -174,7 +174,7 @@ export function silenceEvents(x: Float32Array, sr: number, minSec: number, rmsTh
 /**
  * Polyphonic transcription of a whole mono signal (any sample rate; resampled to 22.05 kHz).
  * Offline: the network needs full 2 s windows, so this is "near-real-time by chunks", not a
- * causal streaming transcriber (see README, M0 limits).
+ * causal streaming transcriber.
  */
 export async function transcribe(
   mono: Float32Array,
@@ -199,7 +199,7 @@ export async function transcribe(
     analysisSampleRate: SAMPLE_RATE,
     events,
     provenance: {
-      engine: 'ear-engine M1',
+      engine: 'ear-engine',
       model,
       runtime: runtime.description,
       params: {

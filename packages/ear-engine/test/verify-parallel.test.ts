@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ChordVerifier, GUITAR_SHAPES, StrumListener, parallelStep, targetFromName, voicingFromFrets, type VerifyEvent } from '../src/index.js';
 import { chunks, concat, mix, noise, pluck } from './synth.js';
 
-// m10: the third tie-break. One string out of tune must not turn a chord into its parallel major/minor, and the parallel chord itself
+// One string out of tune must not turn a chord into its parallel major/minor, and the parallel chord itself
 // (in tune or out of tune but nearer its own third) must never be credited as the target.
 
 const SR = 44100;
@@ -49,7 +49,7 @@ function verdicts(x: Float32Array, target: string, thirdTieBreak?: false): Array
 }
 const take = (frets: readonly number[], cents: Record<number, number> = {}, seed = 11) => concat(lead(0.4), strum(frets, 1.3, cents, seed), lead(0.3));
 
-test('m10: parallelStep finds only the parallel major/minor', () => {
+test('verify: parallelStep finds only the parallel major/minor', () => {
   const t = (n: string) => targetFromName(n, { anyVoicing: true });
   assert.equal(parallelStep(t('D'), t('Dm')), -1);
   assert.equal(parallelStep(t('Dm'), t('D')), 1);
@@ -58,7 +58,7 @@ test('m10: parallelStep finds only the parallel major/minor', () => {
   for (const [a, b] of [['D', 'G'], ['D', 'Em'], ['C', 'Am'], ['G', 'Em'], ['D', 'D']] as const) assert.equal(parallelStep(t(a), t(b)), 0, `${a}/${b}`);
 });
 
-test('m10: D with the high E 45 cents flat is accepted (and says which string), a D in tune is unchanged', () => {
+test('verify: D with the high E 45 cents flat is accepted (and says which string), a D in tune is unchanged', () => {
   for (const seed of [11, 23, 37]) {
     const v = verdicts(take(GUITAR_SHAPES.D!, { 5: -45 }, seed), 'D');
     const a = v.find((e) => e.verdict === 'accept');
@@ -71,7 +71,7 @@ test('m10: D with the high E 45 cents flat is accepted (and says which string), 
   assert.ok(clean.every((e) => !e.detuned), 'an in-tune D reports no detuned string');
 });
 
-test('m10: Dm is never credited as D, in tune or with its F out of tune (nearer F than F#)', () => {
+test('verify: Dm is never credited as D, in tune or with its F out of tune (nearer F than F#)', () => {
   for (const c of [0, -45, -30, 20, 30, 40, 45]) {
     for (const seed of [11, 23]) {
       const v = verdicts(take(DM, { 5: c }, seed), 'D');
@@ -80,14 +80,14 @@ test('m10: Dm is never credited as D, in tune or with its F out of tune (nearer 
   }
 });
 
-test('m10: D is never credited as Dm, in tune or with its F# out of tune (nearer F# than F)', () => {
+test('verify: D is never credited as Dm, in tune or with its F# out of tune (nearer F# than F)', () => {
   for (const c of [0, -45, -30, 30, 45]) {
     const v = verdicts(take(GUITAR_SHAPES.D!, { 5: c }), 'Dm');
     assert.ok(v.every((e) => e.verdict !== 'accept'), `D e${c} accepted as Dm`);
   }
 });
 
-test('m10: D5 (no third) is not D, with or without the tie-break', () => {
+test('verify: D5 (no third) is not D, with or without the tie-break', () => {
   const x = take([-1, -1, 0, 2, 3, -1]);
   assert.ok(verdicts(x, 'D').every((e) => e.verdict !== 'accept'));
   assert.ok(verdicts(x, 'D', false).every((e) => e.verdict !== 'accept'));

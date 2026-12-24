@@ -1,35 +1,65 @@
-# Contributing
+# Contributing to ear-engine
 
-Welcome. This project exists so that more people can make music detection better *and know whether it got better*.
+Bug reports, recordings, measurements and code are all welcome.
 
-## Ground rules
-1. **Measure, don't guess.** Behaviour changes need a before/after from `npm run bench` (or a new fixture + test). Report regressions next to gains.
-2. **Be honest about evidence.** Say whether a result is synthetic or from real recordings. Don't claim "works for guitar" from tones. Don't invent numbers.
-3. **Preserve uncertainty.** Events carry `confidence` + `confidenceKind`; abstaining (`AbstainEvent`, `abstain` on frames) is a valid answer. Don't round away continuous information (cents contours) without saying so.
-4. **Keep the core small.** `ear-engine` core has zero runtime dependencies and no DOM/Node APIs outside `src/node.ts` and `src/cli.ts`. Heavy things (ONNX runtimes) are optional peers.
-5. **Licences.** Only add code/models/data you may redistribute under a compatible licence; record source, commit/version and SHA256 in NOTICE / fixtures/PROVENANCE.md. No private recordings. No large files (fixtures should stay a few hundred KB).
+## Report something it heard wrong
 
-## CI runs locally
-GitHub Actions is intentionally **not** used for now (billing-locked, and we avoid costly GitHub features). Run the full gate yourself before pushing:
-```
-npm run ci      # build + typecheck + unit tests + bench (M0 fixtures; GuitarSet rows if the data is fetched)
-```
-Plain `git push` is fine. Do not add workflows. For the GuitarSet rows run `python3 scripts/fetch-guitarset.py` once (~180 MB, outside git, checksummed, CC BY 4.0).
-Tuning rule: choose parameters on the dev split (players 00-02) only; look at the held-out split (03-05) once per frozen candidate and report it even if worse.
+Open an issue with what you played, what the engine reported, the instrument, and how it was recorded. A short WAV helps most. Issues are public, so only attach audio you made yourself or have the right to share.
 
-## Setup
-```
-nvm use 20      # Node >= 20
+## Set up
+
+You need Node 20 or newer.
+
+```sh
 npm install
-npm test        # builds + runs node:test (needs onnxruntime-node, installed as devDependency)
+npm test
+```
+
+`npm test` builds the package and runs its unit tests. Before you open a pull request, run everything:
+
+```sh
+npm run ci
+```
+
+That is the build, type check, tests and benchmark. There is no hosted CI, so say in the pull request that it passed.
+
+## Measure a change
+
+If detection changes, show the numbers before and after, including the ones that got worse.
+
+The recordings in `fixtures/` only catch breakage. For real numbers, download the GuitarSet excerpts once (about 180 MB, kept in `~/.cache/ear-engine-data`):
+
+```sh
+python3 scripts/fetch-guitarset.py
 npm run bench
 ```
 
-## Adding a fixture
-Short (≤ 10 s), mono, lawful, with reference notes and provenance. Add it to `fixtures/manifest.json`
-(`scripts/build-fixtures.py` shows the format), regenerate golden output only if the parity target should change, and
-say in the PR where the labels came from and how reliable they are.
+`npm run bench:notes -w ear-engine-bench` and `npm run bench:strums -w ear-engine-bench` run only the note or strum part.
+
+Choose settings on players 00 to 02. Score players 03 to 05 once, when you are done, and report that result even if it is worse. Say which results are synthetic.
+
+## Where things are
+
+| Folder | What is in it |
+|---|---|
+| `packages/ear-engine/src` | the engine; `index.ts` is what apps import |
+| `packages/ear-engine/test` | its unit tests |
+| `packages/bench` | accuracy benchmarks and the scripts that chose the settings |
+| `packages/realtime-bench` | speed and delay of the pitch tracker |
+| `fixtures` | short test recordings and where they came from |
+| `docs` | results, the rules for judging a chord, and past decisions |
+
+## Code
+
+- The core has no runtime dependencies and uses no Node or DOM API. Only `src/node.ts` and `src/cli.ts` may import from Node.
+- TypeScript is strict. Explain any `any` in a comment.
+- Comments say why, not what.
+- When the engine can't tell, it says so instead of guessing.
+
+## Add a recording
+
+Keep it under 10 seconds, mono, and under a licence that lets us share it. Add it and its notes to `fixtures/manifest.json`; `scripts/build-fixtures.py` shows the format. Add its source, its licence and any change you made to `fixtures/PROVENANCE.md`. Say in the pull request who labelled the notes.
 
 ## Pull requests
-Small and focused. Include: what changed, which tests/bench rows moved, known failure modes. Code style: strict TypeScript, no `any`
-without a comment, comments explain *why*.
+
+Keep each one to a single change. Say what changed, which numbers moved and what still fails. Contributions are released under the project's Apache-2.0 licence.

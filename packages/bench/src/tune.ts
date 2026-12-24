@@ -1,4 +1,4 @@
-// scratch: parameter sweeps. DEV SPLIT ONLY unless --heldout is given (reserved for confirming a frozen choice).
+// parameter sweeps. DEV SPLIT ONLY unless --heldout is given (reserved for confirming a frozen choice).
 import { createNodeRuntime } from 'ear-engine/node';
 import { decodeNotes, notesToEvents, DEFAULT_DECODE_PARAMS, type DecodeParams, type ModelOutput, type PitchedNoteEvent } from 'ear-engine';
 import { loadGuitarSet, loadAudio22k, cachedModelOutput, type Excerpt } from './data.js';

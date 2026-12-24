@@ -1,4 +1,4 @@
-// scratch: contour bias/interpolation experiments on matched notes. DEV unless --heldout.
+// contour bias/interpolation experiments on matched notes. DEV unless --heldout.
 import { createNodeRuntime } from 'ear-engine/node';
 import { decodeNotes, modelFramesToTime, DEFAULT_DECODE_PARAMS, refineNotes, refinedContour, type ModelOutput, type RawNote } from 'ear-engine';
 import { loadGuitarSet, loadAudio22k, cachedModelOutput, type Excerpt } from './data.js';
