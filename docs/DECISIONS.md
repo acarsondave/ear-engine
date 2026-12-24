@@ -26,6 +26,7 @@ GuitarSet scores are for one player at a time, with the model fitted on the othe
 - **Kept: `setTarget` cancels checks in flight.** Without that, a late verdict could name the previous chord. The same name with another capo or grip is a new target.
 - **Rejected: training on every strum.** Many strums in running playing contain notes the label leaves out, such as a seventh over a plain triad. Training on them gave 0.869.
 - **Rejected: subtracting the chord that was ringing before.** Fewer right chords and more wrong ones.
+- **Rejected: forgiving notes left over from the chord before** (branch `ring-over`). On a beginner's real chord changes, recorded on a laptop and a phone at once, it changed none of 160 checks. With each strum laid over his own previous chord still ringing, it credited 11 more right chords in 1,280 checks. In running playing it credited 1 more in 695. In simulated drills it had credited as many extra wrong chords as right ones.
 - **Rejected: features that tolerate added notes.** Running playing rose from 0.684 to 0.715, but clean strums got worse.
 - **Limit: running playing.** For the two weakest players, strums with only chord notes were accepted 94% and 100% of the time. Strums with other notes in them were accepted 50% and 7%. Much of the gap is the label, not the detector.
 
@@ -52,6 +53,8 @@ A chord with one finger a fret off still contains nearly every right note.
 - **Kept: a strum cut in its first 0.12 s is never credited.** The check per string has too little sound by then. Right strums stopped that early are `unclear` too.
 - **Rejected: merging strikes that come close together**, to help slow strums. At 0.10 s it never did anything. At 0.14 s it lost real second strums.
 - **Kept: lifting a quiet microphone by up to 20 dB.** Strikes found in real strumming recorded 30 dB down: 22 to 83%. The price is that quiet talk or a TV now strikes as often as loud talk always did.
+- **Kept: turning down lows that drown the rest** (`LowCut`). The same strums, recorded at once on a laptop and a phone, were credited 69 and 42 times of 80: against the middle, the phone heard 60 to 120 Hz 26 dB louder. With the cut the phone gets 61 and the laptop stays at 69, and wrong chords credited go from 15 to 13 of 1,280 on the phone and stay at 24 on the laptop. Half of the strums gained had been refused for an extra open low E, which the cut makes too quiet to count. In running playing, right chords go from 466 to 474 of 695 and wrong ones from 4 to 3 of 5,560. The price is chords with one note moved, credited 33 times instead of 26 in about 3,550. Nine credits are new and two are gone. Eight of the nine are in one recording, and in 6 of those the right chord had been refused before. One player and one guitar, so the size of the gain is not settled.
+- **Limit:** the cut starts at none and builds up over the first few strums. With a new listener for each take the phone gets 58 of 80, not 61. With a new one for each strum it gains nothing.
 - **Limit:** a burst of noise within 0.15 s before a strum takes its place, and the strum is judged on the wrong moment.
 
 ## Single notes
