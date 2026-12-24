@@ -18,7 +18,7 @@ const vetos=new Map();const veto=fs=>{if(!vetos.has(fs))vetos.set(fs,new StringV
 function run(ev,fs,tg,pool,meta){
   const d=new StrumDecider(tg,{pool,stringVeto:{movedAt:+(process.env.MOVED??2)}},veto(fs));let v=null,at=null;
   for(const e of ev){v=d.add(e);if(v){at=e;break;}}
-  const acc=v?.verdict==='accept'; if(!v)v=d.finish();
+  if(!v)v=d.finish(); const acc=v.verdict==='accept';
   const e=at??ev[ev.length-1];
   const rows=(e2)=>e2.spec?veto(fs).moved(e2.spec,e2.specL,tg).map(m=>[m.string,m.midi,m.alt,...m.f.map(z=>+z.toFixed(4))]):[];
   out.push(JSON.stringify({...meta,acc,cp:e.checkpoint,conf:v.confidence,reason:v.reason,top:Math.max(...tg.voicing),grade:gradeStrum(v),m:rows(e),last:e===ev[ev.length-1]?null:rows(ev[ev.length-1])}));

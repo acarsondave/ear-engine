@@ -4,8 +4,9 @@
  * string's actual pitch from its fundamental, the one partial no string of the shape shares.
  */
 import { hz, peakIn, spectrum } from './third.js';
+import { SAL_MIDI_MIN } from './salience.js';
 import type { StrumEvidence } from './listener.js';
-import type { ChordTarget } from './voicings.js';
+import { STANDARD_TUNING, type ChordTarget } from './voicings.js';
 
 /** Notes this far above the open pitch are looked at too, in semitones: a fretted one there must win over the open string. */
 const FRETS = 4;
@@ -25,4 +26,51 @@ export function ringsOpen(ev: Pick<StrumEvidence, 'seg' | 'fs' | 'tuneCents'>, t
   const mag = spectrum(ev.seg, ev.fs);
   const p = peakIn(mag, ev.fs, hz(open - 0.7, tune), hz(top, tune)), loudest = peakIn(mag, ev.fs, 70, 1200);
   return !!p && !!loudest && p.a >= MIN_PEAK * loudest.a && Math.abs(1200 * Math.log2(p.f / hz(open, tune))) <= NEAR_CENTS;
+}
+
+/** A note on a string the shape leaves silent, below its lowest note, that isn't in the chord. */
+export interface LowNote { string: number; open: number; midi: number }
+
+/** Below this share of the strongest peak, a low peak is a hum, or the skirt of a louder one. */
+const LOW_PEAK = 0.08;
+/** The fit must hear the note too, as a share of the chord's strongest string: a little to wait for a longer window, more to refuse. */
+const LOW_ACT_WAIT = 0.05, LOW_ACT = 0.1;
+/** To refuse, this many overtones no string of the shape shares must stand this high and sit this close to the note's own series. */
+const OWN_PARTIALS = 2, OWN_PEAK = 0.05, OWN_CENTS = 30;
+/** Semitones from a note to its first eight partials. */
+const PARTIALS = [0, 12, 19, 24, 28, 31, 34, 36];
+
+/**
+ * A wrong note fretted (or left open) on a string below the shape: the A# that makes Dm a Bbmaj7, the F that makes Am an Fmaj7. The chord's
+ * own notes are all there, so the whole-strum check passes. `sure` false: a sign of one, worth waiting for a longer window. `sure` true: its
+ * pitch and its own overtones are both measured.
+ */
+export function lowNote(ev: Pick<StrumEvidence, 'seg' | 'fs' | 'tuneCents' | 'act'>, target: ChordTarget, sure: boolean): LowNote | null {
+  if (!ev.seg || !ev.fs || !target.voicing?.length) return null;
+  const tune = ev.tuneCents ?? 0, sec = ev.seg.length / ev.fs, low = Math.min(...target.voicing);
+  const opens = STANDARD_TUNING.map((m) => m + (target.capo ?? 0));
+  const act = (m: number): number => ev.act[m - SAL_MIDI_MIN] ?? 0, ref = Math.max(...target.voicing.map(act));
+  const mag = spectrum(ev.seg, ev.fs), loudest = peakIn(mag, ev.fs, 70, 1200);
+  if (!loudest || ref <= 0) return null;
+  const shared = new Set(target.voicing.flatMap((v) => PARTIALS.map((p) => v + p)));
+  for (let m = opens[0]!; m < low; m++) {
+    if (target.pcs.includes(((m % 12) + 12) % 12) || act(m) < (sure ? LOW_ACT : LOW_ACT_WAIT) * ref) continue;
+    const p = peakIn(mag, ev.fs, hz(m - 0.5, tune), hz(m + 0.5, tune));
+    if (!p || p.a < LOW_PEAK * loudest.a) continue;
+    if (sure) {
+      if (sec * p.f < MIN_CYCLES || Math.abs(1200 * Math.log2(p.f / hz(m, tune))) > NEAR_CENTS) continue;
+      let own = 0;
+      for (let k = 2; k <= 7; k++) {
+        const at = m + 12 * Math.log2(k);
+        if (shared.has(Math.round(at))) continue;
+        const q = peakIn(mag, ev.fs, hz(at - 0.4, tune), hz(at + 0.4, tune));
+        if (q && q.a >= OWN_PEAK * loudest.a && Math.abs(1200 * Math.log2(q.f / (k * p.f))) <= OWN_CENTS) own++;
+      }
+      if (own < OWN_PARTIALS) continue;
+    }
+    let string = 0;
+    while (string < 5 && opens[string + 1]! <= m) string++;
+    return { string, open: opens[string]!, midi: m };
+  }
+  return null;
 }

@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_SALIENCE, noteAtom, ChordVerifier, GUITAR_SHAPES, StrumDecider, StrumListener, StringVeto, STRING_MODEL, targetFromName, voicingFromFrets, extraCandidates, gradeStrum, type SuspectString, type VerifyEvent } from '../src/index.js';
-import { ringsOpen } from '../src/chords/open-string.js';
+import { lowNote, ringsOpen } from '../src/chords/open-string.js';
+import { SAL_MIDI_MIN } from '../src/chords/salience.js';
 import { chunks, concat, mix, noise, pluck } from './synth.js';
 
 const SR = 44100;
@@ -240,4 +241,65 @@ test('ringsOpen measures the string: the open pitch passes, a fret up or silence
   for (const [m, open] of [[40, true], [41, false]] as const) assert.equal(ringsOpen({ seg: seg([m, ...am.voicing!]), fs, tuneCents: 0 }, am, 40), open, `midi ${m} under Am`);
   assert.equal(opens([45, ...shape].map((m) => m + 0.45), 45), true, 'a guitar 45 cents sharp');
   assert.equal(ringsOpen({ seg: seg([45, ...shape]).subarray(0, 900), fs, tuneCents: 0 }, d, 45), false, 'too short to place the pitch');
+});
+
+/** Evidence with these notes in it, each with its own overtones unless it is only a hum. */
+function lowEvidence(shape: number[], extra: { midi: number; hum?: boolean; act?: number } | null) {
+  const fs = 11025, tone = (m: number, i: number, partials: number) => Array.from({ length: partials }, (_, k) => Math.sin((2 * Math.PI * hz(m) * (k + 1) * i) / fs) / (k + 1)).reduce((a, b) => a + b, 0);
+  const seg = Float32Array.from({ length: 4096 }, (_, i) => shape.reduce((y, m) => y + tone(m, i, 6), 0) + (extra ? tone(extra.midi, i, extra.hum ? 1 : 6) : 0));
+  const act = new Float64Array(60);
+  for (const m of shape) act[m - SAL_MIDI_MIN] = 1;
+  if (extra) act[extra.midi - SAL_MIDI_MIN] = extra.act ?? 0.5;
+  return { seg, fs, tuneCents: 0, act };
+}
+
+test('lowNote measures a wrong note below the shape, on the string it is fretted on', () => {
+  const dm = targetFromName('Dm'), shape = dm.voicing!;
+  assert.deepEqual(lowNote(lowEvidence(shape, { midi: 46 }), dm, true), { string: 1, open: 45, midi: 46 });
+  assert.deepEqual(lowNote(lowEvidence(shape, { midi: 40 }), dm, true), { string: 0, open: 40, midi: 40 });
+  assert.equal(lowNote(lowEvidence(shape, null), dm, false), null, 'nothing under the shape');
+  assert.equal(lowNote(lowEvidence(shape, { midi: 45 }), dm, false), null, 'the open A belongs to Dm');
+  assert.equal(lowNote(lowEvidence(shape, { midi: 46, act: 0.01 }), dm, false), null, 'the fit does not hear it');
+});
+
+test('a hum under the chord is a reason to wait, never to refuse', () => {
+  const dm = targetFromName('Dm'), hum = lowEvidence(dm.voicing!, { midi: 46, hum: true });
+  assert.equal(lowNote(hum, dm, false)?.midi, 46);
+  assert.equal(lowNote(hum, dm, true), null);
+});
+
+test('a right strum held back by a hum still counts, whether or not a longer window comes', () => {
+  const dm = targetFromName('Dm'), l = new StrumListener({ sampleRate: SR });
+  const evs = chunks(concat(lead(0.4), strumNotes(dm.voicing!)), 1024).flatMap((c) => l.push(c)).filter((e) => !e.sustain);
+  const first = evs.findIndex((e) => new StrumDecider(dm, {}, new StringVeto(l.fsInt, STRING_MODEL)).add(e)?.verdict === 'accept');
+  assert.ok(first >= 0 && first < evs.length - 1, 'the plain strum counts before its last window');
+  const humming = { ...evs[first]!, ...(({ seg, fs, tuneCents }) => ({ seg, fs, tuneCents }))(lowEvidence(dm.voicing!, { midi: 46, hum: true })), act: evs[first]!.act.slice() };
+  humming.act[46 - SAL_MIDI_MIN] = Math.max(...humming.act);
+  const cutOff = new StrumDecider(dm, {}, new StringVeto(l.fsInt, STRING_MODEL));
+  assert.equal(cutOff.add(humming), null, 'it waits');
+  assert.equal(cutOff.finish().verdict, 'accept');
+  const goesOn = new StrumDecider(dm, {}, new StringVeto(l.fsInt, STRING_MODEL));
+  assert.equal(goesOn.add(humming), null);
+  assert.equal(evs.slice(first + 1).map((e) => goesOn.add(e)).find(Boolean)?.verdict, 'accept');
+});
+
+test('a strum whose every chord note checks out is refused for a wrong note below the shape, named with its fret', () => {
+  for (const [target, note, string, open] of [['Dm', 46, 1, 45], ['Am', 41, 0, 40]] as const) {
+    const t = targetFromName(target), l = new StrumListener({ sampleRate: SR });
+    const evs = chunks(concat(lead(0.4), strumNotes(t.voicing!)), 1024).flatMap((c) => l.push(c)).filter((e) => !e.sustain);
+    const judge = (low: boolean) => {
+      const d = new StrumDecider(t, {}, new StringVeto(l.fsInt, STRING_MODEL)), { seg, fs, tuneCents } = lowEvidence(t.voicing!, { midi: note });
+      for (const ev of evs) {
+        const act = ev.act.slice();
+        act[note - SAL_MIDI_MIN] = Math.max(...act);
+        const v = d.add(low ? { ...ev, seg, fs, tuneCents, act } : ev);
+        if (v) return v;
+      }
+      return d.finish();
+    };
+    assert.equal(judge(false).verdict, 'accept', target);
+    const v = judge(true);
+    assert.deepEqual([v.verdict, v.reason], ['partial', 'wrong-string'], target);
+    assert.deepEqual(v.suspectStrings!.map((x) => [x.string, x.kind, x.midi, x.altMidi]), [[string, 'extra', open, note]], target);
+  }
 });

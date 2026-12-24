@@ -22,7 +22,7 @@ import type { ChordTarget } from './voicings.js';
 import { StringVeto, type SuspectString, type StringModel } from './strings.js';
 import { STRING_MODEL } from './strings-model.js';
 import { VERIFY_MODELS, type VerifyModels } from './verify-model.js';
-import { ringsOpen } from './open-string.js';
+import { lowNote, ringsOpen } from './open-string.js';
 import { thirdTieBreak, type ThirdTieBreakOptions, type DetunedNote } from './third.js';
 export { thirdTieBreak, parallelStep, DEFAULT_THIRD_TIE_BREAK, type ThirdTieBreakOptions, type DetunedNote } from './third.js';
 
@@ -330,6 +330,8 @@ class VoicingDecider {
   private deferred = false;
   /** The refusal a strum over a ringing open string gets if the longer window it waits for settles nothing. */
   private held: StrumVerdict | null = null;
+  /** The credit a strum gets if the longer window its low string waits for settles nothing. */
+  private waiting: StrumVerdict | null = null;
   /** Third strings the tie-break re-labelled for the evidence being judged (see VerifyOptions.thirdTieBreak). */
   private detuned: DetunedNote[] | null = null;
   /** Accept, unless the string veto objects. Suspicious evidence waits for a longer window, until the strum was heard in full or was cut short: then a little doubt passes. A hard suspect never does: it turns the accept into 'partial' there, or from the second checkpoint on. A strum cut short in its first 0.12 s (the default first checkpoint) is never credited: that little sound can't show whether every string is right. */
@@ -350,6 +352,19 @@ class VoicingDecider {
         return null;
       }
       if (ringing.every((s) => ringsOpen(ev, this.target, s.midi))) vt.hard = [];
+    }
+    if (vt) {
+      if (!last && lowNote(ev, this.target, false)) {
+        this.deferred = true;
+        // Only the low note held this one back: it counts if no longer window finds that note or refuses the strum.
+        if (!vt.hard.length && !vt.soft) this.waiting ??= { ...this.mk(ev, j, 'accept', confidence, 'ok'), ...(dt ? { detuned: dt } : {}) };
+        return null;
+      }
+      const low = last ? lowNote(ev, this.target, true) : null;
+      if (low) {
+        // The string model names an extra string by its open pitch; the note measured on it replaces that.
+        vt.hard = [{ string: low.string, midi: low.open, kind: 'extra', ...(low.midi === low.open ? {} : { altMidi: low.midi }), confidence: 1 }, ...vt.hard.filter((s) => s.kind !== 'extra' || s.string !== low.string)];
+      }
     }
     if (vt && vt.hard.length && (ev.checkpoint >= 1 || last)) { const r = this.mk(ev, j, 'partial', j.pIdentity, 'wrong-string'); r.suspectStrings = this.withoutOvertones(ev, vt.hard); return (this.result = r); }
     if (vt && (vt.hard.length || vt.soft) && !last) { this.deferred = true; return null; }
@@ -404,7 +419,8 @@ class VoicingDecider {
   finish(): StrumVerdict {
     if (this.result) return this.result;
     const l = this.last;
-    if (this.held && l) return (this.result = { ...this.held, time: l.ev.time, latencySec: l.ev.time - l.ev.onsetTime });
+    const kept = this.held ?? (l && this.waiting && !lowNote(l.ev, this.target, true) ? this.waiting : null);
+    if (kept && l) return (this.result = { ...kept, time: l.ev.time, latencySec: l.ev.time - l.ev.onsetTime });
     if (!l) throw new Error('finish() before any evidence');
     const reason = l.j === null ? (l.ev.snrDb < DEFAULT_LISTENER.minSnrDb && l.ev.windowSec >= DEFAULT_LISTENER.minWindowSec ? 'too-quiet' : 'too-short') : 'ambiguous';
     return (this.result = this.mk(l.ev, l.j, 'unclear', 0, reason));
