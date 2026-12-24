@@ -121,6 +121,11 @@ Found by the two reviews of the catch-up merge (#3). Each fix has a test that fa
 - **Rejected: no strike in the first half second while lifted.** It was meant to stop room noise from striking as listening starts. It changed nothing in the corpus and lost a point of real strums.
 - **Not fixed, and now the same on every microphone**: a burst of noise (a voice, a TV) within 0.15 s before a strum strikes in its place, and the strum is judged on the wrong window.
 
+## A guitar tuned down is a capo below zero (24 Dec 2026)
+`targetFromName(name, { capo: -1 })` made negative pitch classes, so most chords were refused. Clean synthetic strums of eight open chords on twelve guitars, right before -> after: a half step down 27 -> 95 of 96, a whole step down 13 -> 95. Another chord than the one asked for was accepted 0 times in 96, before and after. From capo 0 up nothing changes.
+- A capo moves all six strings, so drop D and open tunings are not covered.
+- **Not taken: a note fit that starts at the low E (#11).** It stops an Em from being taken for a C when any voicing counts (10 -> 0 of 48 real strums). Asked for the open shape, that never happened (0 -> 0), and right Cs are lost (111 -> 93 of 154).
+
 # Decisions (single-note track: `NoteListener`)
 
 What it does, how well and where it fails: [NOTE-LISTENER.md](NOTE-LISTENER.md). Every number below is from recordings the settings were chosen on: GuitarSet solos of players 00-02, Guitar-TECHS scales of P1 and P2, Guitar-TECHS single notes and techniques of P1 (for clicks also the single notes of P2), and 13 Mini LibriSpeech voices. All real recordings; noise, TV, talk and quiet microphones are simulated on top. Read them as before and after, not as what to expect. The scripts for these sweeps are not in this repo; the final check on the solos is (`npm run bench:notes -w ear-engine-bench`). "Steady" is the simple alternative: a held pitch that is not the last one.
