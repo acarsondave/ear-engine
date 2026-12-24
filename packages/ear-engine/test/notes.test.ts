@@ -209,8 +209,8 @@ test('one string whose own partials are weak is not two higher ones', () => {
 
 test('the thump of a pluck is not a note under the string', () => {
   // The pick and the body of an acoustic: a low sound an octave, a twelfth or two octaves under the string, for the first 0.1 s.
-  for (const times of [2, 3, 4]) for (const midi of [57, 60, 64]) {
-    const string = struck(midiToHz(midi), [0, -6, -12, -14, -24], 1.1, SR, 0.5), thump = struck(midiToHz(midi) / times, [-3, -15], 0.8, SR, 0.05);
+  for (const [times, levels] of [[2, [-3, -15]], [3, [3, -9]], [4, [6, -20]]] as const) for (const midi of [57, 60, 64]) {
+    const string = struck(midiToHz(midi), [0, -6, -12, -14, -24], 1.1, SR, 0.5), thump = struck(midiToHz(midi) / times, levels, 0.8, SR, 0.05);
     assert.deepEqual(names(hear(mix(room(1.6), late(string, 0.4), late(thump, 0.4)), SR)), [midi], `note ${midi}, thump ${times} times lower`);
   }
 });

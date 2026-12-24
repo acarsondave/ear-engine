@@ -23,7 +23,7 @@ export function noise(sec: number, sr: number, amp = 0.2, seed = 1): Float32Arra
 }
 
 /** A plucked string by the level of each of its partials, dB: there in 2 ms, then fading to 1/e every `tau` seconds. */
-export function struck(hz: number, levels: number[], sec: number, sr: number, tau: number): Float32Array {
+export function struck(hz: number, levels: readonly number[], sec: number, sr: number, tau: number): Float32Array {
   const x = new Float32Array(Math.round(sec * sr));
   levels.forEach((level, k) => {
     for (let i = 0; i < x.length; i++) {

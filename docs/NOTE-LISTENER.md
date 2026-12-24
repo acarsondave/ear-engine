@@ -17,7 +17,7 @@ Feed every sample, in order, in blocks of any size. Call `reset()` if the microp
 2. **A note without a pluck** (hammer-on, pull-off, slide, bend). The pitch must hold for 0.15 s and must have grown by 3 dB. A bend does not grow, so it is known by a pitch that glided there from the last note.
 3. **How loud is loud enough** follows the room. A fixed level throws away quiet playing. This is `followRoom`, an option of `PitchTracker` that is off there by default.
 4. **Two strings ringing together** can look like one low note nobody played. Such a note has no partials of its own, which is how it is caught. Not every time: see Limits. One string can have weak partials there too, but they came with its pluck: if they grew by 15 dB, it is one string.
-5. **The thump of a pluck.** The pick and the body of an acoustic make a low sound. With a room's echo it can pass for a note an octave or more under the string for the first 0.1 s. So a pitch up to 200 Hz has to wait while its partials from the third up are all 30 dB under those of a higher note. It is named once they stand out, or once it has held like a note without a pluck.
+5. **The thump of a pluck.** The pick and the body of an acoustic make a low sound. With a room's echo it can pass for a note an octave or more under the string for the first 0.1 s. So a pitch up to 200 Hz has to wait while its partials from the third up are all 30 dB under those of a higher note. It is named once they stand out, or once it has held like a note without a pluck. Such a note has to differ from the last one, so a repeat that stays in doubt is not named at all: see Limits.
 
 Why it is built this way, and what was tried and dropped, is in [DECISIONS.md](DECISIONS.md).
 
@@ -85,12 +85,13 @@ Neither table is a blind test. The solos were scored at nine versions of the lis
 ## What got worse
 - **More wrong notes in clean recordings**: 3.3 to 4.4 per 100 on the solos, 0.7 to 2.6 on close single notes. It is not the same for everyone: player 04 went from 5 to 16 in 468 notes. Of the 18 solos† 12 have more wrong notes, 3 fewer and 3 as many, and one of them (`03_Rock3`, 15 down to 9) hides part of the rise: without it, 2.3 to 4.5. All 18 have more notes heard.
 - **Bends**: fewer heard (78.3 to 73.7% close) and more wrong. Many of the wrong ones are in the sound but not in the labels: of the 72 notes reported in player P1's bends (direct signal) that no label backs, 64 were louder than either neighbouring semitone.†
+- **Low notes damped and played again**: 269 of 308 heard, 291 with steady pitch (see Limits).
 - **Pinch harmonics**: 4 to 8 points fewer heard. **Harmonics**: more heard, and more wrong.
 - **A loud fan or TV next to an electric guitar**: 1.5 and 7 points fewer heard, for a third of the wrong notes or less.†
 - **Work**: 17 to 18 ms of processor time per second of sound, about 2% of one core, against 6 to 10 ms for steady pitch (Node, on a busy server; no phone was measured).
 
 ## Limits
-The figures here are † too, except for the click on every note, the palm mutes and the nylon and acoustic runs.
+The figures here are † too, except for the click on every note, the palm mutes, the low repeats and the nylon and acoustic runs.
 
 - **One note at a time.** A note plucked under a louder string that keeps ringing is not heard.
 - **Strings an octave, a twelfth or two octaves apart** that ring together can still be reported as one low note nobody played.
@@ -101,6 +102,7 @@ The figures here are † too, except for the click on every note, the palm mutes
 - **A click that a small speaker distorts**, while a high string rings (G#4 to D#5), is now and then reported as E6. That is the difference of its two tones, 1300 Hz (synthetic).
 - **The second note of a fast run** can be missed on the low strings, when it is higher than the first and the first is damped as it is plucked: too little of the sound jumps (synthetic, 0.12 to 0.14 s apart). Of eight notes a second on the low strings of a nylon guitar 19 of 32 are heard, and 21 were before rule 5 (samples; on an acoustic 12, and 10 before).
 - **Dark low notes come later** because of rule 5. One in ten palm mutes at the amplifier is reported after 138 ms, not 113.
+- **A dark low note that is damped and played again can be missed**, also because of rule 5. Real takes of the same low note (up to G3; single notes, vibrato and palm mutes of Guitar-TECHS player P1) were put one after another with 0.3 s of rest: 77 repeats, each through four microphones. Of those 308, 269 are heard, 283 without rule 5 and the end of rule 4, and 291 with steady pitch. Repeats in the solos, where the string mostly rings on, go the other way (see Results).
 - **A microphone that changes its own level.** When the level jumped 2 to 8 times while a note rang, a third of the notes were reported again (synthetic). Turn automatic gain control off.
 - **The first 20 ms.** Of 36 notes plucked 10 ms after the first sample 3 were heard, from 20 ms on all of them (synthetic; steady pitch: all).
 - **Starting while a string rings.** In a quiet room the old note is reported in 1 to 2% of starts (steady pitch: 50 to 89%), with someone talking in 5 to 15% (44 to 58%). The price is that the next note can be missed if it comes too soon. Heard, steady pitch in brackets:
