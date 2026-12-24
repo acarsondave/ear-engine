@@ -400,7 +400,7 @@ class VoicingDecider {
     return null;
   }
 
-  /** No more evidence is coming for this strum: settle on "unclear". */
+  /** No more evidence is coming for this strum: settle on the refusal held back, else "unclear". */
   finish(): StrumVerdict {
     if (this.result) return this.result;
     const l = this.last;
