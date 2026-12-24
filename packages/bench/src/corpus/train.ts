@@ -1,7 +1,7 @@
 /**
  * Training rows from the corpus builders, for refitting the voicing-mode decision models on phone-chain / realistic-synth audio.
  * NEVER uses the eval seed range: the corpus report is seed 1; training uses base seeds >= 100 (default 101,102).
- * No command of its own: `train-fit.js` collects and fits (docs/corpus-m4.md).
+ * No command of its own: `train-fit.js` collects and fits (docs/FITTING.md).
  */
 import { existsSync, mkdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';

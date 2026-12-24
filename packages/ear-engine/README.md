@@ -1,10 +1,12 @@
-# ear-engine (package)
-See the repository README at the project root. Entry points: `ear-engine` (pure TS core), `ear-engine/node` (file IO + onnxruntime-node adapter), CLI `ear-engine`.
+# ear-engine
 
-## Real-time / browser (m1-realtime)
+Hears guitar notes, strums and chords in live audio. The [project README](https://github.com/acarsondave/ear-engine#readme) says what it does well and where it fails.
 
-The core entry (`ear-engine`) has no Node dependencies (a test walks its import graph); decoders that
-need Node live in `ear-engine/node`.
+- `ear-engine` is the core. It has no Node dependencies, so it runs in the browser.
+- `ear-engine/node` reads WAV files and runs the transcription model through onnxruntime-node.
+- The `ear-engine` command does both from a terminal.
+
+## Pitch
 
 ```ts
 import { PitchTracker, TRACKER_PRESETS, TargetHoldTracker, CHECK_PROFILES, checkSungInterval } from 'ear-engine';

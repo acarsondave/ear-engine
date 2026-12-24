@@ -37,13 +37,13 @@ function cWithWeakString(weak: number): Record<number, number> {
 /** C5 power chord (x35xxx): C3 + G3 only; the other C-chord strings (E3, C4, E4) are absent. */
 const POWER_C: Record<number, number> = { 48: 1, 55: 0.7 };
 
-test('verify: defaults carry the m8 clear-margin and checkpoint settings', () => {
+test('verify: defaults carry the clear-margin and checkpoint settings', () => {
   assert.equal(DEFAULT_VERIFY.rejectFromCheckpoint, 2);
   assert.equal(DEFAULT_VERIFY.poolClearMin, 0.1);
   assert.equal(DEFAULT_VERIFY.poolClearRatio, 10);
   assert.equal(DEFAULT_VERIFY.poolCleanFloor, 0.1);
   assert.equal(DEFAULT_VERIFY.poolCleanAbsent, 0.3);
-  assert.equal(DEFAULT_VERIFY.poolCleanPcFloor, 0, 'the pitch-class check is opt-in (see DECISIONS M8)');
+  assert.equal(DEFAULT_VERIFY.poolCleanPcFloor, 0, 'the pitch-class check is opt-in');
 });
 
 test('verify: clear-margin accept credits a clean spectrum with one quiet or absent string, from checkpoint 1', () => {
@@ -54,7 +54,7 @@ test('verify: clear-margin accept credits a clean spectrum with one quiet or abs
 });
 
 test('verify: the C power chord (x35xxx) is NOT accepted as C; only the per-string gate stops it', () => {
-  // the ungated clear-margin accept credits it (the m8 review's P2: coverage/foreign/contra are clean because the two notes it plays are C-chord notes)
+  // the ungated clear-margin accept credits it (coverage/foreign/contra are clean because the two notes it plays are C-chord notes)
   assert.deepEqual(run(POWER_C, { ...CLEAR_ONLY, poolCleanAbsent: 2 }), [null, 'accept'], 'precondition: without the gate the clear-margin accept fires');
   // 3 of the 5 voiced strings are absent (presence < poolCleanFloor): gated
   assert.deepEqual(run(POWER_C, CLEAR_ONLY), [null, null, null]);

@@ -1,4 +1,4 @@
-/** Fit the voicing-mode logistic pair on old synthetic dev items + corpus training strums. Writes JSON to `--out`; docs/corpus-m4.md has the command and where the weights go. */
+/** Fit the voicing-mode logistic pair on old synthetic dev items + corpus training strums. Writes JSON to `--out`; docs/FITTING.md has the command and where the weights go. */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

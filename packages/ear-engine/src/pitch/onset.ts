@@ -14,9 +14,8 @@ export interface OnsetOptions {
 
 /**
  * Crude broadband energy-rise onset detector. Emits `UnpitchedOnsetEvent`s: it makes no claim
- * about pitch and cannot tell a re-attack from a swell inside a ringing note. It is the minimal
- * placeholder for the unpitched-onset slot of the event model; a spectral-flux detector with
- * measured behaviour is an M1 item.
+ * about pitch and cannot tell a re-attack from a swell inside a ringing note. `detectOnsetsFlux`
+ * is the measured alternative for recordings, `StrumDetector` for live strums.
  */
 export class EnergyOnsetDetector {
   private readonly block: number;

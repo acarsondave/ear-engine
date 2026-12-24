@@ -1,7 +1,7 @@
 {
   "name": "ear-engine",
   "version": "0.0.1",
-  "description": "Open music-detection engine: pitch, notes, onsets and pitch-class frames with explicit uncertainty. Milestone M0 + real-time tracker.",
+  "description": "Hears guitar notes, strums and chords in live audio. No runtime dependencies; the live detectors run in the browser.",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",

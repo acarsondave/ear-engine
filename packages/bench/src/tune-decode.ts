@@ -1,4 +1,4 @@
-// scratch: seeded random search of decoder + partial-suppression params. DEV only unless --heldout (then prints the frozen config's score).
+// seeded random search of decoder + partial-suppression params. DEV only unless --heldout (then prints the frozen config's score).
 import { createNodeRuntime } from 'ear-engine/node';
 import { decodeNotes, modelFramesToTime, DEFAULT_DECODE_PARAMS, refineNotes, type DecodeParams, type ModelOutput, type RefineOptions } from 'ear-engine';
 import { loadGuitarSet, loadAudio22k, cachedModelOutput, type Excerpt } from './data.js';

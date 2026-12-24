@@ -5,9 +5,9 @@
  * from G: every chord tone is still there, one partial series is just 6% off. This stage asks the string-level question
  * on the same spectrum the NNLS fit used (`StrumEvidence.spec`):
  *
- *   1. Model M0 = one harmonic-comb atom (h1..h10, flat-topped by the tuning tolerance) per voiced pitch + two noise atoms,
+ *   1. The model is one harmonic-comb atom (h1..h10, flat-topped by the tuning tolerance) per voiced pitch + two noise atoms,
  *      amplitudes >= 0, so a string that is simply not sounding costs nothing (a treble-only strum is fine).
- *      A global tuning offset is estimated first: the offset in a +-40 cent grid that leaves M0 with the least residual.
+ *      A global tuning offset is estimated first: the offset in a +-40 cent grid that leaves it with the least residual.
  *   2. For each voiced string k the competing hypotheses are fitted by the same non-negative least squares:
  *        - k omitted                    -> how much the string's own comb explains ("own")
  *        - k moved to p+1 and to p-1     -> how much better the one-fret-off note explains the spectrum ("swap")
@@ -15,10 +15,10 @@
  *      voiced string's partials cannot explain anything those strings already explain. `uniq` reports how much of the
  *      neighbour's comb is NOT shared with the other voiced atoms, and the swap gain is discounted by it in the features.
  *   3. For each string the shape does not use but that could be strummed open (open pitches below the lowest voiced note,
- *      capo-aware) an "extra" atom is added to M0; its gain and its energy in the residual spectrum are the evidence.
+ *      capo-aware) an "extra" atom is added to the model; its gain and its energy in the residual spectrum are the evidence.
  *      Works through harmonics when a phone high-pass has killed the fundamental (the comb's h2..h6 carry the evidence).
  *   4. Per-string features -> two tiny logistic models (wrong-note, extra), fitted by packages/bench on corpus training
- *      seeds (see docs/DECISIONS.md M5). Output: a score in [0,1] per string and the suspect list.
+ *      seeds. Output: a score in [0,1] per string and the suspect list.
  *   5. moved(): the same swap question two and three semitones away (Cadd9 against C), with its own logistic models: one for notes up to
  *      the chord's top one, one for notes above it.
  *
@@ -231,7 +231,7 @@ export class StringVeto {
     const sorted = amp0.slice().sort((a, b) => b - a);
     const top = sorted.slice(0, Math.max(1, Math.ceil(sorted.length / 2)));
     const ref = Math.max(top.reduce((a, b) => a + b, 0) / top.length, 1e-9);
-    // fitted model spectrum of M0 (for the residual-energy feature of extras)
+    // fitted model spectrum (for the residual-energy feature of extras)
     const model = new Float64Array(spec.length);
     for (let a = 0; a < base.length; a++) { const A = base[a]!; for (let j = 0; j < A.bins.length; j++) model[A.bins[j]!]! += amp0[a]! * A.vals[j]!; }
     const tuneAbs = Math.abs(TUNE_GRID_CENTS[ti]!) / 40;

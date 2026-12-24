@@ -1,5 +1,5 @@
 /**
- * ear-engine benchmark harness (M0 skeleton).
+ * ear-engine benchmark harness.
  *
  * Scores engine modules against the fixtures in /fixtures and writes results/latest.json with
  * everything needed to compare runs: git commit, Node/ORT versions, model SHA256, fixture SHA256s,

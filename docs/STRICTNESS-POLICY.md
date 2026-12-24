@@ -1,6 +1,6 @@
 # Chord strictness policy
 
-Decided 16 Dec 2026 after the owner's laptop sessions (Daily Fret build 9248a85). It applies to every app that uses the chord verifier, which today means Daily Fret and Arpely.
+Decided on 16 Dec 2026 after practice sessions with a real guitar and a laptop microphone. It applies to every app that uses the chord verifier, which today means Daily Fret and Arpely.
 
 ## The rule in one line
 
@@ -81,7 +81,7 @@ Still credited at times, worst first: E with F# on top (Eadd9) as E, G with the 
 
 ## Why this line
 
-Yousician, Fender Play and Simply Guitar all grade a chord on whether the chord sounds, not on how clean each string is. Partial and messy strums pass, and string hygiene becomes coaching rather than a fail. Simply Guitar and Yousician still fail the wrong chord. The owner's brief was "fun, not rigid, but never credit the wrong chord", and we match that.
+Yousician, Fender Play and Simply Guitar all grade a chord on whether the chord sounds, not on how clean each string is. Partial and messy strums pass, and string hygiene becomes coaching rather than a fail. Simply Guitar and Yousician still fail the wrong chord. The aim is to be fun and not rigid, but never to credit the wrong chord.
 
 The quality (major or minor) is the one thing we never relax, because confusing D with Dm is the mistake a beginner most needs to hear about. Everything else that a teacher would wave through, we wave through with a tip.
 

@@ -8,7 +8,7 @@ import { MonophonicStream } from './pitch/stream.js';
 import { midiToName } from './music.js';
 import type { EngineEvent, PitchedNoteEvent } from './events.js';
 
-const USAGE = `ear-engine M1
+const USAGE = `ear-engine
 
 Usage:
   ear-engine transcribe <file.wav> [--json] [--onset-threshold N] [--frame-threshold N]

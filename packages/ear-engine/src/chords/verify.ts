@@ -173,7 +173,7 @@ export interface VerifyOptions {
   poolRatio?: number;
   /** With a pool and a voiced target: a pool accept also needs pAccept at least this (default 0 = off; a known shape's strings must not contradict it). */
   poolMinAccept?: number;
-  /** With a pool: a 'wrong-chord' reject on a dominant rival (rival > 0.5 and >= poolRatio x the target's identity) is only issued from this checkpoint on (default 2, or any that hears 0.28 s of the strum; 1 = pre-m8). A half-heard slow strum can show a rival at checkpoint 1 that the full strum rules out. */
+  /** With a pool: a 'wrong-chord' reject on a dominant rival (rival > 0.5 and >= poolRatio x the target's identity) is only issued from this checkpoint on (default 2, or any that hears 0.28 s of the strum). A half-heard slow strum can show a rival at checkpoint 1 that the full strum rules out. */
   rejectFromCheckpoint?: number;
   /**
    * With a pool: "clear-margin" accept for quiet playing. When every rival is nearly ruled out (target pIdentity >= `poolClearRatio` x the
@@ -181,7 +181,7 @@ export interface VerifyOptions {
    * target explains it (coverage >= `poolCleanCov`) and nothing foreign or contradicting is there (foreign <= `poolCleanForeign`, contra <=
    * `poolCleanContra`). A very quiet or nylon-soft string drags the absolute identity down while the rest of the spectrum stays clean; a
    * wrong shape that merely lacks a string (lifted finger, extra note) leaves foreign/contra energy. Voiced targets only. poolClearMin 0 = off.
-   * See docs/DECISIONS.md M8.
+   * See "Quiet and slow strums" in docs/DECISIONS.md.
    */
   poolClearMin?: number;
   poolClearRatio?: number;
