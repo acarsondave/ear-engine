@@ -236,6 +236,8 @@ test('ringsOpen measures the string: the open pitch passes, a fret up or silence
   assert.equal(opens([45, ...shape]), true);
   for (const m of [46, 47, 48]) assert.equal(opens([m, ...shape]), false, `midi ${m}`);
   assert.equal(opens(shape), false);
+  const am = targetFromName('Am');
+  for (const [m, open] of [[40, true], [41, false]] as const) assert.equal(ringsOpen({ seg: seg([m, ...am.voicing!]), fs, tuneCents: 0 }, am, 40), open, `midi ${m} under Am`);
   assert.equal(opens([45, ...shape].map((m) => m + 0.45), 45), true, 'a guitar 45 cents sharp');
   assert.equal(ringsOpen({ seg: seg([45, ...shape]).subarray(0, 900), fs, tuneCents: 0 }, d, 45), false, 'too short to place the pitch');
 });

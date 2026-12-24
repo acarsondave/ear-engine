@@ -13,7 +13,7 @@ const FRETS = 4;
 const NEAR_CENTS = 40;
 /** The fundamental must reach this fraction of the window's strongest peak, so a hum or a mic that drops the lows proves nothing. */
 const MIN_PEAK = 0.03;
-/** Fewer periods than this and two frets share one peak. */
+/** Fewer periods than this place the peak too loosely. One string sounds one note, so two frets never have to be told apart in one window. */
 const MIN_CYCLES = 14;
 
 /** True when the loudest note on that string, from its open pitch to a few frets up, is the open one. */

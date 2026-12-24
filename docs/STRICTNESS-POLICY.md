@@ -75,7 +75,7 @@ Until 22 Dec 2026 the check skipped every note above the chord's highest one, be
 - The last row is flat, so the help is only shown on synthetic strums.
 - It gets weaker with a capo. Six such shapes were credited 33 times of 120 with no capo, 66 at the third fret and 81 at the seventh (89, 90 and 104 before). That is a separate, easier probe (typical tones, no chord before), and there right chords were unchanged at every capo tried. The model also leans on tuning, so expect it to catch less on a guitar that is off pitch; that is not measured.
 
-When an extra open string is flagged too, the wrong notes are asked about again with that string counted in (`withoutOvertones`): the open A under D sounds an E that reads as the high e let go. The verifier's verdict stays the same and only the named strings change. An app that forgives a repeated chord-tone extra (Arpely counts the third in a row) will therefore forgive more of these strums.
+When an extra open string is flagged too, the wrong notes are asked about again with that string counted in (`withoutOvertones`): the open A under D sounds an E that reads as the high e let go. If the open string is then all that is wrong, its pitch decides whether the strum counts. Otherwise only the named strings change. An app that forgives a repeated chord-tone extra (Arpely counts the third in a row) will therefore forgive more of these strums.
 
 Still credited at times, worst first: E with F# on top (Eadd9) as E, G with the high e at the fifth fret as G, Fadd9 as F, Am7 as Am, Am6 as Am, A6 as A, Em9 as Em. Also G6 as G, Cadd9 as C, Am7 as C, Dm7 as F, Em7 as Em. Regenerate with `scripts/moved-note`.
 
@@ -92,7 +92,7 @@ The quality (major or minor) is the one thing we never relax, because confusing 
 
 Fix shipped in chords-5: `chords/third.ts` (third tie-break, nearest semitone decides, only when the parallel chord is in the pool).
 
-## Known gaps (same on chords-4 and chords-5)
+## Known gaps
 
 - Am played with its B-string C 35 to 45 cents sharp can be credited as A, and Em with its G string sharp as E. The tie-break skips B- and G-string thirds at the 0.17 s checkpoint where those accepts happen, because there are too few cycles there to place the pitch. Next step: a longer-window measurement for those strings.
-- An extra open string is often too quiet on a phone for its pitch to be measured, so many of those strums still wait for a repeat: in one player's recording the phone credited 5 of 18 D and Dm strums, the laptop 18 of 18.
+- An extra open string is often too quiet on a phone for its pitch to be measured, so many of those strums still wait for a repeat: in one player's recording the phone credited 5 of 18 D and Dm strums, the laptop 18 of 18. C over the open low E is the weakest case: on synthetic strums the measurement credited 2 of 24.
