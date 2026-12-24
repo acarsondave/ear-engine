@@ -4,7 +4,7 @@
  * A voicing is the list of MIDI pitches that sound when the shape is strummed (muted strings are absent).
  * Shapes use the usual chord-box order: low E first, `-1` = muted, `0` = open.
  */
-import { NOTE_NAMES } from '../music.js';
+import { NOTE_NAMES, pitchClass } from '../music.js';
 
 /** Standard tuning, low E to high E. */
 export const STANDARD_TUNING: readonly number[] = [40, 45, 50, 55, 59, 64];
@@ -94,7 +94,7 @@ export interface ChordTarget {
   voicing?: number[];
   /** String index (0 = low E ... 5 = high E) of each `voicing` entry, same order; set by targetFromName. Lets the verdict name the suspect string. */
   strings?: number[];
-  /** Capo fret the voicing was built with (open-string pitches of strings the shape leaves silent are STANDARD_TUNING + capo). */
+  /** Capo fret the voicing was built with, below zero for a guitar tuned down (strings the shape leaves silent sound STANDARD_TUNING + capo). */
   capo?: number;
   /** Pitch classes the player may legitimately omit (e.g. the fifth). */
   optionalPcs?: number[];
@@ -107,7 +107,7 @@ export function targetFromName(name: string, opts: { capo?: number; anyVoicing?:
   const sp = spellChord(name);
   const frets = opts.frets ?? GUITAR_SHAPES[name];
   const capo = opts.capo ?? 0;
-  const t: ChordTarget = { name, pcs: sp.pcs.map((p) => (p + capo) % 12), root: (sp.root + capo) % 12 };
+  const t: ChordTarget = { name, pcs: sp.pcs.map((p) => pitchClass(p + capo)), root: pitchClass(sp.root + capo) };
   if (frets && !opts.anyVoicing) {
     t.voicing = voicingFromFrets(frets, capo);
     t.strings = frets.map((f, i) => (f >= 0 ? i : -1)).filter((i) => i >= 0);
