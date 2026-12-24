@@ -4,6 +4,7 @@ export { YinPitchTracker, type YinOptions } from './pitch/yin.js';
 export { NoteSegmenter, type SegmenterOptions } from './pitch/segmenter.js';
 export { EnergyOnsetDetector, type OnsetOptions } from './pitch/onset.js';
 export { PitchTracker, TRACKER_PRESETS, type PitchTrackerOptions, type PitchAlgorithm } from './pitch/tracker.js';
+export { StringTracker, type StringTrackerOptions } from './pitch/string.js';
 export { FFT } from './pitch/fft.js';
 export { MonophonicStream, type MonophonicStreamOptions } from './pitch/stream.js';
 export { NoteListener, type NoteListenerOptions, type HeardNote } from './pitch/notes.js';
