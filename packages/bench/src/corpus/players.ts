@@ -8,6 +8,7 @@ export function randomStyle(r: Rand): PlayerStyle {
   return { spreadTotal: 0.01 + r() * 0.05, ampBase: 0.5 + r() * 0.5, velSigma: 0.12 + r() * 0.15, jitterSd: 0.01 + r() * 0.02, downProb: 0.6 };
 }
 
+/** The nine chords Daily Fret teaches. */
 export const DF9 = ['A', 'Am', 'C', 'D', 'Dm', 'E', 'Em', 'G', 'F'];
 export const CONFUSABLE = ['A', 'Am', 'C', 'D', 'Dm', 'E', 'Em', 'F', 'G', 'A7', 'D7', 'E7', 'G7', 'C7', 'B7', 'Fmaj7', 'Cadd9', 'Asus2', 'Dsus2', 'Dsus4', 'Esus4', 'E5', 'A5', 'D5', 'G5', 'C5'];
 

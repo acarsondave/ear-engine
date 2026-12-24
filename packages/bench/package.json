@@ -6,7 +6,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "bench": "node dist/src/bench.js && node dist/src/guitarset.js && node dist/src/notes.js && node dist/src/strums.js",
-    "test": "node --test dist/test/",
+    "test": "node --test dist/test/*.test.js",
     "bench:guitarset": "node dist/src/guitarset.js",
     "bench:notes": "node dist/src/notes.js",
     "bench:strums": "node dist/src/strums.js",

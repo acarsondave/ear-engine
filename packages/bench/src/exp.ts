@@ -1,4 +1,4 @@
-/** Compact LOPO experiment runner: several configs, one line each (engine only; DF numbers are fixed). node dist/src/exp.js */
+/** Compact LOPO experiment runner: several configs, one line each (engine only; Daily Fret's numbers are fixed). node dist/src/exp.js */
 import { lopo, loadAll, FIT, summarize, type FitConfig, type LopoOpts } from './lopo.js';
 
 const items = loadAll(JSON.parse(process.env.LISTENER ?? '{}'));

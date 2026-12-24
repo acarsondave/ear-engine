@@ -1,5 +1,5 @@
 // Real-time pitch tracker measurements. Run: node measure.mjs   (writes results/realtime.json)
-// Optional env: DF_DIR (Daily Fret checkout, baseline PitchDetector; needs the tests/_resolve.mjs hook, see run-baseline note in README),
+// Optional env: DF_DIR (Daily Fret checkout, adds its older PitchDetector as a baseline; run node with that repo's tests/_resolve.mjs hook),
 //               VOCADITO_DIR (dir with Audio/vocadito_*.wav and Annotations/F0/*_f0.csv).
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { PitchTracker, TRACKER_PRESETS, TargetHoldTracker, CHECK_PROFILES, decodeWav, toMono } from '../ear-engine/dist/index.js';

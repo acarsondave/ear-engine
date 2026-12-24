@@ -1,4 +1,4 @@
-/** Feature-set ablation under LOPO: does the DF-style chroma / template cosine help when fused into the logistic models? */
+/** Feature-set ablation under LOPO: does the Daily Fret style chroma / template cosine help when fused into the logistic models? */
 import { FEATURE_NAMES } from 'ear-engine';
 import { loadAll, lopo, summarize, FIT, type FitConfig } from './lopo.js';
 import { rowsFor } from './verify-eval.js';
