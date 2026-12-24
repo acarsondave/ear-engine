@@ -11,7 +11,7 @@ import type { Item } from './verify-corpus.js';
 
 export interface SRow { x: number[]; y: number; w: number; p: number; src: string; guitar: number }
 
-/** Per-string feature vector from a note-activation vector; the same code the verifier ships (kept in sync by hand: see verify.ts stringFeatures). */
+/** Per-string feature vector from a note-activation vector, for the logistic tried here only: the verifier ships the plain rule (see DECISIONS, "Per-string detection"). */
 export function stringFeatures(act: ArrayLike<number>, voicing: number[], k: number): number[] {
   const m = voicing[k]!;
   const at = (n: number): number => (n >= SAL_MIDI_MIN && n < SAL_MIDI_MIN + SAL_NOTES ? act[n - SAL_MIDI_MIN]! : 0);

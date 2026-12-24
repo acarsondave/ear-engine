@@ -175,6 +175,8 @@ export interface VerifyOptions {
   poolMinAccept?: number;
   /** With a pool: a 'wrong-chord' reject on a dominant rival (rival > 0.5 and >= poolRatio x the target's identity) is only issued from this checkpoint on (default 2; 1 = pre-m8). A half-heard slow strum can show a rival at checkpoint 1 that the full strum rules out. */
   rejectFromCheckpoint?: number;
+  /** Index of the last checkpoint a strum comes with (default: the default listener's). A ChordVerifier sets it from its own listener. */
+  lastCheckpoint?: number;
   /**
    * With a pool: "clear-margin" accept for quiet playing. When every rival is nearly ruled out (target pIdentity >= `poolClearRatio` x the
    * best rival's) a lower identity floor `poolClearMin` is enough, from the second checkpoint on, but only for a CLEAN spectrum: the voiced
@@ -323,8 +325,8 @@ class VoicingDecider {
     const dt = this.detuned;
     // the tie-break measured this string nearer the right fret than the one-off neighbour: out of tune, not a wrong note
     if (vt && dt) vt.hard = vt.hard.filter((s) => !(s.kind === 'wrong-note' && dt.some((d) => d.string === s.string && d.midi === s.midi)));
-    const last = ev.checkpoint >= DEFAULT_LISTENER.checkpoints.length - 1 || ev.cut;
-    if (vt && vt.hard.length && ev.checkpoint >= 1) { const r = this.mk(ev, j, 'partial', j.pIdentity, 'wrong-string'); r.suspectStrings = this.withoutOvertones(ev, vt.hard); return (this.result = r); }
+    const final = ev.checkpoint >= (this.o.lastCheckpoint ?? DEFAULT_LISTENER.checkpoints.length - 1), last = final || ev.cut;
+    if (vt && vt.hard.length && (ev.checkpoint >= 1 || final)) { const r = this.mk(ev, j, 'partial', j.pIdentity, 'wrong-string'); r.suspectStrings = this.withoutOvertones(ev, vt.hard); return (this.result = r); }
     if (vt && (vt.hard.length || vt.soft) && !last) { this.deferred = true; return null; }
     const r = this.mk(ev, j, 'accept', confidence, 'ok');
     if (dt) r.detuned = dt;
@@ -457,7 +459,7 @@ export class ChordVerifier {
     this.sustainHoldSec = o.sustainHoldSec ?? 0.2;
     this.listener = new StrumListener(o);
     this.target = o.target ?? null;
-    this.vo = { ...o };
+    this.vo = { ...o, lastCheckpoint: this.listener.checkpointCount - 1 };
     this.veto = o.stringVeto === false ? null : new StringVeto(this.listener.fsInt, o.stringVeto?.model ?? STRING_MODEL);
   }
   /**
