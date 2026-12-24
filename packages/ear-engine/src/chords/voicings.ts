@@ -49,7 +49,7 @@ export const GUITAR_SHAPES: Readonly<Record<string, ShapeFrets>> = {
  *   Am : x02210, 002210 (Am/E: low open E is the fifth)
  * A grip never leaves out a string between two it sounds: nothing would check what that string plays, so 310003 would count as the
  * two-finger G. 3x0003 needs no entry if the decider has a `pool`, which forgives one silent string; the rock G 3x0033 (no third)
- * counts less often. Without a pool both rarely count. A silent string at the edge is not checked either: 102220 still counts as A.
+ * counts less often. Without a pool both rarely count. A silent string at the low edge is only checked by `lowNote`, which misses some: 102220 can still count as A.
  * E, Em, Dm, F have no second standard grip here. Chords not listed accept only the displayed shape.
  */
 export const ALTERNATE_SHAPES: Readonly<Record<string, readonly ShapeFrets[]>> = {

@@ -21,7 +21,7 @@ Credit the chord the player meant whenever the notes that define it are present.
 
 - **The wrong chord.** That includes the parallel major or minor: Dm played for D, D for Dm, Am for A, Em for E. This holds even when the third is a little out of tune, as long as it is nearer the other chord's third. These strums never count. They are the whole point of the drill.
 - A missing third, such as D played as xx023x (a D5 power chord). With no third, the quality cannot be judged, so the strum is not credited.
-- A non-chord-tone extra (for example a low E under a D chord) or a wrong fret that adds a foreign note. On a string below the shape the note is measured (`lowNote`), and the verdict names the string with the note in `altMidi`, so an app can tell a fretted string from an open one ringing.
+- A non-chord-tone extra (for example a low E under a D chord) or a wrong fret that adds a foreign note. On a silent string below the shape the note is measured (`lowNote`). The verdict names the string, with the note in `altMidi` when it isn't the open one.
 
 ## Grades: clean, partial, close
 

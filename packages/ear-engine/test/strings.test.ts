@@ -260,6 +260,10 @@ test('lowNote measures a wrong note below the shape, on the string it is fretted
   assert.equal(lowNote(lowEvidence(shape, null), dm, false), null, 'nothing under the shape');
   assert.equal(lowNote(lowEvidence(shape, { midi: 45 }), dm, false), null, 'the open A belongs to Dm');
   assert.equal(lowNote(lowEvidence(shape, { midi: 46, act: 0.01 }), dm, false), null, 'the fit does not hear it');
+  const g = targetFromName('G');
+  assert.equal(lowNote(lowEvidence(g.voicing!, { midi: 40 }), g, true), null, 'G frets the low E, so its own check names it');
+  const capo = targetFromName('Dm', { capo: 3 });
+  assert.deepEqual(lowNote(lowEvidence(capo.voicing!, { midi: 49 }), capo, true), { string: 1, open: 48, midi: 49 });
 });
 
 test('a hum under the chord is a reason to wait, never to refuse', () => {
@@ -268,19 +272,51 @@ test('a hum under the chord is a reason to wait, never to refuse', () => {
   assert.equal(lowNote(hum, dm, true), null);
 });
 
-test('a right strum held back by a hum still counts, whether or not a longer window comes', () => {
-  const dm = targetFromName('Dm'), l = new StrumListener({ sampleRate: SR });
-  const evs = chunks(concat(lead(0.4), strumNotes(dm.voicing!)), 1024).flatMap((c) => l.push(c)).filter((e) => !e.sustain);
-  const first = evs.findIndex((e) => new StrumDecider(dm, {}, new StringVeto(l.fsInt, STRING_MODEL)).add(e)?.verdict === 'accept');
+/** The windows of one clean strum, and a copy of any of them with a low note mixed into its evidence. */
+function strumWindows(target: ReturnType<typeof targetFromName>) {
+  const l = new StrumListener({ sampleRate: SR });
+  const evs = chunks(concat(lead(0.4), strumNotes(target.voicing!)), 1024).flatMap((c) => l.push(c)).filter((e) => !e.sustain);
+  const withLow = (ev: (typeof evs)[number], midi: number, hum = false) => {
+    const { seg, fs, tuneCents } = lowEvidence(target.voicing!, { midi, hum }), act = ev.act.slice();
+    act[midi - SAL_MIDI_MIN] = Math.max(...act);
+    return { ...ev, seg, fs, tuneCents, act };
+  };
+  const first = evs.findIndex((e) => new StrumDecider(target, {}, new StringVeto(l.fsInt, STRING_MODEL)).add(e)?.verdict === 'accept');
   assert.ok(first >= 0 && first < evs.length - 1, 'the plain strum counts before its last window');
-  const humming = { ...evs[first]!, ...(({ seg, fs, tuneCents }) => ({ seg, fs, tuneCents }))(lowEvidence(dm.voicing!, { midi: 46, hum: true })), act: evs[first]!.act.slice() };
-  humming.act[46 - SAL_MIDI_MIN] = Math.max(...humming.act);
-  const cutOff = new StrumDecider(dm, {}, new StringVeto(l.fsInt, STRING_MODEL));
-  assert.equal(cutOff.add(humming), null, 'it waits');
-  assert.equal(cutOff.finish().verdict, 'accept');
-  const goesOn = new StrumDecider(dm, {}, new StringVeto(l.fsInt, STRING_MODEL));
-  assert.equal(goesOn.add(humming), null);
+  return { evs, first, withLow, fsInt: l.fsInt };
+}
+
+test('a right strum held back by a hum still counts, whether or not a longer window comes', () => {
+  const dm = targetFromName('Dm'), { evs, first, withLow, fsInt } = strumWindows(dm), hum = withLow(evs[first]!, 46, true);
+  const start = () => { const d = new StrumDecider(dm, {}, new StringVeto(fsInt, STRING_MODEL)); assert.equal(d.add(hum), null, 'it waits'); return d; };
+  assert.equal(start().finish().verdict, 'accept');
+  const goesOn = start();
   assert.equal(evs.slice(first + 1).map((e) => goesOn.add(e)).find(Boolean)?.verdict, 'accept');
+  const measured = start();
+  assert.equal(measured.add({ ...withLow(evs[first]!, 46), weak: true }), null, 'a window too weak to judge');
+  const v = measured.finish();
+  assert.deepEqual([v.verdict, v.suspectStrings?.map((x) => x.altMidi)], ['partial', [46]], 'the note was measured in it');
+});
+
+test('a hum never hides a wrong string', () => {
+  class SaysWrong extends StringVeto {
+    override analyze(...a: Parameters<StringVeto['analyze']>) {
+      const r = super.analyze(...a);
+      return r && { ...r, score: 0.95, suspects: [{ string: 4, midi: 62, kind: 'wrong-note' as const, altMidi: 63, confidence: 0.95 }] };
+    }
+    override moved() { return []; }
+  }
+  const dm = targetFromName('Dm'), { evs, first, withLow, fsInt } = strumWindows(dm);
+  const v = new StrumDecider(dm, {}, new SaysWrong(fsInt, STRING_MODEL)).add({ ...withLow(evs[first]!, 46, true), checkpoint: 1 });
+  assert.deepEqual([v?.verdict, v?.reason], ['partial', 'wrong-string']);
+});
+
+test('with alternates on, a grip that was only waiting still counts when another grip is unclear', () => {
+  const d = targetFromName('Dm'), { evs, first, withLow, fsInt } = strumWindows(d);
+  const two = { ...d, alternatives: [{ voicing: targetFromName('G').voicing!, strings: targetFromName('G').strings! }] };
+  const decider = new StrumDecider(two, {}, new StringVeto(fsInt, STRING_MODEL));
+  assert.equal(decider.add(withLow(evs[first]!, 46, true)), null);
+  assert.equal(decider.finish().verdict, 'accept');
 });
 
 test('a strum whose every chord note checks out is refused for a wrong note below the shape, named with its fret', () => {
