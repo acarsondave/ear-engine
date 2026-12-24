@@ -9,7 +9,7 @@ Credit the chord the player meant whenever the notes that define it are present.
 ## What earns credit
 
 - The target chord with all of its chord tones, in any normal open voicing.
-- The target with an **extra open string that is a chord tone**. Examples: D with the open A ringing (x00232), Dm with the open A (x00231), C with the open low E (032010). The tip reads "Got it · next time mute the A string". The goal is credit on the first strum. **Today it is still credited only on the third such strum** (the stuck escape). The reason: the string model reports an extra string by its open pitch, so it cannot yet tell an open A from a fretted A#. A first-strum credit built on that report put Fmaj7 down as Am and Bbmaj7 as Dm (review of 16 Dec, 16 of 16 against 7 of 16 on main). That step waits until the engine measures the pitch the extra string actually sounds.
+- The target with an **extra open string that is a chord tone**. Examples: D with the open A ringing (x00232), Dm with the open A (x00231), C with the open low E (032010). The tip reads "Got it · next time mute the A string". It is credited on the first strum, graded partial, once the string's own pitch has been measured and is the open one (`chords/open-string.ts`). The string model alone can't say that: it reports an extra string by its open pitch, so a fretted A# reads as the open A, and a first version built on that report put Fmaj7 down as Am and Bbmaj7 as Dm. When the pitch can't be measured, the strum stays `partial wrong-string`, and an app may still credit it on a repeat.
 - The target with **one string out of tune**, provided the note is still nearer the right semitone than the neighbouring one (within about 48 cents). The chord is credited and the tip reads "Got it · tune the high e string". Strumming from the wrong string is treated the same way when the extra note is a chord tone, with the same caveat as above.
 - A quiet strum, a hot or clipped input, or a strum on a different mic route (44.1 or 48 kHz) is credited when the chord tones are present. Level is never a reason to fail a chord.
 
@@ -28,7 +28,7 @@ Credit the chord the player meant whenever the notes that define it are present.
 `gradeStrum(verdict)` (`chords/grade.ts`) says how well a strum of the target was played. Every app uses it, so a clean strum means the same thing everywhere.
 
 - **clean**: accepted with confidence 0.5 or more, and at most one string silent.
-- **partial**: accepted, but below that confidence or with two or more strings silent.
+- **partial**: accepted, but below that confidence, with two or more strings silent, or with an open string ringing that the shape leaves out.
 - **close**: not accepted because a string is silent, though every note of the chord sounds, no string looks wrong and no other chord of the pool fits about as well. Only a forgiving setting may count it.
 - No grade: everything else. A wrong chord never gets one, in any setting.
 
@@ -95,4 +95,4 @@ Fix shipped in chords-5: `chords/third.ts` (third tie-break, nearest semitone de
 ## Known gaps (same on chords-4 and chords-5)
 
 - Am played with its B-string C 35 to 45 cents sharp can be credited as A, and Em with its G string sharp as E. The tie-break skips B- and G-string thirds at the 0.17 s checkpoint where those accepts happen, because there are too few cycles there to place the pitch. Next step: a longer-window measurement for those strings.
-- First-strum credit for chord-tone extras needs a pitch check of the extra string (see above).
+- An extra open string is often too quiet on a phone for its pitch to be measured, so many of those strums still wait for a repeat: in one player's recording the phone credited 5 of 18 D and Dm strums, the laptop 18 of 18.

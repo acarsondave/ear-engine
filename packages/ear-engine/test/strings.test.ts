@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_SALIENCE, noteAtom, ChordVerifier, GUITAR_SHAPES, StrumDecider, StringVeto, STRING_MODEL, targetFromName, voicingFromFrets, extraCandidates, type SuspectString, type VerifyEvent } from '../src/index.js';
+import { DEFAULT_SALIENCE, noteAtom, ChordVerifier, GUITAR_SHAPES, StrumDecider, StrumListener, StringVeto, STRING_MODEL, targetFromName, voicingFromFrets, extraCandidates, gradeStrum, type SuspectString, type VerifyEvent } from '../src/index.js';
+import { ringsOpen } from '../src/chords/open-string.js';
 import { chunks, concat, mix, noise, pluck } from './synth.js';
 
 const SR = 44100;
@@ -187,4 +188,54 @@ test('a wrong note is not credited because the stream stopped right after the st
       assert.ok(!got.some((e) => e.type === 'verdict' && e.verdict === 'accept'), `${frets.join(',')} counted as ${name} when the stream stops at ${stop} s`);
     }
   }
+});
+
+/** The first strike's verdict for `target`, asked against the nine drill chords, on a strum of these frets. */
+function firstStrike(target: string, frets: number[]) {
+  const pool = ['A', 'Am', 'C', 'D', 'Dm', 'E', 'Em', 'F', 'G'].map((n) => targetFromName(n, { anyVoicing: true }));
+  const v = new ChordVerifier({ sampleRate: SR, target: targetFromName(target), pool });
+  const evs = [...chunks(concat(lead(0.4), strumNotes(voicingFromFrets(frets))), 1024)].flatMap((c) => v.push(c)).concat(v.flush());
+  return evs.find((e): e is Extract<VerifyEvent, { type: 'verdict' }> => e.type === 'verdict' && e.source === 'strike');
+}
+
+test('D and Dm over the ringing open A count on the first strum, graded partial, with the string named', () => {
+  for (const [target, frets] of [['D', [-1, 0, 0, 2, 3, 2]], ['Dm', [-1, 0, 0, 2, 3, 1]]] as const) {
+    const v = firstStrike(target, [...frets])!;
+    assert.equal(v.verdict, 'accept', `${target}: ${v.reason}`);
+    assert.deepEqual(v.ringing?.map((s) => [s.string, s.midi]), [[1, 45]], target);
+    assert.equal(gradeStrum(v), 'partial', target);
+  }
+});
+
+test('when the string model takes a fretted A string for the open one, the measured pitch refuses the strum', () => {
+  /** The string model at its worst: every strum has the open A ringing and nothing else wrong. */
+  class SaysOpenA extends StringVeto {
+    override analyze(...a: Parameters<StringVeto['analyze']>) {
+      const r = super.analyze(...a);
+      return r && { ...r, score: 0.9, suspects: [{ string: 1, midi: 45, kind: 'extra' as const, confidence: 0.9 }] };
+    }
+    override moved() { return []; }
+  }
+  const pool = ['A', 'Am', 'C', 'D', 'Dm', 'E', 'Em', 'F', 'G'].map((n) => targetFromName(n, { anyVoicing: true }));
+  const judge = (target: string, frets: number[]) => {
+    const l = new StrumListener({ sampleRate: SR }), d = new StrumDecider(targetFromName(target), { pool }, new SaysOpenA(l.fsInt, STRING_MODEL));
+    for (const ev of chunks(concat(lead(0.4), strumNotes(voicingFromFrets(frets))), 1024).flatMap((c) => l.push(c))) if (!ev.sustain) { const v = d.add(ev); if (v) return v; }
+    return d.finish();
+  };
+  assert.equal(judge('Dm', [-1, 0, 0, 2, 3, 1]).verdict, 'accept');
+  for (const [target, top] of [['Dm', 1], ['D', 2]] as const) {
+    const v = judge(target, [-1, 1, 0, 2, 3, top]);
+    assert.deepEqual([v.verdict, v.reason, v.ringing], ['partial', 'wrong-string', undefined], `A# under ${target}`);
+  }
+});
+
+test('ringsOpen measures the string: the open pitch passes, a fret up or silence does not', () => {
+  const fs = 11025, d = targetFromName('D'), shape = voicingFromFrets(GUITAR_SHAPES.D!);
+  const seg = (notes: number[]) => Float32Array.from({ length: 4096 }, (_, i) => notes.reduce((y, m) => y + Math.sin((2 * Math.PI * hz(m) * i) / fs), 0));
+  const opens = (notes: number[], tuneCents = 0) => ringsOpen({ seg: seg(notes), fs, tuneCents }, d, 45);
+  assert.equal(opens([45, ...shape]), true);
+  for (const m of [46, 47, 48]) assert.equal(opens([m, ...shape]), false, `midi ${m}`);
+  assert.equal(opens(shape), false);
+  assert.equal(opens([45, ...shape].map((m) => m + 0.45), 45), true, 'a guitar 45 cents sharp');
+  assert.equal(ringsOpen({ seg: seg([45, ...shape]).subarray(0, 900), fs, tuneCents: 0 }, d, 45), false, 'too short to place the pitch');
 });

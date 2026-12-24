@@ -22,6 +22,7 @@ import type { ChordTarget } from './voicings.js';
 import { StringVeto, type SuspectString, type StringModel } from './strings.js';
 import { STRING_MODEL } from './strings-model.js';
 import { VERIFY_MODELS, type VerifyModels } from './verify-model.js';
+import { ringsOpen } from './open-string.js';
 import { thirdTieBreak, type ThirdTieBreakOptions, type DetunedNote } from './third.js';
 export { thirdTieBreak, parallelStep, DEFAULT_THIRD_TIE_BREAK, type ThirdTieBreakOptions, type DetunedNote } from './third.js';
 
@@ -255,6 +256,8 @@ export interface StrumVerdict {
   contested?: boolean;
   /** Accepts only: voiced third strings the third tie-break measured out of tune (a "tune this string" hint). */
   detuned?: DetunedNote[];
+  /** Accepts only: open strings the shape leaves silent that rang and only add a note of the chord (D over the open A), measured to be open. */
+  ringing?: SuspectString[];
   /** 'strike': a detected strum; 'sustain': a chord sounding with no detected strike (see StrumListenerOptions.sustainSec). */
   source: 'strike' | 'sustain';
   /** Stream time (s) at which the player changed to / struck this chord: the detected strike time. null for 'sustain' verdicts (no strike was seen). */
@@ -316,6 +319,14 @@ class VoicingDecider {
     return hard.filter((s) => s.kind === 'extra' || wrong.has(s.midi));
   }
 
+  /** The suspects, when all that is wrong is strings the shape leaves silent whose open pitch is a note of the chord; null otherwise. */
+  private onlyRinging(ev: StrumEvidence, hard: SuspectString[]): SuspectString[] | null {
+    const adds = (s: SuspectString): boolean => s.kind === 'extra' && this.target.pcs.includes(s.midi % 12);
+    if (!hard.some(adds)) return null;
+    const left = this.withoutOvertones(ev, hard);
+    return left.every(adds) ? left : null;
+  }
+
   private deferred = false;
   /** Third strings the tie-break re-labelled for the evidence being judged (see VerifyOptions.thirdTieBreak). */
   private detuned: DetunedNote[] | null = null;
@@ -327,10 +338,17 @@ class VoicingDecider {
     // the tie-break measured this string nearer the right fret than the one-off neighbour: out of tune, not a wrong note
     if (vt && dt) vt.hard = vt.hard.filter((s) => !(s.kind === 'wrong-note' && dt.some((d) => d.string === s.string && d.midi === s.midi)));
     const last = ev.cut || heardInFull(ev);
+    const ringing = vt && !ev.sustain ? this.onlyRinging(ev, vt.hard) : null;
+    if (vt && ringing) {
+      // The longest window places the string's pitch best.
+      if (!last) { this.deferred = true; return null; }
+      if (ringing.every((s) => ringsOpen(ev, this.target, s.midi))) vt.hard = [];
+    }
     if (vt && vt.hard.length && (ev.checkpoint >= 1 || last)) { const r = this.mk(ev, j, 'partial', j.pIdentity, 'wrong-string'); r.suspectStrings = this.withoutOvertones(ev, vt.hard); return (this.result = r); }
     if (vt && (vt.hard.length || vt.soft) && !last) { this.deferred = true; return null; }
     const r = this.mk(ev, j, 'accept', confidence, 'ok');
     if (dt) r.detuned = dt;
+    if (ringing) r.ringing = ringing;
     return (this.result = r);
   }
 
