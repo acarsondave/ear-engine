@@ -68,6 +68,26 @@ A chord with one finger a fret off still contains nearly every right note.
 - **Rejected: a stricter rule against low notes nobody played.** It removed about 40 of 990 wrong notes and lost real ones. Losing a note that was played is worse for a player than an odd extra one.
 - **Not done:** notes under a louder ringing string. That needs more than one pitch at a time.
 
+## Following one string
+
+For a tuner: `StringTracker`. Measured with Arpely's tuner on top, on real single notes at frets 0 to 4 from two electric guitarists, each through three microphones, from the pluck until the player stops the string. The settings were chosen on player 1 (93 notes). The figures are player 2 (87 notes), with `PitchTracker` first.
+
+| | Clean | Phone in a noisy room | Bass cut, 24 dB an octave under 300 Hz | 26 dB quieter, in hiss |
+|---|---|---|---|---|
+| Said "in tune", then took it back while the string still rang | 30, now 2 | 71, now 3 | 21, now 6 | 1, now 1 |
+| Another string named | 5, now 0 | 6, now 0 | 9, now 0 | 1, now 1 |
+| Nothing shown | 2, now 0 | 0, now 2 | 17, now 0 | 72, now 14 |
+
+- **Problem: the reading moved, not the string.** The first partial, taken from the pickup, moves 0 to 2 cents from half a second after the pluck to the end. The reading blends partials that are not in tune with each other, so it shifts as they die. When only the third is left, a low E reads as a B.
+- **Kept: naming the string at the pluck, then following its partials**, each with its own offset learned while all of them ring.
+- **Kept: partials that rise together count as a pluck**, even when the level hardly moves. In quiet takes, notes that showed nothing went from 12 to 0 of 93 (player 1).
+- **Kept: saying nothing when the string is no longer placed to 4 cents.** As it sinks into the room, its last partials are swapped for the room's.
+- **Rejected: letting the reading leave its last sure place only when many partials agree.** It made a turning peg lag and stopped few false readings.
+- **Tried: two open source tuners**, [fgnass/tuner](https://github.com/fgnass/tuner) and [Marukiee/GuitarTuner](https://github.com/Marukiee/GuitarTuner) (both MIT). On player 1's notes they went blank for 155 and 132 s in all while strings rang, against 1 s. No code is taken from them. The ideas of refining the pitch from its partials and of fixing the octave at the pluck are theirs too.
+- **Limit: a turning peg shows after about 120 ms**, against 70 ms before.
+- **Limit: music in the room.** With a synthetic chord bed 10 dB under the guitar, 5 of 93 strings that were 30 cents sharp were called in tune as they died away. `PitchTracker` did it 0 to 2 times, because it had gone blank by then.
+- **Limit: talk with no guitar** shows a string for 37 s of 119, against 22 s.
+
 ## Timing strums
 
 - **Problem:** a plain level detector heard 38% of strums, and none on a microphone 30 dB quieter.
