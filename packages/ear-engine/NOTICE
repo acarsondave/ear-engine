@@ -1,0 +1,26 @@
+ear-engine
+Copyright 2026 ear-engine contributors
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes software and a model derived from Basic Pitch:
+
+  Basic Pitch — https://github.com/spotify/basic-pitch
+  Copyright 2022 Spotify AB. Licensed under the Apache License, Version 2.0.
+  Reference: Bittner, McFee, Salamon, Li, Bello. "A Lightweight Instrument-Agnostic Model for
+  Polyphonic Note Transcription and Multipitch Estimation", ICASSP 2022.
+
+  1. packages/ear-engine/models/nmp.onnx is Basic Pitch's pre-trained ONNX model, redistributed
+     UNMODIFIED. SHA256 2c3c1d144bfa61ad236e92e169c13535c880469a12a047d4e73451f2c059a0ec
+     (byte-identical in basic-pitch 0.4.0 wheel and sdist, source commit
+     fa5997af0a8210982619003269994a1be25eddf3). Upstream licence: packages/ear-engine/models/LICENSE-basic-pitch.
+     The licence covers the published model file; we have not separately cleared the terms of
+     the datasets it was trained on.
+  2. packages/ear-engine/src/transcribe/decode.ts is a TypeScript port of the note-decoding
+     functions in basic_pitch/note_creation.py and the windowing in basic_pitch/inference.py.
+     The deviations from upstream are listed in the file header.
+  3. The constants (sample rate, hop, bin layout) follow basic_pitch/constants.py.
+
+Test fixtures (fixtures/*.wav) are short excerpts of third-party recordings under CC BY 4.0;
+attribution and exact provenance are in fixtures/PROVENANCE.md.
+
+Runtime dependency (optional peer): onnxruntime-node 1.20.1, MIT, Microsoft Corporation.

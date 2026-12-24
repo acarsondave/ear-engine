@@ -1,6 +1,6 @@
 /**
  * Runs Daily Fret's CURRENT chord detector (bundled from its TS, see scripts/bundle-df.sh) over the same strums the
- * verifier is scored on, as a closed-set check over DF's 9 chords, and prints both side by side.
+ * verifier is scored on, as a closed-set check over Daily Fret's 9 chords, and prints both side by side.
  *   DF_BUNDLE=/path/df.mjs node dist/src/df-baseline.js [--heldout]
  */
 import { VERIFY_MODELS, spellChord, type VerifyOptions } from 'ear-engine';

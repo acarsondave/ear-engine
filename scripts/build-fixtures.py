@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Rebuild fixtures/ from the research corpora (NOT run in CI; fixtures are committed).
+"""How the short recordings in fixtures/ were cut. Kept as a record: the results are committed.
 
-Needs the E1 research workspace (Guitar-TECHS single-note crops, Vocadito) and a
-python env with numpy+soundfile+librosa.  Usage:
-  E1=/path/to/experiments/2026-10-25-e1 python scripts/build-fixtures.py
-Sources are CC BY 4.0 (see fixtures/PROVENANCE.md).  All outputs: mono, 22050 Hz, PCM16.
+It reads single-note crops of Guitar-TECHS and one Vocadito take from a folder that is not in this
+repo, laid out as below. To add a recording, edit fixtures/manifest.json instead (CONTRIBUTING.md).
+  E1=/path/to/crops python scripts/build-fixtures.py   (needs numpy, soundfile, librosa)
+Sources are CC BY 4.0 (fixtures/PROVENANCE.md). All outputs: mono, 22050 Hz, PCM16.
 """
 import json, os, hashlib, pathlib
 import numpy as np, soundfile as sf, librosa

@@ -1,4 +1,4 @@
-/** Listener-parameter sweep scored by LOPO (engine only; DF numbers are fixed). usage: node dist/src/tune-listener2.js '[["name",{opts}],...]' */
+/** Listener-parameter sweep scored by LOPO (engine only; Daily Fret's numbers are fixed). usage: node dist/src/tune-listener2.js '[["name",{opts}],...]' */
 import type { StrumListenerOptions } from 'ear-engine';
 import { loadAll, lopo, noOwnOnset, summarize } from './lopo.js';
 

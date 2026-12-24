@@ -58,7 +58,22 @@ Choose settings on players 00 to 02. Score players 03 to 05 once, when you are d
 
 ## Add a recording
 
-Keep it under 10 seconds, mono, and under a licence that lets us share it. Add it and its notes to `fixtures/manifest.json`; `scripts/build-fixtures.py` shows the format. Add its source, its licence and any change you made to `fixtures/PROVENANCE.md`. Say in the pull request who labelled the notes.
+Keep it under 10 seconds, mono, and under a licence that lets us share it. Put it in `fixtures/` with an entry in `fixtures/manifest.json`:
+
+```json
+{
+  "id": "my-recording",
+  "file": "my-recording.wav",
+  "kind": "guitar-single-note",
+  "instrument": "acoustic guitar",
+  "source": "Where it comes from, and its licence",
+  "truth": { "type": "notes", "notes": [{ "onset": 0.026, "offset": 2.2, "midi": 42 }] },
+  "sha256": "output of sha256sum",
+  "bytes": 97064
+}
+```
+
+Times are in seconds from the start of the file. Add its source, its licence and any change you made to `fixtures/PROVENANCE.md`. Say in the pull request who labelled the notes.
 
 ## Pull requests
 

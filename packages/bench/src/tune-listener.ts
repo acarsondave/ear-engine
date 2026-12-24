@@ -1,4 +1,4 @@
-/** Dev-only sweep of StrumListener options with models refit per setting; pool = DF's 9 chords. */
+/** Dev-only sweep of StrumListener options with models refit per setting; pool = Daily Fret's 9 chords. */
 import type { StrumListenerOptions, VerifyModels } from 'ear-engine';
 import { SPECS, gsItems, synthItems } from './verify-corpus.js';
 import { fitLogistic, PC_VOCAB, rowsFor, scoreEngine } from './verify-eval.js';

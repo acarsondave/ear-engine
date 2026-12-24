@@ -78,7 +78,7 @@ Measured on [GuitarSet](https://zenodo.org/records/3371780), which is real acous
 | Right chord accepted, all strums in running playing | 68.0% |
 | Notes found by `transcribe` | F1 0.755 |
 
-The note, strum and `transcribe` rows are scored on players the settings were not chosen on. The chord rows leave out one player at a time. [docs/BENCHMARKS.md](docs/BENCHMARKS.md) has the full tables, the failures and the commands behind them.
+The note, strum and `transcribe` rows are scored on players the settings were not chosen on. The chord rows leave out one player at a time. The full tables, the failures and the commands are in [NOTE-LISTENER.md](docs/NOTE-LISTENER.md) for notes, [STRUM-DETECTOR.md](docs/STRUM-DETECTOR.md) for strums and [BENCHMARKS.md](docs/BENCHMARKS.md) for the rest. A few figures on the first two pages come from scripts that are not in the repo, and are marked there.
 
 ## What it can't do yet
 
