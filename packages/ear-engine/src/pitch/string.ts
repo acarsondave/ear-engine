@@ -75,6 +75,26 @@ const UNSURE = 12;
 const SURE = 4;
 
 const cents = (ratio: number) => 1200 * Math.log2(ratio);
+/** The value `rank` places from the smallest of the first `n`, which it reorders. A full sort is most of a frame's work. */
+function nth(a: Float64Array, n: number, rank: number): number {
+  for (let lo = 0, hi = n - 1; lo < hi; ) {
+    const pivot = a[(lo + hi) >> 1]!;
+    let i = lo, j = hi;
+    while (i <= j) {
+      while (a[i]! < pivot) i++;
+      while (a[j]! > pivot) j--;
+      if (i <= j) {
+        const v = a[i]!;
+        a[i++] = a[j]!;
+        a[j--] = v;
+      }
+    }
+    if (rank <= j) hi = j;
+    else if (rank >= i) lo = i;
+    else break;
+  }
+  return a[rank]!;
+}
 const mains = (hz: number) => MAINS.some((m) => Math.abs(cents(hz / m)) < MAINS_NEAR);
 
 /**
@@ -109,7 +129,13 @@ export class StringTracker {
   private sinceHop = 0;
   private samples = 0;
 
+  /** Points of the spectrum's transform, and the half-size one it is done with. */
+  private readonly points: number;
   private readonly fft: FFT;
+  private readonly cos: Float64Array;
+  private readonly sin: Float64Array;
+  private readonly hann: Float64Array;
+  private hannLen = 0;
   private readonly re: Float64Array;
   private readonly im: Float64Array;
   private readonly bins: number;
@@ -195,10 +221,14 @@ export class StringTracker {
     this.hopMs = (this.hop / this.fs) * 1000;
     this.buf = new Float64Array(this.size);
     const M = nextPow2(this.size * 2);
-    this.fft = new FFT(M);
-    this.re = new Float64Array(M);
-    this.im = new Float64Array(M);
+    this.points = M;
+    this.fft = new FFT(M / 2);
+    this.re = new Float64Array(M / 2);
+    this.im = new Float64Array(M / 2);
+    this.hann = new Float64Array(this.size);
     this.bins = Math.min(M / 2 - 1, Math.ceil((TOP_HZ / this.fs) * M));
+    this.cos = Float64Array.from({ length: this.bins + 1 }, (_, k) => Math.cos((2 * Math.PI * k) / M));
+    this.sin = Float64Array.from({ length: this.bins + 1 }, (_, k) => Math.sin((2 * Math.PI * k) / M));
     this.db = new Float64Array(this.bins + 1);
     this.before = new Float64Array(this.bins + 1).fill(-200);
     this.past = Array.from({ length: 10 }, () => new Float64Array(this.bins + 1).fill(-200));
@@ -348,26 +378,34 @@ export class StringTracker {
 
   /** Level of every bin in dB (a Hann window over the last `len` samples), and the noise under it. */
   private spectrum(len: number): void {
-    const { re, im, buf, size, db, bins, noise, scratch } = this;
+    const { re, im, buf, size, db, bins, noise, scratch, hann, cos, sin } = this;
     re.fill(0);
     im.fill(0);
-    const from = size - len, w = (2 * Math.PI) / len;
+    if (len !== this.hannLen) {
+      this.hannLen = len;
+      for (let i = 0; i < len; i++) hann[i] = 0.5 - 0.5 * Math.cos(((2 * Math.PI) / len) * (i + 0.5));
+    }
+    const from = size - len, half = re.length;
     let sum = 0;
     for (let i = 0; i < len; i++) sum += buf[from + i]!;
     const mean = sum / len;
-    for (let i = 0; i < len; i++) re[i] = (buf[from + i]! - mean) * (0.5 - 0.5 * Math.cos(w * (i + 0.5)));
+    // The samples are real, so half the transform does: even ones as its real part, odd ones as its imaginary part.
+    for (let i = 0; i < len; i++) (i & 1 ? im : re)[i >> 1] = (buf[from + i]! - mean) * hann[i]!;
     this.fft.transform(re, im);
-    const scale = 16 / (len * len);
-    for (let k = 0; k <= bins; k++) db[k] = 10 * Math.log10((re[k]! ** 2 + im[k]! ** 2) * scale + 1e-20);
+    const scale = 4 / (len * len);
+    for (let k = 0; k <= bins; k++) {
+      const m = k === 0 ? 0 : half - k;
+      const er = re[k]! + re[m]!, ei = im[k]! - im[m]!, or = im[k]! + im[m]!, oi = re[m]! - re[k]!;
+      const xr = er + cos[k]! * or + sin[k]! * oi, xi = ei + cos[k]! * oi - sin[k]! * or;
+      db[k] = 10 * Math.log10((xr * xr + xi * xi) * scale + 1e-20);
+    }
     // A low quantile of a stretch a couple of partials wide, so it falls between them. No wider than the window needs: a
     // room's rumble climbs steeply towards the bass, and judged by the quiet 300 Hz above it, it looks like a low string.
-    const span = 2 * Math.round((10 / len) * re.length);
+    const span = 2 * Math.round((10 / len) * this.points);
     for (let a = 0; a <= bins; a += span >> 1) {
       const lo = Math.max(0, a - (span >> 1)), hi = Math.min(bins + 1, a + (span >> 1));
-      const part = scratch.subarray(0, hi - lo);
-      part.set(db.subarray(lo, hi));
-      part.sort();
-      noise[a] = part[Math.floor(part.length * 0.3)]! + 4;
+      for (let k = lo; k < hi; k++) scratch[k - lo] = db[k]!;
+      noise[a] = nth(scratch, hi - lo, Math.floor((hi - lo) * 0.3)) + 4;
       if (a > 0) for (let k = a - (span >> 1) + 1; k < a; k++) noise[k] = noise[a - (span >> 1)]! + ((noise[a]! - noise[a - (span >> 1)]!) * (k - a + (span >> 1))) / (span >> 1);
       if (a + (span >> 1) > bins) noise.fill(noise[a]!, a, bins + 1);
     }
@@ -375,7 +413,7 @@ export class StringTracker {
 
   private findPeaks(len: number): void {
     const { db, bins, noise, before } = this;
-    const M = this.re.length, hzPerBin = this.fs / M, from = Math.ceil((this.minHz * 0.95) / hzPerBin);
+    const M = this.points, hzPerBin = this.fs / M, from = Math.ceil((this.minHz * 0.95) / hzPerBin);
     let top = -200;
     for (let k = from; k < bins; k++) if (db[k]! > top) top = db[k]!;
     const width = (M / len) * 2;
@@ -479,7 +517,7 @@ export class StringTracker {
 
   /** Has this peak come up in the last 0.1 s? Not when it only moved here: a turning peg takes its partials along. */
   private rose(i: number): boolean {
-    const old = this.past[(this.frames + 1) % 10]!, k = (this.pHz[i]! * this.re.length) / this.fs, by = Math.max(1, k * (2 ** (FOLLOW / 1200) - 1));
+    const old = this.past[(this.frames + 1) % 10]!, k = (this.pHz[i]! * this.points) / this.fs, by = Math.max(1, k * (2 ** (FOLLOW / 1200) - 1));
     for (let j = Math.max(0, Math.round(k - by)); j <= Math.min(this.bins, Math.round(k + by)); j++) if (this.pDb[i]! < old[j]! + RISE) return false;
     return true;
   }
