@@ -33,7 +33,7 @@ export interface FluxOptions {
   /** Minimum spacing of reported onsets, seconds. Default 0.03. */
   minGapSec?: number;
   /** Seconds subtracted from detected times (frame-centre/attack lag compensation). Default -0.01: times come out 10 ms later.
-   * Fitted on a dev set by the bench; see README. */
+   * Fitted on a dev set by the bench. */
   timeShiftSec?: number;
   /** Absolute ODF floor. Without it, the median-based scale collapses on a perfectly steady tone and numerical ripple
    * (1e-3) passes the relative test (found by the steady-tone unit test). Default 0.2 (log-compressed units). */

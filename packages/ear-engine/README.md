@@ -41,7 +41,11 @@ strums.push(block, (at) => { /* stream seconds of the strum */ });
 // Whether each strum is the chord asked for. `pool` holds the chords it could be confused with.
 const target = targetFromName('D'), pool = ['D', 'Dm', 'A', 'G'].map((name) => targetFromName(name));
 const chords = new ChordVerifier({ sampleRate, target, pool });
-for (const e of chords.push(block)) if (e.type === 'verdict') { /* e.verdict: accept, partial, reject or unclear; e.reason */ }
+for (const e of chords.push(block)) if (e.type === 'verdict' && e.source === 'strike') { /* e.verdict: accept, partial, reject or unclear; e.reason */ }
 ```
+
+`ChordVerifier` also judges a chord that rings on, about every 0.5 s, with `source: 'sustain'`. Counting those as strums counts one
+strum many times: filter as above, or turn them off with `sustainSec: 0`. It has no `clickHz`: a metronome it can hear is judged as
+strums, nearly always `reject`, so keep the click out of the microphone or ignore verdicts at the times of your own clicks.
 
 How they were measured and where they fail: `docs/NOTE-LISTENER.md`, `docs/STRUM-DETECTOR.md`, and `docs/STRICTNESS-POLICY.md` for chords.

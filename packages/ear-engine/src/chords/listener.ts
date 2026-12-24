@@ -41,7 +41,7 @@ export interface StrumEvidence {
 export interface StrumListenerOptions {
   sampleRate: number;
   salience?: Partial<SalienceParams>;
-  /** Checkpoints after the strum onset, seconds. Default [0.12, 0.19, 0.28]. */
+  /** Checkpoints after the strum onset, seconds, rising. Default [0.12, 0.19, 0.28]. A list that ends sooner leaves more strums 'unclear'. */
   checkpoints?: number[];
   /** Seconds skipped after the onset (pick transient). Default 0.012. */
   skipSec?: number;
