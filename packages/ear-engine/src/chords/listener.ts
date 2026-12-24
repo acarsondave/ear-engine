@@ -1,6 +1,7 @@
 /** Strum detection + evidence extraction (samples -> StrumEvidence). Split from verify.ts so the bench can fingerprint evidence-producing code. See verify.ts for the pipeline overview. */
 import { FFT } from '../pitch/fft.js';
 import { DfChroma } from './chroma.js';
+import { LowCut } from './low-cut.js';
 import { NoteSalience, SAL_NOTES, type SalienceParams } from './salience.js';
 
 // ---------------------------------------------------------------- evidence
@@ -100,6 +101,7 @@ export class StrumListener {
   private n = 0; // internal samples written
   private readonly sal: NoteSalience;
   private readonly dfc: DfChroma;
+  private readonly lowCut: LowCut;
   private readonly opts: Required<Omit<StrumListenerOptions, 'salience' | 'sampleRate'>>;
   private readonly fft = new FFT(ODF_FRAME);
   private readonly re = new Float64Array(ODF_FRAME);
@@ -148,6 +150,7 @@ export class StrumListener {
     this.ringMask = this.ring.length - 1;
     this.sal = new NoteSalience(this.fsInt, o.salience);
     this.dfc = new DfChroma(this.fsInt);
+    this.lowCut = new LowCut(this.fsInt);
     for (let i = 0; i < ODF_FRAME; i++) this.win[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * (i + 0.5)) / ODF_FRAME);
     this.kLo = Math.max(1, Math.round((70 * ODF_FRAME) / this.fsInt));
     this.kHi = Math.min(ODF_FRAME / 2 - 1, Math.round((3500 * ODF_FRAME) / this.fsInt));
@@ -202,7 +205,7 @@ export class StrumListener {
         this.phase = 0;
         let s = 0;
         for (let k = 0; k < taps; k++) s += this.fir[k]! * this.firBuf[(this.firPos + k) % taps]!;
-        this.ring[this.n & this.ringMask] = s;
+        this.ring[this.n & this.ringMask] = this.lowCut.sample(s);
         this.n++;
         if (this.n >= this.nextFrameAt) { this.nextFrameAt += ODF_HOP; this.onFrame(out); }
         this.service(out, false);
@@ -239,6 +242,7 @@ export class StrumListener {
       if (m > ref) flux += m - ref;
     }
     this.prevMag = mag;
+    if (rms > 3 * this.noise && rms > 5e-4) this.lowCut.follow(mag, this.kLo, this.fsInt / ODF_FRAME, ODF_HOP / this.fsInt);
     this.maybeSustain(out);
     this.odfBuf[this.odfCount & ODF_MASK] = flux;
     this.odfStartBuf[this.odfCount & ODF_MASK] = start;
