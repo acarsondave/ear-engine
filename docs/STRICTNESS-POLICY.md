@@ -78,6 +78,15 @@ Until 22 Dec 2026 the check skipped every note above the chord's highest one, be
 
 When an extra open string is flagged too, the wrong notes are asked about again with that string counted in (`withoutOvertones`): the open A under D sounds an E that reads as the high e let go. If the open string is then all that is wrong, its pitch decides whether the strum counts. Otherwise only the named strings change. An app that forgives a repeated chord-tone extra (Arpely counts the third in a row) will therefore forgive more of these strums.
 
+The same question is asked when only the open string was flagged, because its overtones can also hide a wrong note: the open A's octave is the very A the G string should play under D, so a G string let go or pressed at the wrong fret went unnoticed. There the wrong note needs to be only 0.8 sure. On synthetic D and Dm strums over the open A, alone or with the low E:
+
+| | Before | Now |
+|---|---|---|
+| Wrong G string, credited | 307 of 2,880 | 135 of 2,880 |
+| Right chord, credited | 425 of 576 | 410 of 576 |
+
+The limit was picked on five of the six sets of takes behind this table. On the sixth, wrong ones went from 51 to 32 of 480 and right ones from 58 to 55 of 96. One player's 80 real strums and the GuitarSet rows are unchanged.
+
 Still credited at times, worst first: E with F# on top (Eadd9) as E, G with the high e at the fifth fret as G, Fadd9 as F, Am7 as Am, Am6 as Am, A6 as A, Em9 as Em. Also G6 as G, Cadd9 as C, Am7 as C, Dm7 as F, Em7 as Em. Regenerate with `scripts/moved-note`.
 
 ## Why this line

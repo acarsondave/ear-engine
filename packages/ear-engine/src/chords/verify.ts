@@ -272,6 +272,9 @@ const heardInFull = (ev: StrumEvidence): boolean => ev.time - ev.onsetTime > DEF
 /** The most of a strum that may be noise (`noiseShare`) for an open string outside the chord to be let ring. One player's real strums had 0.21 to 0.32, a chord cut off dead 0.86. */
 const RINGING_NOISE = 0.5;
 
+/** How sure a wrong note must be to refuse a strum whose ringing open strings would otherwise be let through. Lower than the usual limit, because those strings' overtones hide it. */
+const RINGING_WRONG = 0.8;
+
 /** Per-strum decision for ONE voicing over successive checkpoints; stops at the first confident one. */
 class VoicingDecider {
   private last: { ev: StrumEvidence; j: Judgement | null } | null = null;
@@ -315,13 +318,24 @@ class VoicingDecider {
    * still flagged stay. It also decides whether a ringing open string is all that is wrong (onlyRinging).
    */
   private withoutOvertones(ev: StrumEvidence, hard: SuspectString[]): SuspectString[] {
-    const extras = hard.filter((s) => s.kind === 'extra'), v = this.veto, spec = ev.spec, winLen = ev.specL;
-    if (!v || !spec || !winLen || !extras.length || extras.length === hard.length) return hard;
-    const cfg = this.o.stringVeto || {}, wAt = cfg.wrongAt ?? DEFAULT_VERIFY.vetoWrongAt, mAt = cfg.movedAt ?? DEFAULT_VERIFY.vetoMovedAt;
-    const t = this.target, all: ChordTarget = { ...t, voicing: [...t.voicing!, ...extras.map((s) => s.altMidi ?? s.midi)], strings: undefined };
-    const wrong = new Set((v.analyze(spec, winLen, all)?.strings ?? []).filter((s) => s.wrong >= wAt).map((s) => s.midi));
-    if (mAt <= 1) for (const m of v.moved(spec, winLen, all)) if (m.moved >= mAt) wrong.add(m.midi);
-    return hard.filter((s) => s.kind === 'extra' || wrong.has(s.midi));
+    const extras = hard.filter((s) => s.kind === 'extra');
+    if (!this.veto || !ev.spec || !ev.specL || !extras.length || extras.length === hard.length) return hard;
+    const wrong = this.wrongBeside(ev, extras);
+    return hard.filter((s) => s.kind === 'extra' || wrong.some((w) => w.midi === s.midi));
+  }
+
+  /** The shape's own strings that read as wrong notes when `extras`, strings it leaves silent, are counted as part of it. The likeliest first, one per string. `sure` can only lower the limits, and leaves a check that is off (a limit above 1) off. */
+  private wrongBeside(ev: StrumEvidence, extras: readonly SuspectString[], sure = 1): SuspectString[] {
+    const v = this.veto, spec = ev.spec, winLen = ev.specL, t = this.target, own = t.voicing;
+    if (!v || !spec || !winLen || !own) return [];
+    const cfg = this.o.stringVeto || {}, limit = (at: number): number => (at > 1 ? at : Math.min(at, sure));
+    const wAt = limit(cfg.wrongAt ?? DEFAULT_VERIFY.vetoWrongAt), mAt = limit(cfg.movedAt ?? DEFAULT_VERIFY.vetoMovedAt);
+    const all: ChordTarget = { ...t, voicing: [...own, ...extras.map((s) => s.altMidi ?? s.midi)], strings: undefined };
+    const found = (v.analyze(spec, winLen, all)?.strings ?? []).filter((s) => s.wrong >= wAt).map((s) => ({ midi: s.midi, altMidi: s.midi + s.side, confidence: s.wrong }));
+    if (mAt <= 1) for (const m of v.moved(spec, winLen, all)) if (m.moved >= mAt) found.push({ midi: m.midi, altMidi: m.alt, confidence: m.moved });
+    found.sort((x, y) => y.confidence - x.confidence);
+    return found.filter((s, i) => own.includes(s.midi) && found.findIndex((o) => o.midi === s.midi) === i)
+      .map((s) => ({ string: t.strings?.[own.indexOf(s.midi)] ?? -1, kind: 'wrong-note' as const, ...s }));
   }
 
   /**
@@ -378,7 +392,8 @@ class VoicingDecider {
         return null;
       }
       if (ringing.every((s) => ringsOpen(ev, this.target, s.midi))) {
-        vt.hard = [];
+        // A wrong note can show only once the ringing strings are accounted for. A string measured out of tune is not one.
+        vt.hard = this.wrongBeside(ev, ringing, RINGING_WRONG).filter((s) => !dt?.some((d) => d.string === s.string && d.midi === s.midi));
         open = ringing;
       }
     }
