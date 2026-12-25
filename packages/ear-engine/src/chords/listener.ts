@@ -40,7 +40,7 @@ export interface StrumEvidence {
   weak: boolean;
   /** Not triggered by a detected strike: a chord is sounding but no onset was found (sustain fallback). `onsetTime` is then when the analysed window began. */
   sustain?: boolean;
-  /** On `sustain` evidence: the first look after a detected strike, taken on time, so it holds that strum's own ring. */
+  /** On `sustain` evidence: the first look after a detected strike, taken on time, so it usually holds only that strum's own ring. */
   afterStrike?: boolean;
   /** How far the level jumped at the strike (loudest just after over loudest just before): near 1 for a swell in a ringing chord. Absent on `sustain` evidence and with nothing before the strike. */
   rise?: number;
