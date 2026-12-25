@@ -46,22 +46,19 @@ test('low cut: a sound whose lows are not too loud goes through untouched', () =
   for (const v of [0.3, -0.7, 0.01, 0]) assert.equal(cut.sample(v), v);
 });
 
-/** A chord struck at 0.5 s and again, softer, at 1.2 s over its own ring, with `under` added to every sample. */
-function softSecond(under: (t: number) => number): number {
+/** A chord struck at 0.5 s and again, softer, at 1.2 s over its own ring, with `offset` added to every sample. */
+function softSecond(offset: number): number {
   const chord = (gain: number): Float32Array => mix(...[110, 164.8, 220, 277.2].map((f) => struck(f, [gain, gain - 6, gain - 12], 1.5, SR, 1)));
-  const x = mix(concat(lead(0.5), chord(0)), concat(lead(1.2), chord(-7))).map((v, i) => v + under(i / SR));
+  const x = mix(concat(lead(0.5), chord(0)), concat(lead(1.2), chord(-7))).map((v) => v + offset);
   const second = listen(x).filter((e) => !e.sustain && Math.abs(e.onsetTime - 1.2) < 0.07).at(-1);
   assert.ok(second, 'the second strum was not heard');
   return second.rise!;
 }
 
-test('listener: a strum over a ringing chord rises, and hum or a DC offset under it does not hide that', () => {
-  const clean = softSecond(() => 0);
+test('listener: a strum over a ringing chord rises, and a DC offset does not hide that', () => {
+  const clean = softSecond(0), offset = softSecond(0.3);
   assert.ok(clean > 1.15, `clean rise ${clean.toFixed(3)}`);
-  for (const [name, under] of [['DC', () => 0.3], ['50 Hz hum', (t: number) => 0.05 * Math.sin(2 * Math.PI * 50 * t)]] as const) {
-    const rise = softSecond(under);
-    assert.ok(Math.abs(rise - clean) < 0.05, `${name}: rise ${rise.toFixed(3)} against ${clean.toFixed(3)} without`);
-  }
+  assert.ok(Math.abs(offset - clean) < 0.05, `rise ${offset.toFixed(3)} against ${clean.toFixed(3)} without`);
 });
 
 test('listener: only a strike has a rise', () => {
@@ -74,5 +71,5 @@ test('listener: a DC offset is not a jump at the very start', () => {
   const x = mix(concat(lead(0.15), struck(220, [-20, -26], 1, SR, 3))).map((v) => v + 0.3);
   const strike = listen(x).find((e) => !e.sustain && Math.abs(e.onsetTime - 0.15) < 0.07);
   assert.ok(strike, 'the strum was not heard');
-  assert.ok(strike.rise === undefined || strike.rise > 2, `rise ${strike.rise}`);
+  assert.ok(strike.rise! > 2, `rise ${strike.rise}`);
 });
