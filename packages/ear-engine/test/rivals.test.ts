@@ -1,13 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { StrumDecider, StrumListener, targetFromName, voicingFromFrets, type StrumEvidence } from '../src/index.js';
-import { ownNoteSilent } from '../src/chords/rivals.js';
+import { ownNoteSilent, thirdIsOvertone } from '../src/chords/rivals.js';
 import { chunks, concat, mix, noise, pluck } from './synth.js';
 
 // A bigger chord (Fmaj7 is Am plus an F) only stands in the way of the smaller one when its added note sounds.
 
 const SR = 44100;
 const AM = [-1, 0, 2, 2, 1, 0], FMAJ7 = [-1, -1, 3, 2, 1, 0], D = [-1, -1, 0, 2, 3, 2], D7 = [-1, -1, 0, 2, 1, 2];
+const D_OVER_E = [0, 0, 0, 2, 3, 2], E7 = [0, 2, 0, 1, 0, 0];
 
 function heard(frets: readonly number[], seed: number): StrumEvidence[] {
   const strings = voicingFromFrets(frets).map((m, i) => concat(new Float32Array(Math.round(i * 0.012 * SR)), pluck(440 * 2 ** ((m - 69) / 12), 1.3, SR, seed + m, 0.9985).x));
@@ -61,4 +62,37 @@ test('rivals: ruling out the only rival still leaves the easier pool check', () 
 
 test('rivals: these six takes of a real Fmaj7 are not accepted as Am', () => {
   for (const seed of [11, 12, 13, 14, 15, 16]) assert.notEqual(decide('Am', [any('Am'), any('Fmaj7')], heard(FMAJ7, seed)), 'accept', `seed ${seed}`);
+});
+
+test('rivals: E7 is ruled out under D when its G# is only the low E ringing on', () => {
+  for (const seed of [11, 12, 13]) for (const ev of long(heard(D_OVER_E, seed))) assert.equal(thirdIsOvertone(ev, any('D'), any('E7')), true, `D ${seed} ${ev.windowSec}`);
+});
+
+test('rivals: E7 stays when its G# is played', () => {
+  for (const seed of [11, 12, 13]) for (const ev of long(heard(E7, seed))) assert.equal(thirdIsOvertone(ev, any('D'), any('E7')), false, `E7 ${seed} ${ev.windowSec}`);
+});
+
+test('rivals: a rival rooted on a note of the target, or without a major third, is not judged by its third', () => {
+  assert.equal(thirdIsOvertone(long(heard(AM, 11)).at(-1)!, any('Am'), any('E7')), false);
+  assert.equal(thirdIsOvertone(long(heard(D_OVER_E, 11)).at(-1)!, any('D'), any('Em')), false);
+});
+
+// The G# of an E can be an overtone too, so an Em must not get rid of the rivals of E.
+test('rivals: nothing is ruled out while the target has no third of its own sounding', () => {
+  for (const seed of [11, 12, 13]) {
+    for (const ev of long(heard([0, 2, 2, 0, 0, 0], seed))) assert.equal(thirdIsOvertone(ev, any('E'), any('A7')), false, `Em ${seed} ${ev.windowSec}`);
+    for (const ev of long(heard([0, 2, 2, 1, 0, 0], seed))) assert.equal(thirdIsOvertone(ev, any('E'), any('A7')), true, `E ${seed} ${ev.windowSec}`);
+  }
+});
+
+// In these takes E7 outscored D before its overtone was ruled out.
+test('rivals: a D over the ringing low E is accepted with E7 in the pool', () => {
+  const pool = [...open, any('E7')];
+  for (const seed of [15, 20, 39]) assert.equal(decide('D', pool, heard([0, -1, 0, 2, 3, 2], seed)), 'accept', `seed ${seed}`);
+  for (const seed of [20, 40]) assert.equal(decide('D', pool, heard(D_OVER_E, seed)), 'accept', `from the low E ${seed}`);
+});
+
+test('rivals: an E7, or one whose G# is muted, is not accepted as D', () => {
+  const pool = [...open, any('E7')];
+  for (const seed of [11, 12, 13, 14]) for (const grip of [E7, [0, 2, 0, -1, 0, 0]]) assert.notEqual(decide('D', pool, heard(grip, seed)), 'accept', `${grip} ${seed}`);
 });
