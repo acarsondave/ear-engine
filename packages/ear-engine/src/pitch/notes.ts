@@ -31,6 +31,13 @@ const GUITAR = CHECK_PROFILES.guitar;
 const SETTLE_SEC = 0.015, STRUCK_WITHIN_SEC = 0.25;
 /** It is named once this many pitch frames in a row are this sure and agree within this many cents. A string holds its pitch; a voice slides. */
 const STRUCK_FRAMES = 6, STRUCK_CONFIDENCE = 0.8, STRUCK_CENTS = 12;
+/** The note already ringing may wobble this much when it is struck again: the new pluck starts on a string that is still moving. */
+const AGAIN_CENTS = 20;
+/**
+ * A guitar can be out of tune as a whole. How far is read from the last `TUNED_OF` struck pitches, from `TUNED_FROM` of them on, if they agree
+ * (`TUNED_AGREE`: 1 is exactly, 0 not at all). Over `TUNED_CENTS` it can't be told whether it is that sharp or nearly as flat, so nothing is read.
+ */
+const TUNED_FROM = 3, TUNED_OF = 8, TUNED_AGREE = 0.6, TUNED_CENTS = 40;
 /** A note without an attack also needs this many of the last `LEGATO_OF` frames to agree, on top of the guitar profile's steadiness. */
 const LEGATO_FRAMES = 8, LEGATO_OF = 12, LEGATO_CENTS = 15;
 /** Noise makes a held pitch jitter. They may be further apart once the sound is less than this many times (20 dB) over the room, up to so many cents. */
@@ -120,8 +127,8 @@ function agreed(frames: readonly (number | null)[], count: number, cents: number
  * - A note without an attack (hammer-on, pull-off, slide, bend) is named once its pitch has held for 0.15 s. Vibrato is
  *   not a new note.
  * - A note already ringing when listening starts is not a note played, so it is not reported.
- * - A pitch between two semitones is not a note. Talk and strummed chords do get reported as notes: docs/NOTE-LISTENER.md
- *   says how often.
+ * - A pitch between two semitones is not a note, unless the guitar as a whole turns out to be tuned about that far off.
+ * - Talk and strummed chords do get reported as notes: docs/NOTE-LISTENER.md says how often.
  * - Feed blocks of any size; the result does not depend on it. Works from 8 to 192 kHz.
  */
 export class NoteListener {
@@ -140,11 +147,14 @@ export class NoteListener {
   /** The pitch of the last frames, fractional MIDI, null where there was none; and their levels, RMS. */
   private pitches: (number | null)[] = [];
   private levels: number[] = [];
-  /** The attack still waiting for its note, how many sure pitch frames in a row it has now, and the pitch just before it. */
-  private struck: { at: number; sure: number } | null = null;
+  /** The attack still waiting for its note, how many sure pitch frames in a row it has now, and whether its pitch has been read for the tuning. */
+  private struck: { at: number; sure: number; read: boolean } | null = null;
   /** The last attack no note has claimed, and any just before it. */
   private unclaimed: Start[] = [];
   private ringing: number | null = null;
+  /** How far from the nearest semitone the last struck pitches were, cents, and the guitar's tuning they give. */
+  private offsets: number[] = [];
+  private tuning = 0;
   /** The pitch has not broken off or jumped since the last note. */
   private unbroken = false;
   /** The note the pitch is on, from when it got there. */
@@ -176,6 +186,8 @@ export class NoteListener {
     this.levels = [];
     this.claim();
     this.ringing = null;
+    this.offsets = [];
+    this.tuning = 0;
     this.unbroken = false;
     this.on = null;
     this.opening = true;
@@ -193,7 +205,7 @@ export class NoteListener {
       i += step.length;
       attacks.push(step, (at) => {
         this.unclaimed = [...this.unclaimed.filter((s) => at - s.at < STRUCK_WITHIN_SEC), { at, before: middle(this.pitches.slice(-3).filter((m) => m !== null)) }];
-        this.struck = { at, sure: 0 };
+        this.struck = { at, sure: 0, read: false };
         this.opening = false;
       });
       tracker.push(step, (frame) => {
@@ -270,9 +282,14 @@ export class NoteListener {
     }
     struck.sure = confidence >= STRUCK_CONFIDENCE ? struck.sure + 1 : 0;
     if (struck.sure < STRUCK_FRAMES) return null;
-    const heard = agreed(this.pitches.slice(-STRUCK_FRAMES), STRUCK_FRAMES, STRUCK_CENTS);
+    const last = this.pitches.slice(-STRUCK_FRAMES), again = agreed(last, STRUCK_FRAMES, AGAIN_CENTS);
+    const heard = agreed(last, STRUCK_FRAMES, STRUCK_CENTS) ?? (again !== null && this.struckNote(again, 0)?.midi === this.ringing ? again : null);
     if (heard === null || this.isClick(heard) || this.inDoubt(heard)) return null;
-    const { at, pitch, rise, needs } = this.grewMost(heard), note = this.named(pitch, at);
+    const { at, pitch, rise, needs } = this.grewMost(heard), note = this.struckNote(pitch, at);
+    if (!struck.read && rise >= NEW_DB) {
+      struck.read = true;
+      this.readTuning(pitch);
+    }
     if (!note || rise < (note.midi === this.ringing ? NEW_DB : needs)) return null;
     this.claim();
     return note;
@@ -304,10 +321,27 @@ export class NoteListener {
     return true;
   }
 
-  /** `pitch` as a note, or null when it sits between two or is higher than a guitar goes. */
-  private named(pitch: number, at: number): HeardNote | null {
-    const midi = Math.round(pitch), cents = (pitch - midi) * 100;
-    return Math.abs(cents) <= GUITAR.toleranceCents && midiToHz(midi, this.a4) < TRACKER_PRESETS.guitar.maxHz ? { midi, cents, at } : null;
+  /** `pitch` as a note, or null when it sits between two or is higher than a guitar goes. `tuning`: how far off the whole guitar is, cents. */
+  private named(pitch: number, at: number, tuning = 0): HeardNote | null {
+    const midi = Math.round(pitch - tuning / 100), cents = (pitch - midi) * 100;
+    return Math.abs(cents - tuning) <= GUITAR.toleranceCents && midiToHz(midi, this.a4) < TRACKER_PRESETS.guitar.maxHz ? { midi, cents, at } : null;
+  }
+
+  /**
+   * A struck pitch as a note: by the guitar's own tuning when the plain reading fails. Not for a held pitch: bent or shaken on a guitar tuned
+   * sharp, that would swing between two names.
+   */
+  private struckNote(pitch: number, at: number): HeardNote | null {
+    return this.named(pitch, at) ?? this.named(pitch, at, this.tuning);
+  }
+
+  /** Take one more struck pitch into the guitar's tuning, also one that sits between two notes: those say the most. */
+  private readTuning(pitch: number): void {
+    this.offsets = [...this.offsets, (pitch - Math.round(pitch)) * 100].slice(-TUNED_OF);
+    // An average round the circle: 48 cents sharp and 48 flat are 4 apart, not 96.
+    const angles = this.offsets.map((cents) => (cents / 100) * 2 * Math.PI), sum = (f: (a: number) => number) => angles.reduce((s, a) => s + f(a), 0) / angles.length;
+    const x = sum(Math.cos), y = sum(Math.sin), cents = (Math.atan2(y, x) / (2 * Math.PI)) * 100;
+    this.tuning = angles.length >= TUNED_FROM && Math.hypot(x, y) >= TUNED_AGREE && Math.abs(cents) <= TUNED_CENTS ? cents : 0;
   }
 
   /**

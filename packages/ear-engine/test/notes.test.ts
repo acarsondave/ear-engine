@@ -240,6 +240,58 @@ test('a pitch halfway between two notes is neither', () => {
   assert.deepEqual(at(60.3), [60]);
 });
 
+/** Strings plucked one after the other, each damped by the next; `midi` may fall between two notes. */
+const plucked = (...midi: number[]) => mix(room(0.6 + 0.5 * midi.length), ...midi.map((m, i) => late(fade(struck(midiToHz(m), [0, -6, -12, -14, -24], 0.48, SR, 0.5), 0, 0.03), 0.4 + 0.5 * i)));
+
+test('on a guitar tuned sharp or flat as a whole, a string a little further off is still its note', () => {
+  assert.deepEqual(names(hear(plucked(45.46), SR)), [], 'alone, 46 cents sharp could be either note');
+  assert.deepEqual(names(hear(plucked(50.28, 48.28, 50.28, 45.46), SR)), [50, 48, 50, 45]);
+  assert.deepEqual(names(hear(plucked(49.72, 47.72, 49.72, 44.54), SR)), [50, 48, 50, 45]);
+});
+
+test('a guitar halfway between two tunings, or strings that disagree, teach it nothing', () => {
+  assert.deepEqual(names(hear(plucked(50.48, 48.5, 50.52, 45.5, 50.48), SR)), []);
+  assert.deepEqual(names(hear(plucked(50.35, 47.65, 50, 45.46), SR)), [50, 48, 50]);
+});
+
+test('strings tuned sharp and flat by turns are no tuning to go by', () => {
+  // Their average is a little sharp, and would make the last string's pitch, which could be either note, the lower one.
+  assert.deepEqual(names(hear(plucked(50.3, 47.85, 50.3, 47.85, 45.46), SR)), [50, 48, 50, 48]);
+});
+
+test('vibrato on a guitar tuned sharp does not swing the note between two names', () => {
+  // The last note is pushed up 50 cents and let back, five times a second: to 78 cents over its semitone.
+  const shaken = new Float32Array(Math.round(1.6 * SR));
+  let phase = 0;
+  for (let i = 0; i < shaken.length; i++) {
+    const t = i / SR;
+    phase += (2 * Math.PI * midiToHz(57.28 + (0.5 * (1 - Math.cos(2 * Math.PI * 5 * Math.max(0, t - 0.3)))) / 2)) / SR;
+    for (let k = 1; k <= 5; k++) shaken[i]! += (0.3 / k) * Math.min(1, t / 0.002) * Math.exp(-t / 1.2) * Math.sin(k * phase + k);
+  }
+  const got = names(hear(mix(room(3.8), plucked(50.28, 48.28, 50.28), late(shaken, 1.95)), SR));
+  assert.deepEqual(got.slice(0, 4), [50, 48, 50, 57]);
+  assert.ok(got.length <= 5, got.join(' '));
+});
+
+test('reset forgets the tuning', () => {
+  const listener = new NoteListener({ sampleRate: SR });
+  hear(plucked(50.28, 48.28, 50.28), SR, 512, listener);
+  listener.reset();
+  assert.deepEqual(names(hear(plucked(45.46), SR, 512, listener)), []);
+});
+
+test('a string struck again while it moves counts again, though its pitch slides at first', () => {
+  // From 35 cents sharp to 35 flat over the first quarter of a second: about 16 cents in any 6 frames.
+  const sliding = new Float32Array(Math.round(0.8 * SR));
+  let phase = 0;
+  for (let i = 0; i < sliding.length; i++) {
+    const t = i / SR;
+    phase += (2 * Math.PI * midiToHz(50.35 - 2.8 * Math.min(t, 0.25))) / SR;
+    for (let k = 1; k <= 5; k++) sliding[i]! += (0.3 / k) * Math.min(1, t / 0.002) * Math.exp(-t / 0.5) * Math.sin(k * phase + k);
+  }
+  assert.deepEqual(names(hear(mix(room(1.8), late(struck(midiToHz(50), [0, -6, -12, -14, -24], 0.6, SR, 0.5), 0.4), late(sliding, 1)), SR)), [50, 50]);
+});
+
 test('says how far out of tune the string is, by the tuning it is given', () => {
   const x = mix(room(1.4), late(fade(tone(midiToHz(60) * 2 ** (-20 / 1200), 0.9, SR, 0.2), 0.005, 0.05), 0.4));
   assert.ok(Math.abs(hear(x, SR)[0]!.cents + 20) < 2);

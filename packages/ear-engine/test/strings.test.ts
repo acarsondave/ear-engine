@@ -208,6 +208,43 @@ test('D and Dm over the ringing open A count on the first strum, graded partial,
   }
 });
 
+/** The verdict on a strum of these frets once it has rung long enough to measure a low E, with its noise share changed if given. */
+function judgeSettled(target: string, frets: number[], noiseShare?: number) {
+  const l = new StrumListener({ sampleRate: SR });
+  const evs = chunks(concat(lead(0.4), strumNotes(voicingFromFrets(frets))), 1024).flatMap((c) => l.push(c)).filter((ev) => !ev.sustain && ev.windowSec > 0.25);
+  const pool = ['A', 'Am', 'C', 'D', 'Dm', 'E', 'Em', 'F', 'G'].map((n) => targetFromName(n, { anyVoicing: true }));
+  const d = new StrumDecider(targetFromName(target), { pool }, new StringVeto(l.fsInt, STRING_MODEL));
+  return d.add(noiseShare === undefined ? evs.at(-1)! : { ...evs.at(-1)!, noiseShare }) ?? d.finish();
+}
+
+test('the open low E strummed under D and Dm is let ring too, alone or with the A, and named', () => {
+  for (const [target, frets, open] of [['D', [0, 0, 0, 2, 3, 2], [40, 45]], ['Dm', [0, -1, 0, 2, 3, 1], [40]]] as const) {
+    const v = judgeSettled(target, [...frets]);
+    assert.equal(v.verdict, 'accept', `${target}: ${v.reason}`);
+    assert.deepEqual(v.ringing?.map((s) => s.midi).sort(), open, target);
+    assert.equal(gradeStrum(v), 'partial', target);
+  }
+});
+
+test('a wrong finger above them, or a fretted low E string, still refuses the strum', () => {
+  for (const [target, frets] of [['D', [0, 0, 0, 2, 3, 0]], ['Dm', [0, 0, 0, 2, 3, 2]], ['Dm', [0, 0, 0, 2, 3, 3]], ['D', [1, 0, 0, 2, 3, 2]], ['Dm', [2, 0, 0, 2, 3, 1]]] as const) {
+    assert.notEqual(judgeSettled(target, [...frets]).verdict, 'accept', `${frets.join(' ')} asked as ${target}`);
+  }
+});
+
+test('an open low E does not hide a wrong finger on the A string above it', () => {
+  const [d, dm] = [targetFromName('D'), targetFromName('Dm')], openE = [{ string: 0, midi: 40, kind: 'extra' as const, confidence: 1 }];
+  for (const [t, midi] of [[dm, 46], [d, 47], [dm, 48]] as const) {
+    const both = lowEvidence([40, ...t.voicing!], { midi }), ev = { ...both, act: both.act.map((v, i) => (i === 40 - SAL_MIDI_MIN ? 0.5 : v)) };
+    assert.equal(lowNote(ev, t, true)?.midi, 40, 'the lowest one is found first');
+    assert.deepEqual(lowNote(ev, t, true, openE), { string: 1, open: 45, midi }, `midi ${midi} under ${t.name}`);
+  }
+});
+
+test('a low E under D is not let ring in a strike that is mostly noise, such as a chord cut off dead', () => {
+  assert.notEqual(judgeSettled('D', [0, 0, 0, 2, 3, 2], 0.86).verdict, 'accept');
+});
+
 test('when the string model takes a fretted A string for the open one, the measured pitch refuses the strum', () => {
   /** The string model at its worst: every strum has the open A ringing and nothing else wrong. */
   class SaysOpenA extends StringVeto {
