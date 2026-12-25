@@ -365,8 +365,8 @@ class VoicingDecider {
     // the tie-break measured this string nearer the right fret than the one-off neighbour: out of tune, not a wrong note
     if (vt && dt) vt.hard = vt.hard.filter((s) => !(s.kind === 'wrong-note' && dt.some((d) => d.string === s.string && d.midi === s.midi)));
     const last = ev.cut || heardInFull(ev);
-    // Struck strums only: a sustain has no onset, so its window can still hold the chord before.
-    const ringing = vt && !ev.sustain ? this.onlyRinging(ev, vt.hard) : null;
+    // Strums and their own ring only: any other sustain window may hold a strum nobody detected, or the chord before one.
+    const ringing = vt && (!ev.sustain || ev.afterStrike) ? this.onlyRinging(ev, vt.hard) : null;
     let open: SuspectString[] = [];
     if (vt && ringing) {
       // The longest window places the string's pitch best.

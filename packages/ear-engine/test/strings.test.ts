@@ -226,6 +226,23 @@ test('the open low E strummed under D and Dm is let ring too, alone or with the 
   }
 });
 
+test('the first look at a strum\'s own ring lets the open low E ring too, a later look does not', () => {
+  const pool = ['A', 'Am', 'C', 'D', 'Dm', 'E', 'Em', 'F', 'G'].map((n) => targetFromName(n, { anyVoicing: true }));
+  const ring = (target: string, frets: number[]) => {
+    const l = new StrumListener({ sampleRate: SR });
+    const evs = chunks(concat(lead(0.4), strumNotes(voicingFromFrets(frets))), 1024).flatMap((c) => l.push(c));
+    const first = evs.find((e) => e.sustain && e.onsetTime > 0.45)!, judge = (ev: typeof first) => { const d = new StrumDecider(targetFromName(target), { pool }, new StringVeto(l.fsInt, STRING_MODEL)); return d.add(ev) ?? d.finish(); };
+    return [judge(first), judge({ ...first, afterStrike: false })] as const;
+  };
+  const [own, later] = ring('Am', [0, 0, 2, 2, 1, 0]);
+  assert.equal(own.verdict, 'accept', own.reason);
+  assert.deepEqual(own.ringing?.map((s) => s.midi), [40]);
+  assert.notEqual(later.verdict, 'accept');
+  for (const [target, frets] of [['Dm', [0, 1, 0, 2, 3, 1]], ['Dm', [-1, 0, 0, 2, 3, 2]], ['Dm', [0, 0, 0, 2, 3, 2]], ['D', [0, 0, 0, 2, 3, 0]], ['A', [0, 0, 2, 2, 1, 0]], ['Am', [1, 0, 2, 2, 1, 0]]] as const) {
+    assert.notEqual(ring(target, [...frets])[0].verdict, 'accept', `${frets.join(' ')} asked as ${target}`);
+  }
+});
+
 test('a wrong finger above them, or a fretted low E string, still refuses the strum', () => {
   for (const [target, frets] of [['D', [0, 0, 0, 2, 3, 0]], ['Dm', [0, 0, 0, 2, 3, 2]], ['Dm', [0, 0, 0, 2, 3, 3]], ['D', [1, 0, 0, 2, 3, 2]], ['Dm', [2, 0, 0, 2, 3, 1]]] as const) {
     assert.notEqual(judgeSettled(target, [...frets]).verdict, 'accept', `${frets.join(' ')} asked as ${target}`);
