@@ -444,6 +444,19 @@ test('a low note is measured in a longer window when the next strum cuts the las
   assert.deepEqual(judge(openE, short(openE)), ['accept'], 'an open string may ring');
 });
 
+test('a wrong low note keeps a strum with a silent string from grading close', () => {
+  // The high e (66) is silent, but its note still sounds on the D string. 43 is the low E string a fret above the capo.
+  const am = targetFromName('Am', { capo: 2 }), played = am.voicing!.filter((m) => m !== 66);
+  const judge = (notes: number[]) => {
+    const l = new StrumListener({ sampleRate: SR }), d = new StrumDecider(am, {}, new StringVeto(l.fsInt, STRING_MODEL));
+    const evs = chunks(concat(lead(0.4), strumNotes(notes)), 1024).flatMap((c) => l.push(c)).filter((e) => !e.sustain);
+    const v = evs.map((e) => d.add(e)).find(Boolean) ?? d.finish();
+    return [v.reason, v.contested, gradeStrum(v)];
+  };
+  assert.deepEqual(judge(played), ['strings-missing', undefined, 'close']);
+  assert.deepEqual(judge([43, ...played]), ['strings-missing', true, null]);
+});
+
 test('partials strong enough to refuse a strum also make it wait', () => {
   const am = targetFromName('Am'), ev = weakLow(am.voicing!, 41, [[2, 0.12], [4, 0.4], [7, 0.4]]);
   assert.equal(lowNote(ev, am, true)?.midi, 41);

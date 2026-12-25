@@ -430,9 +430,9 @@ class VoicingDecider {
       if (ev.checkpoint >= 1 || ev.cut || heardInFull(ev)) {
         if (j.mode === 'voicing' && j.pIdentity >= d.partialAt && j.strings.some((s) => s.status === 'missing')) {
           const r = this.mk(ev, j, 'partial', j.pIdentity, 'strings-missing');
-          // Never checked on the way here: an accept meets both the string veto and the rivals, this verdict neither.
+          // An accept meets the string veto, the low-note check and the rivals. This verdict has met none of them yet.
           const vt = this.vetoed(ev);
-          if (vt?.hard.length || vt?.soft || j.pIdentity < d.poolRatio * rival) r.contested = true;
+          if (vt?.hard.length || vt?.soft || j.pIdentity < d.poolRatio * rival || (vt && this.lowAtEnd(ev))) r.contested = true;
           return (this.result = r);
         }
         if (j.pIdentity <= d.rejectBelow) return (this.result = this.mk(ev, j, 'reject', 1 - j.pIdentity, 'wrong-chord'));
