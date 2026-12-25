@@ -95,7 +95,7 @@ function median(v: number[]): number {
 }
 
 /** How long after it is due the first look at a strum's ring still counts as that strum's own. */
-const SUSTAIN_LATE_SEC = 0.1;
+const SUSTAIN_LATE_SEC = 0.03;
 
 interface PendingStrum { onsetIdx: number; done: number; cut?: number; sustain?: boolean; afterStrike?: boolean }
 

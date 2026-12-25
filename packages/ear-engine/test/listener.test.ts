@@ -78,10 +78,12 @@ test('listener: only the first look at a strum\'s ring is marked as following a 
 });
 
 test('listener: a look the next strum woke is not marked as the last strum\'s ring', () => {
-  const quiet = struck(220, [0, -6], 0.9, SR, 3).map((v, i) => (i > 0.15 * SR ? v * 0.004 : v));
-  const late = listen(concat(lead(0.6), quiet, struck(330, [0, -6], 1.2, SR, 4))).filter((e) => e.sustain && e.onsetTime > 0.9 && e.onsetTime < 1.5);
-  assert.equal(late.length, 1, 'the next strum wakes one look');
-  assert.ok(!late[0]!.afterStrike);
+  for (const gap of [0.7, 0.9]) {
+    const quiet = struck(220, [0, -6], gap, SR, 3).map((v, i) => (i > 0.15 * SR ? v * 0.004 : v));
+    const late = listen(concat(lead(0.6), quiet, struck(330, [0, -6], 1.2, SR, 4))).filter((e) => e.sustain && e.onsetTime > 0.7 && e.onsetTime < 0.6 + gap);
+    assert.equal(late.length, 1, `the next strum wakes one look (${gap} s)`);
+    assert.ok(!late[0]!.afterStrike, `${gap} s`);
+  }
 });
 
 test('listener: a DC offset is not a jump at the very start', () => {
