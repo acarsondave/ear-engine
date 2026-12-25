@@ -1,6 +1,6 @@
 /**
  * Is a bigger chord really a rival? Fmaj7 is Am with an F added, and D7 is D with a C. The identity model scores Fmaj7 high on a plain Am,
- * so Am could not out-score it. The added note settles it: when it can't be heard in any octave, the bigger chord was not played.
+ * so Am could not out-score it. The added note settles it: when it can't be heard from C2 to E5, the bigger chord was not played.
  * An overtone can stand in for it: a low E sounds a D, so E7 often stays a rival of E.
  */
 import { SAL_MIDI_MIN } from './salience.js';
@@ -10,9 +10,9 @@ import type { ChordTarget } from './voicings.js';
 
 /** The added note counts as silent when its highest peak is below this share of the strum's strongest. */
 const SILENT_PEAK = 0.08;
-/** A shorter window can't separate the note from a neighbour a semitone away (F3 beside E3). */
+/** Shorter windows blur a semitone into one peak, so a note that sounds could look silent. Even here low ones can blur (F3 beside E3). */
 const MIN_WINDOW_SEC = 0.15;
-/** Highest octave looked at: E5, the top of the open shapes with a little room. */
+/** Highest note looked at: E5. Just above it, overtones of low G and A strings (near F5 and G5) would pass for the added note. */
 const TOP_MIDI = 76;
 
 /** True when `rival` holds every note of `target` plus at least one more, and one of those added notes is silent. */

@@ -166,7 +166,8 @@ export interface VerifyOptions {
   partialAt?: number;
   /**
    * The other chords this drill can ask for (its pool). With a pool the decision is relative: the target must also
-   * out-score every rival, so it can accept on weaker absolute evidence (a rival that fits better vetoes it).
+   * out-score every rival, so it can accept on weaker absolute evidence (a rival that fits better vetoes it). A bigger
+   * chord whose added note is silent is no rival (`ownNoteSilent`).
    */
   pool?: ChordTarget[];
   /** With a pool: minimum pIdentity to accept at each checkpoint (default 0.3). */
@@ -417,9 +418,9 @@ class VoicingDecider {
       const acc = d.acceptAt[Math.min(ev.checkpoint, d.acceptAt.length - 1)]!;
       if (j.pAccept >= acc) { const r = this.accept(ev, j, j.pAccept); if (r || this.deferred) return r; }
       let rival = 0;
-      const rivals = (this.o.pool ?? []).filter((r) => r.name !== this.target.name && !ownNoteSilent(ev, this.target, r));
-      if (rivals.length) {
-        for (const r of rivals) rival = Math.max(rival, rivalIdentity(ev, r, this.o.models));
+      const others = (this.o.pool ?? []).filter((r) => r.name !== this.target.name);
+      if (others.length) {
+        for (const r of others) if (!ownNoteSilent(ev, this.target, r)) rival = Math.max(rival, rivalIdentity(ev, r, this.o.models));
         const pa = d.poolAcceptAt[Math.min(ev.checkpoint, d.poolAcceptAt.length - 1)]!;
         const clear = d.poolClearMin > 0 && ev.checkpoint >= 1 && j.pIdentity >= d.poolClearMin && j.pIdentity >= d.poolClearRatio * rival
           && j.mode === 'voicing' && j.features[1]! >= d.poolCleanCov && j.features[2]! <= d.poolCleanForeign && j.features[24]! <= d.poolCleanContra

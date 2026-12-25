@@ -17,34 +17,44 @@ function heard(frets: readonly number[], seed: number): StrumEvidence[] {
   return chunks(concat(noise(0.4, SR, 0.002, 5), strum), 1024).flatMap((c) => l.push(c)).filter((e) => !e.sustain);
 }
 const any = (n: string) => targetFromName(n, { anyVoicing: true });
-const last = (evs: StrumEvidence[]) => evs.filter((e) => e.windowSec >= 0.15).at(-1)!;
+/** The windows long enough for the rule to act on. */
+const long = (evs: StrumEvidence[]) => evs.filter((e) => e.windowSec >= 0.15);
+const open = ['A', 'Am', 'C', 'D', 'Dm', 'E', 'Em', 'F', 'G'].map(any);
+function decide(name: string, pool: ReturnType<typeof any>[], evs: StrumEvidence[]) {
+  const d = new StrumDecider(targetFromName(name), { pool });
+  let v = null;
+  for (const ev of evs) v ??= d.add(ev);
+  return (v ?? d.finish()).verdict;
+}
 
 test('rivals: a bigger chord is ruled out when its added note is silent', () => {
   for (const seed of [11, 12, 13]) {
-    assert.equal(ownNoteSilent(last(heard(AM, seed)), any('Am'), any('Fmaj7')), true, `Am ${seed}`);
-    assert.equal(ownNoteSilent(last(heard(D, seed)), any('D'), any('D7')), true, `D ${seed}`);
+    for (const ev of long(heard(AM, seed))) assert.equal(ownNoteSilent(ev, any('Am'), any('Fmaj7')), true, `Am ${seed} ${ev.windowSec}`);
+    for (const ev of long(heard(D, seed))) assert.equal(ownNoteSilent(ev, any('D'), any('D7')), true, `D ${seed} ${ev.windowSec}`);
   }
 });
 
-test('rivals: it stays when that note sounds', () => {
+test('rivals: it stays when that note sounds, in every window', () => {
   for (const seed of [11, 12, 13]) {
-    assert.equal(ownNoteSilent(last(heard(FMAJ7, seed)), any('Am'), any('Fmaj7')), false, `Fmaj7 ${seed}`);
-    assert.equal(ownNoteSilent(last(heard(D7, seed)), any('D'), any('D7')), false, `D7 ${seed}`);
+    for (const ev of long(heard(FMAJ7, seed))) assert.equal(ownNoteSilent(ev, any('Am'), any('Fmaj7')), false, `Fmaj7 ${seed} ${ev.windowSec}`);
+    for (const ev of long(heard(D7, seed))) assert.equal(ownNoteSilent(ev, any('D'), any('D7')), false, `D7 ${seed} ${ev.windowSec}`);
   }
 });
 
 test('rivals: only a chord that holds the whole target is ruled out', () => {
-  const ev = last(heard(AM, 11));
+  const ev = long(heard(AM, 11)).at(-1)!;
   assert.equal(ownNoteSilent(ev, any('Am'), any('C')), false);
   assert.equal(ownNoteSilent(ev, any('Am'), any('Am')), false);
 });
 
-test('rivals: a real Fmaj7 is never accepted as Am', () => {
-  const pool = ['A', 'Am', 'C', 'D', 'Dm', 'E', 'Em', 'F', 'G', 'Fmaj7'].map(any);
-  for (const seed of [11, 12, 13, 14, 15, 16]) {
-    const d = new StrumDecider(targetFromName('Am'), { pool });
-    let v = null;
-    for (const ev of heard(FMAJ7, seed)) v ??= d.add(ev);
-    assert.notEqual((v ?? d.finish()).verdict, 'accept', `seed ${seed}`);
-  }
+test('rivals: a plain Am is accepted with Fmaj7 in the pool', () => {
+  for (const seed of [11, 15, 18]) assert.equal(decide('Am', [...open, any('Fmaj7')], heard(AM, seed)), 'accept', `seed ${seed}`);
+});
+
+test('rivals: ruling out the only rival still leaves the easier pool check', () => {
+  for (const seed of [11, 15, 18]) assert.equal(decide('Am', [any('Am'), any('Fmaj7')], heard(AM, seed)), 'accept', `seed ${seed}`);
+});
+
+test('rivals: these six takes of a real Fmaj7 are not accepted as Am', () => {
+  for (const seed of [11, 12, 13, 14, 15, 16]) assert.notEqual(decide('Am', [any('Am'), any('Fmaj7')], heard(FMAJ7, seed)), 'accept', `seed ${seed}`);
 });
