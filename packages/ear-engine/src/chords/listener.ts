@@ -26,7 +26,9 @@ export interface StrumEvidence {
   tuneCents?: number;
   /** The analysed window itself (decimated audio at `fs`), so a judge can measure a pitch more finely (verify.ts third tie-break). Absent on `weak` evidence. */
   seg?: Float32Array;
-  /** Sample rate of `seg` (the listener's internal rate). */
+  /** As much audio again, ending just before the strike: what was already ringing. Absent on `sustain` evidence, when the window is too short to judge, and too soon after the start. */
+  before?: Float32Array;
+  /** Sample rate of `seg` and `before` (the listener's internal rate). */
   fs?: number;
   residual: number;
   noiseShare: number;
@@ -341,13 +343,11 @@ export class StrumListener {
     for (let i = 0; i < L; i++) { const v = this.at(start + i); seg[i] = v; e += v * v; }
     const rms = Math.sqrt(e / L);
     const snrDb = 20 * Math.log10(Math.max(rms, 1e-9) / (p.sustain ? this.floorSlow : this.noise));
-    let pre: Float32Array | null = null;
-    if (this.sal.params.ringGamma > 0) {
-      const p0 = p.onsetIdx - Math.round(0.02 * this.fsInt) - L;
-      if (p0 >= 0 && this.n - p0 < this.ring.length && !p.sustain) { pre = new Float32Array(L); for (let i = 0; i < L; i++) pre[i] = this.at(p0 + i); }
-    }
-    const r = this.sal.analyze(seg, pre);
-    return { ...base, windowSec: L / this.fsInt, act: r.act, spec: r.spec, specL: r.winLen, chroma: this.dfc.analyze(seg, r.tuneCents), tuneCents: r.tuneCents, seg, fs: this.fsInt, residual: r.residual, noiseShare: r.noiseShare, snrDb, weak: snrDb < o.minSnrDb };
+    let before: Float32Array | null = null;
+    const p0 = p.onsetIdx - Math.round(0.02 * this.fsInt) - L;
+    if (p0 >= 0 && this.n - p0 < this.ring.length && !p.sustain) { before = new Float32Array(L); for (let i = 0; i < L; i++) before[i] = this.at(p0 + i); }
+    const r = this.sal.analyze(seg, this.sal.params.ringGamma > 0 ? before : null);
+    return { ...base, windowSec: L / this.fsInt, act: r.act, spec: r.spec, specL: r.winLen, chroma: this.dfc.analyze(seg, r.tuneCents), tuneCents: r.tuneCents, seg, ...(before ? { before } : {}), fs: this.fsInt, residual: r.residual, noiseShare: r.noiseShare, snrDb, weak: snrDb < o.minSnrDb };
   }
 }
 
