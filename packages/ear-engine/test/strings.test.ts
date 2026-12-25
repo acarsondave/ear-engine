@@ -435,6 +435,10 @@ test('a low note is measured in a longer window when the next strum cuts the las
   assert.deepEqual(judge(wrong, short(wrong), { ...short(wrong), checkpoint: 0, cut: false }), ['partial', 42], 'the longest window, not the first');
   assert.deepEqual(judge(wrong, { ...short(wrong), weak: true }), ['partial', 42], 'and when the last window is too weak to judge');
   assert.deepEqual(judge(wrong, short(plain)), ['accept'], 'no hint of it before the cut: it is the next strum');
+  const act = Float64Array.from(wrong.act), thump = { ...wrong, act, seg: wrong.seg.map((y, i) => y + 0.3 * Math.sin((2 * Math.PI * 82.4 * i) / wrong.fs)) };
+  act[40 - SAL_MIDI_MIN] = act[42 - SAL_MIDI_MIN]! / 4;
+  assert.deepEqual([true, false].map((sure) => lowNote(thump, dm, sure)?.midi), [42, 40]);
+  assert.deepEqual(judge(thump, short(wrong)), ['accept'], 'the two rules read different notes');
   const openE = longer(40);
   assert.equal(lowNote(openE, dm, true)?.midi, 40);
   assert.deepEqual(judge(openE, short(openE)), ['accept'], 'an open string may ring');

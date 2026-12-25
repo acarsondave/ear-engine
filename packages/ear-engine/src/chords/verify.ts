@@ -341,6 +341,7 @@ class VoicingDecider {
   /**
    * The wrong low note of a strum heard to its end. When the last window is too short to be sure of one, a longer one before it may
    * refuse the strum, never credit it. The last window must hint at the same note, or it could belong to the next strum.
+   * Both rules must also agree in the longer window: a thump under the note can lead them to different ones.
    */
   private lowAtEnd(ev: StrumEvidence, open: readonly SuspectString[] = []): LowNote | null {
     const low = lowNote(ev, this.target, true, open), before = this.longest;
