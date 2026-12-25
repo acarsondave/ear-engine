@@ -420,7 +420,9 @@ class VoicingDecider {
     const kept = this.held ?? this.waiting;
     if (kept && l) {
       const low = lowNote(l.ev, this.target, true);
-      return (this.result = { ...kept, ...(low ? { verdict: 'partial', reason: 'wrong-string', suspectStrings: [lowSuspect(low)] } : {}), time: l.ev.time, latencySec: l.ev.time - l.ev.onsetTime });
+      if (!low) return (this.result = { ...kept, time: l.ev.time, latencySec: l.ev.time - l.ev.onsetTime });
+      const others = (kept.suspectStrings ?? []).filter((s) => s.string !== low.string);
+      return (this.result = { ...this.mk(l.ev, l.j, 'partial', l.j?.pIdentity ?? 0, 'wrong-string'), suspectStrings: [lowSuspect(low), ...others] });
     }
     if (!l) throw new Error('finish() before any evidence');
     const reason = l.j === null ? (l.ev.snrDb < DEFAULT_LISTENER.minSnrDb && l.ev.windowSec >= DEFAULT_LISTENER.minWindowSec ? 'too-quiet' : 'too-short') : 'ambiguous';

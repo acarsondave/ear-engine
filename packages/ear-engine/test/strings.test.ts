@@ -298,6 +298,21 @@ test('a right strum held back by a hum still counts, whether or not a longer win
   assert.deepEqual([v.verdict, v.suspectStrings?.map((x) => x.altMidi)], ['partial', [46]], 'the note was measured in it');
 });
 
+test('a low note found at the end is added to the ringing string already found', () => {
+  class SaysOpenA extends StringVeto {
+    override analyze(...a: Parameters<StringVeto['analyze']>) {
+      const r = super.analyze(...a);
+      return r && { ...r, score: 0.9, suspects: [{ string: 1, midi: 45, kind: 'extra' as const, confidence: 0.9 }] };
+    }
+    override moved() { return []; }
+  }
+  const dm = targetFromName('Dm'), { evs, first, withLow, fsInt } = strumWindows(dm), d = new StrumDecider(dm, {}, new SaysOpenA(fsInt, STRING_MODEL));
+  assert.equal(d.add({ ...evs[first]!, checkpoint: 1 }), null, 'it waits for a longer window');
+  assert.equal(d.add({ ...withLow(evs[first]!, 42), weak: true }), null);
+  const v = d.finish();
+  assert.deepEqual([v.verdict, v.suspectStrings?.map((x) => [x.string, x.altMidi])], ['partial', [[0, 42], [1, undefined]]]);
+});
+
 test('a hum never hides a wrong string', () => {
   class SaysWrong extends StringVeto {
     override analyze(...a: Parameters<StringVeto['analyze']>) {
