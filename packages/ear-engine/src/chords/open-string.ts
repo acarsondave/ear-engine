@@ -47,7 +47,7 @@ const SERIES = 9, SHAPE_PARTIALS = 10;
 const CLEAR_LINES = 2.2, CLEAR_SHARE = 0.03;
 /** Partials of one string are all off pitch by the same amount: within this many cents of one of them. Chance peaks are not. */
 const SERIES_CENTS = 12;
-/** To refuse: this many partials at SERIES_LOW, two of them at SERIES_HIGH, as fractions of the strongest peak. To wait: two at SERIES_WAIT.
+/** To refuse: this many partials at SERIES_LOW, two of them at SERIES_HIGH, as fractions of the strongest peak. To wait: two at SERIES_WAIT, or enough to refuse.
  * Either way one of them is among the first SERIES_FIRST: a string that shows only high partials is other notes lining up. */
 const SERIES_COUNT = 3, SERIES_LOW = 0.05, SERIES_HIGH = 0.1, SERIES_FIRST = 3, SERIES_WAIT = 0.08;
 
@@ -100,7 +100,7 @@ function oneSeries(own: readonly OwnPartial[], count: number, low: number, high:
  * already ringing before the strum and not played again, steady mains buzz, and a faint open low E are never sure. `open`: strings already
  * measured to ring open, which must not hide a fretted note above them.
  */
-export function lowNote(ev: Pick<StrumEvidence, 'seg' | 'before' | 'fs' | 'tuneCents' | 'act'>, target: ChordTarget, sure: boolean, open: readonly SuspectString[] = []): LowNote | null {
+export function lowNote(ev: Pick<StrumEvidence, 'seg' | 'before' | 'fs' | 'tuneCents' | 'act'>, target: ChordTarget, sure: boolean, open: readonly Pick<SuspectString, 'string'>[] = []): LowNote | null {
   if (!ev.seg || !ev.fs || !target.voicing?.length) return null;
   const fs = ev.fs, tune = ev.tuneCents ?? 0, sec = ev.seg.length / fs, low = Math.min(...target.voicing);
   const opens = STANDARD_TUNING.map((m) => m + (target.capo ?? 0)), silent = extraCandidates(target).filter((s) => !open.some((o) => o.string === s.string));
@@ -128,7 +128,8 @@ export function lowNote(ev: Pick<StrumEvidence, 'seg' | 'before' | 'fs' | 'tuneC
   const bySeries = (m: number): boolean => {
     if (sure && sec * hz(m, tune) < MIN_CYCLES) return false;
     const own = ownPeaks(mag, fs, sec, tune, m, shape, loudest.a);
-    return sure ? oneSeries(own, SERIES_COUNT, SERIES_LOW, SERIES_HIGH, sec, chordTones) : oneSeries(own, 2, SERIES_WAIT, SERIES_WAIT, sec, chordTones);
+    // Partials good enough to refuse on are always worth waiting for.
+    return oneSeries(own, SERIES_COUNT, SERIES_LOW, SERIES_HIGH, sec, chordTones) || (!sure && oneSeries(own, 2, SERIES_WAIT, SERIES_WAIT, sec, chordTones));
   };
   const notPlayed = (m: number): boolean => {
     if (!ev.before) return false;

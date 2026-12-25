@@ -419,6 +419,37 @@ test('a right strum held back by a hum still counts, whether or not a longer win
   assert.deepEqual([v.verdict, v.suspectStrings?.map((x) => x.altMidi)], ['partial', [46]], 'the note was measured in it');
 });
 
+test('a low note is measured in a longer window when the next strum cuts the last one short', () => {
+  const dm = targetFromName('Dm'), { evs, first, withLow, fsInt } = strumWindows(dm), plain = evs[first]!;
+  const longer = (midi: number) => ({ ...withLow(plain, midi), windowSec: 0.19, checkpoint: 1, cut: false });
+  const short = (ev: typeof plain) => ({ ...ev, seg: ev.seg!.subarray(0, Math.round(0.13 * ev.fs!)), windowSec: 0.13, checkpoint: 2, cut: true });
+  const judge = (one: typeof plain, last: typeof plain, ...before: (typeof plain)[]) => {
+    const d = new StrumDecider(dm, {}, new StringVeto(fsInt, STRING_MODEL));
+    for (const w of [...before, one]) assert.equal(d.add(w), null, 'it waits');
+    const v = d.add(last) ?? d.finish();
+    return [v.verdict, ...(v.suspectStrings ?? []).map((x) => x.altMidi)];
+  };
+  const wrong = longer(42);
+  assert.equal(lowNote(short(wrong), dm, true), null, 'too short to be sure');
+  assert.deepEqual(judge(wrong, short(wrong)), ['partial', 42]);
+  assert.deepEqual(judge(wrong, short(wrong), { ...short(wrong), checkpoint: 0, cut: false }), ['partial', 42], 'the longest window, not the first');
+  assert.deepEqual(judge(wrong, { ...short(wrong), weak: true }), ['partial', 42], 'and when the last window is too weak to judge');
+  assert.deepEqual(judge(wrong, short(plain)), ['accept'], 'no hint of it before the cut: it is the next strum');
+  const act = Float64Array.from(wrong.act), thump = { ...wrong, act, seg: wrong.seg.map((y, i) => y + 0.3 * Math.sin((2 * Math.PI * 82.4 * i) / wrong.fs)) };
+  act[40 - SAL_MIDI_MIN] = act[42 - SAL_MIDI_MIN]! / 4;
+  assert.deepEqual([true, false].map((sure) => lowNote(thump, dm, sure)?.midi), [42, 40]);
+  assert.deepEqual(judge(thump, short(wrong)), ['accept'], 'the two rules read different notes');
+  const openE = longer(40);
+  assert.equal(lowNote(openE, dm, true)?.midi, 40);
+  assert.deepEqual(judge(openE, short(openE)), ['accept'], 'an open string may ring');
+});
+
+test('partials strong enough to refuse a strum also make it wait', () => {
+  const am = targetFromName('Am'), ev = weakLow(am.voicing!, 41, [[2, 0.12], [4, 0.4], [7, 0.4]]);
+  assert.equal(lowNote(ev, am, true)?.midi, 41);
+  assert.equal(lowNote(ev, am, false)?.midi, 41);
+});
+
 test('a low note found at the end is added to the ringing string already found', () => {
   class SaysOpenA extends StringVeto {
     override analyze(...a: Parameters<StringVeto['analyze']>) {

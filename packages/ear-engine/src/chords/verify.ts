@@ -19,10 +19,10 @@ import { SAL_MIDI_MIN, SAL_NOTES } from './salience.js';
 import { StrumListener, DEFAULT_LISTENER, type StrumEvidence, type StrumListenerOptions } from './listener.js';
 export { StrumListener, DEFAULT_LISTENER, type StrumEvidence, type StrumListenerOptions } from './listener.js';
 import type { ChordTarget } from './voicings.js';
-import { StringVeto, type SuspectString, type StringModel } from './strings.js';
+import { StringVeto, extraCandidates, type SuspectString, type StringModel } from './strings.js';
 import { STRING_MODEL } from './strings-model.js';
 import { VERIFY_MODELS, type VerifyModels } from './verify-model.js';
-import { lowNote, lowSuspect, ringsOpen } from './open-string.js';
+import { lowNote, lowSuspect, ringsOpen, type LowNote } from './open-string.js';
 import { thirdTieBreak, type ThirdTieBreakOptions, type DetunedNote } from './third.js';
 export { thirdTieBreak, parallelStep, DEFAULT_THIRD_TIE_BREAK, type ThirdTieBreakOptions, type DetunedNote } from './third.js';
 
@@ -333,6 +333,23 @@ class VoicingDecider {
     return left.every(adds) ? left : null;
   }
 
+  /**
+   * The longest window of this strum so far. The next strum can cut the last one shorter, too short to measure a low string.
+   * A window longer than the last one has run into the start of that next strum.
+   */
+  private longest: StrumEvidence | null = null;
+  /**
+   * The wrong low note of a strum heard to its end. When the last window is too short to be sure of one, a longer one before it may
+   * refuse the strum, never credit it. The last window must hint at the same note, or it could belong to the next strum.
+   * Both rules must also agree in the longer window: a thump under the note can lead them to different ones.
+   */
+  private lowAtEnd(ev: StrumEvidence, open: readonly SuspectString[] = []): LowNote | null {
+    const low = lowNote(ev, this.target, true, open), before = this.longest;
+    if (low || !before || before === ev) return low;
+    const known = [...open, ...extraCandidates(this.target).filter((s) => ringsOpen(before, this.target, s.midi))];
+    const heard = lowNote(before, this.target, true, known);
+    return heard && [before, ev].every((w) => lowNote(w, this.target, false, known)?.midi === heard.midi) ? heard : null;
+  }
   private deferred = false;
   /** The refusal a strum over a ringing open string gets if the longer window it waits for settles nothing. */
   private held: StrumVerdict | null = null;
@@ -370,7 +387,7 @@ class VoicingDecider {
         if (!vt.soft) this.waiting ??= { ...this.mk(ev, j, 'accept', confidence, 'ok'), ...(dt ? { detuned: dt } : {}) };
         return null;
       }
-      const low = last ? lowNote(ev, this.target, true, open) : null;
+      const low = last ? this.lowAtEnd(ev, open) : null;
       // The string model names an extra string by its open pitch; the note measured on it replaces that.
       if (low) vt.hard = [lowSuspect(low), ...vt.hard.filter((s) => s.string !== low.string)];
     }
@@ -392,6 +409,7 @@ class VoicingDecider {
       if (tb) { ev = tb.ev; this.detuned = tb.detuned.length ? tb.detuned : null; }
     }
     const d = { ...DEFAULT_VERIFY, ...Object.fromEntries(Object.entries(this.o).filter(([, v]) => v !== undefined)) } as typeof DEFAULT_VERIFY;
+    if (ev.windowSec >= (this.longest?.windowSec ?? 0)) this.longest = ev;
     const j = ev.weak ? null : judge(ev, this.target, this.o.models);
     this.last = { ev, j };
     if (j) {
@@ -429,7 +447,7 @@ class VoicingDecider {
     const l = this.last;
     const kept = this.held ?? this.waiting;
     if (kept && l) {
-      const low = lowNote(l.ev, this.target, true);
+      const low = this.lowAtEnd(l.ev);
       if (!low) return (this.result = { ...kept, time: l.ev.time, latencySec: l.ev.time - l.ev.onsetTime });
       const others = (kept.suspectStrings ?? []).filter((s) => s.string !== low.string);
       return (this.result = { ...this.mk(l.ev, l.j, 'partial', l.j?.pIdentity ?? 0, 'wrong-string'), suspectStrings: [lowSuspect(low), ...others] });
