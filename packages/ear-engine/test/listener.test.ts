@@ -68,10 +68,24 @@ test('listener: a strum over a ringing chord rises, and a DC offset does not hid
   assert.ok(Math.abs(offset - clean) < 0.05, `rise ${offset.toFixed(3)} against ${clean.toFixed(3)} without`);
 });
 
+test('listener: a thump over a ringing chord hardly rises in the middle, a strum does', () => {
+  const strum = mix(...[110, 164.8, 220, 277.2, 329.6].map((f) => struck(f, [-6, -12, -18], 2, SR, 1)));
+  const thump = Float32Array.from({ length: Math.round(0.15 * SR) }, (_, i) => Math.sin((2 * Math.PI * 95 * i) / SR) * Math.exp(-i / (0.03 * SR)));
+  const second = (x: Float32Array): StrumEvidence => {
+    const e = listen(mix(concat(lead(0.5), strum), concat(lead(1.5), x))).find((v) => !v.sustain && Math.abs(v.onsetTime - 1.5) < 0.07);
+    assert.ok(e, 'the second strike was not heard');
+    return e;
+  };
+  const thumped = second(thump), strummed = second(strum);
+  assert.ok(thumped.rise! > 2, `the thump rises ${thumped.rise!.toFixed(2)}`);
+  assert.ok(thumped.midRise! < 2, `${thumped.midRise!.toFixed(2)} in the middle`);
+  assert.ok(strummed.midRise! > 2, `the strum ${strummed.midRise!.toFixed(2)}`);
+});
+
 test('listener: only a strike has a rise', () => {
   const heard = listen(concat(lead(0.5), struck(220, [0, -6], 2.5, SR, 3)));
   assert.ok(heard.some((e) => e.sustain) && heard.some((e) => !e.sustain));
-  for (const e of heard) assert.equal(e.rise === undefined, !!e.sustain);
+  for (const e of heard) assert.deepEqual([e.rise === undefined, e.midRise === undefined], [!!e.sustain, !!e.sustain]);
 });
 
 test('listener: only the first look at a strum\'s ring is marked as following a strike', () => {
