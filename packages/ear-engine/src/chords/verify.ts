@@ -256,7 +256,7 @@ export interface StrumVerdict {
   contested?: boolean;
   /** Accepts only: voiced third strings the third tie-break measured out of tune (a "tune this string" hint). */
   detuned?: DetunedNote[];
-  /** Accepts only: open strings the shape leaves silent that rang and only add a note of the chord (D over the open A), measured to be open. */
+  /** Accepts only: strings the shape leaves silent that rang (the open A under D, or the low E), measured to be open. */
   ringing?: SuspectString[];
   /** 'strike': a detected strum; 'sustain': a chord sounding with no detected strike (see StrumListenerOptions.sustainSec). */
   source: 'strike' | 'sustain';
@@ -266,6 +266,9 @@ export interface StrumVerdict {
 
 /** As much of the strum was heard as the default listener's last checkpoint gives, whatever the checkpoints are (1 ms for rounding to samples). */
 const heardInFull = (ev: StrumEvidence): boolean => ev.time - ev.onsetTime > DEFAULT_LISTENER.checkpoints.at(-1)! - 0.001;
+
+/** The most of a strum that may be noise (`noiseShare`) for an open string outside the chord to be let ring. One player's real strums had 0.21 to 0.32, a chord cut off dead 0.86. */
+const RINGING_NOISE = 0.5;
 
 /** Per-strum decision for ONE voicing over successive checkpoints; stops at the first confident one. */
 class VoicingDecider {
@@ -319,9 +322,12 @@ class VoicingDecider {
     return hard.filter((s) => s.kind === 'extra' || wrong.has(s.midi));
   }
 
-  /** The suspects, when all that is wrong is strings the shape leaves silent whose open pitch is a note of the chord; null otherwise. */
+  /**
+   * The suspects, when all that is wrong is strings the shape leaves silent; null otherwise. An open string outside the chord, such as the
+   * low E under D, also needs a strum that is mostly notes: a chord cut off dead is an attack too, and its thud reads as a low string.
+   */
   private onlyRinging(ev: StrumEvidence, hard: SuspectString[]): SuspectString[] | null {
-    const adds = (s: SuspectString): boolean => s.kind === 'extra' && this.target.pcs.includes(s.midi % 12);
+    const adds = (s: SuspectString): boolean => s.kind === 'extra' && (this.target.pcs.includes(s.midi % 12) || ev.noiseShare <= RINGING_NOISE);
     if (!hard.some(adds)) return null;
     const left = this.withoutOvertones(ev, hard);
     return left.every(adds) ? left : null;
@@ -344,6 +350,7 @@ class VoicingDecider {
     const last = ev.cut || heardInFull(ev);
     // Struck strums only: a sustain has no onset, so its window can still hold the chord before.
     const ringing = vt && !ev.sustain ? this.onlyRinging(ev, vt.hard) : null;
+    let open: SuspectString[] = [];
     if (vt && ringing) {
       // The longest window places the string's pitch best.
       if (!last) {
@@ -351,7 +358,10 @@ class VoicingDecider {
         if (ev.checkpoint >= 1) this.held = { ...this.mk(ev, j, 'partial', j.pIdentity, 'wrong-string'), suspectStrings: ringing };
         return null;
       }
-      if (ringing.every((s) => ringsOpen(ev, this.target, s.midi))) vt.hard = [];
+      if (ringing.every((s) => ringsOpen(ev, this.target, s.midi))) {
+        vt.hard = [];
+        open = ringing;
+      }
     }
     if (vt) {
       if (!last && !vt.hard.length && lowNote(ev, this.target, false)) {
@@ -360,7 +370,7 @@ class VoicingDecider {
         if (!vt.soft) this.waiting ??= { ...this.mk(ev, j, 'accept', confidence, 'ok'), ...(dt ? { detuned: dt } : {}) };
         return null;
       }
-      const low = last ? lowNote(ev, this.target, true) : null;
+      const low = last ? lowNote(ev, this.target, true, open) : null;
       // The string model names an extra string by its open pitch; the note measured on it replaces that.
       if (low) vt.hard = [lowSuspect(low), ...vt.hard.filter((s) => s.string !== low.string)];
     }
