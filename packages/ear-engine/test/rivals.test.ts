@@ -64,25 +64,26 @@ test('rivals: these six takes of a real Fmaj7 are not accepted as Am', () => {
   for (const seed of [11, 12, 13, 14, 15, 16]) assert.notEqual(decide('Am', [any('Am'), any('Fmaj7')], heard(FMAJ7, seed)), 'accept', `seed ${seed}`);
 });
 
-test('rivals: E7 is ruled out under D when its G# is only the low E ringing on', () => {
-  for (const seed of [11, 12, 13]) for (const ev of long(heard(D_OVER_E, seed))) assert.equal(thirdIsOvertone(ev, any('D'), any('E7')), true, `D ${seed} ${ev.windowSec}`);
+const shape = (n: string, capo = 0) => targetFromName(n, { capo });
+const overtone = (grip: readonly number[], seed: number, target: string, rival: string, capo = 0) =>
+  long(heard(grip.map((f) => (f < 0 ? f : f + capo)), seed)).map((ev) => thirdIsOvertone(ev, shape(target, capo), targetFromName(rival, { capo, anyVoicing: true })));
+
+test('rivals: E7 is ruled out under D when its G# is only the low E ringing on, with a capo too', () => {
+  for (const seed of [11, 12, 13]) for (const capo of [0, 3]) assert.ok(overtone(D_OVER_E, seed, 'D', 'E7', capo).every(Boolean), `seed ${seed} capo ${capo}`);
 });
 
-test('rivals: E7 stays when its G# is played', () => {
-  for (const seed of [11, 12, 13]) for (const ev of long(heard(E7, seed))) assert.equal(thirdIsOvertone(ev, any('D'), any('E7')), false, `E7 ${seed} ${ev.windowSec}`);
+test('rivals: E7 stays when its G# is played, with a capo too', () => {
+  for (const seed of [11, 12, 13]) for (const capo of [0, 3]) assert.ok(!overtone(E7, seed, 'D', 'E7', capo).some(Boolean), `seed ${seed} capo ${capo}`);
 });
 
-test('rivals: a rival rooted on a note of the target, or without a major third, is not judged by its third', () => {
-  assert.equal(thirdIsOvertone(long(heard(AM, 11)).at(-1)!, any('Am'), any('E7')), false);
-  assert.equal(thirdIsOvertone(long(heard(D_OVER_E, 11)).at(-1)!, any('D'), any('Em')), false);
+test('rivals: only a string the shape leaves out can raise a rival', () => {
+  assert.ok(!overtone(D_OVER_E, 11, 'D', 'B7').some(Boolean), 'B is no open string below D');
+  assert.ok(!overtone(AM, 11, 'Am', 'E7').some(Boolean), 'E is a note of Am');
+  assert.ok(!overtone(D_OVER_E, 11, 'D', 'Em').some(Boolean), 'Em has no major third');
 });
 
-// The G# of an E can be an overtone too, so an Em must not get rid of the rivals of E.
 test('rivals: nothing is ruled out while the target has no third of its own sounding', () => {
-  for (const seed of [11, 12, 13]) {
-    for (const ev of long(heard([0, 2, 2, 0, 0, 0], seed))) assert.equal(thirdIsOvertone(ev, any('E'), any('A7')), false, `Em ${seed} ${ev.windowSec}`);
-    for (const ev of long(heard([0, 2, 2, 1, 0, 0], seed))) assert.equal(thirdIsOvertone(ev, any('E'), any('A7')), true, `E ${seed} ${ev.windowSec}`);
-  }
+  for (const seed of [11, 12, 13]) assert.ok(!overtone([0, -1, 0, 2, 3, -1], seed, 'D', 'E7').some(Boolean), `D without its F# ${seed}`);
 });
 
 // In these takes E7 outscored D before its overtone was ruled out.
