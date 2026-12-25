@@ -97,7 +97,7 @@ function oneSeries(own: readonly OwnPartial[], count: number, low: number, high:
  * A wrong note sounding on a string the shape leaves silent: the A# that makes Dm a Bbmaj7, the F that makes Am an Fmaj7. The chord's
  * own notes are all there, so the whole-strum check passes. `sure` false: a sign of one, worth waiting for a longer window. `sure` true: its
  * pitch and its own overtones are both measured, or, where the fundamental is weak, enough partials that agree on one pitch. A note
- * already ringing before the strum, and not played again, is never sure.
+ * already ringing before the strum and not played again, steady mains buzz, and a faint open low E are never sure.
  */
 export function lowNote(ev: Pick<StrumEvidence, 'seg' | 'before' | 'fs' | 'tuneCents' | 'act'>, target: ChordTarget, sure: boolean): LowNote | null {
   if (!ev.seg || !ev.fs || !target.voicing?.length) return null;
