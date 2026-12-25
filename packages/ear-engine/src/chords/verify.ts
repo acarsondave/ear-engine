@@ -22,7 +22,7 @@ import type { ChordTarget } from './voicings.js';
 import { StringVeto, type SuspectString, type StringModel } from './strings.js';
 import { STRING_MODEL } from './strings-model.js';
 import { VERIFY_MODELS, type VerifyModels } from './verify-model.js';
-import { lowNote, lowSuspect, ringsOpen } from './open-string.js';
+import { lowNote, lowSuspect, ringsOpen, type LowNote } from './open-string.js';
 import { thirdTieBreak, type ThirdTieBreakOptions, type DetunedNote } from './third.js';
 export { thirdTieBreak, parallelStep, DEFAULT_THIRD_TIE_BREAK, type ThirdTieBreakOptions, type DetunedNote } from './third.js';
 
@@ -329,6 +329,16 @@ class VoicingDecider {
 
   /** The longest window of this strum so far. The next strum can cut the last one shorter than the one before, too short to measure a low string. */
   private longest: StrumEvidence | null = null;
+  /**
+   * The wrong low note of a strum heard to its end. When the last window has none, a longer one before it may refuse the strum
+   * (never credit it), if both rules read the same note there: a thumped string's pitch can settle on neither.
+   */
+  private lowAtEnd(ev: StrumEvidence): LowNote | null {
+    const low = lowNote(ev, this.target, true), before = this.longest;
+    if (low || !before || before === ev) return low;
+    const heard = lowNote(before, this.target, true);
+    return heard && lowNote(before, this.target, false)?.midi === heard.midi ? heard : null;
+  }
   private deferred = false;
   /** The refusal a strum over a ringing open string gets if the longer window it waits for settles nothing. */
   private held: StrumVerdict | null = null;
@@ -353,7 +363,7 @@ class VoicingDecider {
         if (ev.checkpoint >= 1) this.held = { ...this.mk(ev, j, 'partial', j.pIdentity, 'wrong-string'), suspectStrings: ringing };
         return null;
       }
-      if (ringing.every((s) => ringsOpen(this.longest ?? ev, this.target, s.midi))) vt.hard = [];
+      if (ringing.every((s) => ringsOpen(ev, this.target, s.midi))) vt.hard = [];
     }
     if (vt) {
       if (!last && !vt.hard.length && lowNote(ev, this.target, false)) {
@@ -362,7 +372,7 @@ class VoicingDecider {
         if (!vt.soft) this.waiting ??= { ...this.mk(ev, j, 'accept', confidence, 'ok'), ...(dt ? { detuned: dt } : {}) };
         return null;
       }
-      const low = last ? lowNote(this.longest ?? ev, this.target, true) : null;
+      const low = last ? this.lowAtEnd(ev) : null;
       // The string model names an extra string by its open pitch; the note measured on it replaces that.
       if (low) vt.hard = [lowSuspect(low), ...vt.hard.filter((s) => s.string !== low.string)];
     }
@@ -422,7 +432,7 @@ class VoicingDecider {
     const l = this.last;
     const kept = this.held ?? this.waiting;
     if (kept && l) {
-      const low = lowNote(this.longest ?? l.ev, this.target, true);
+      const low = this.lowAtEnd(l.ev);
       if (!low) return (this.result = { ...kept, time: l.ev.time, latencySec: l.ev.time - l.ev.onsetTime });
       const others = (kept.suspectStrings ?? []).filter((s) => s.string !== low.string);
       return (this.result = { ...this.mk(l.ev, l.j, 'partial', l.j?.pIdentity ?? 0, 'wrong-string'), suspectStrings: [lowSuspect(low), ...others] });

@@ -392,7 +392,13 @@ test('a low note measured in a longer window is not forgotten when the next stru
   };
   const v = judge(0.13, 0.13);
   assert.deepEqual([v.verdict, v.suspectStrings?.map((x) => x.altMidi)], ['partial', [42]]);
-  assert.equal(judge(1, 0.3).verdict, 'accept', 'a longer window without the note has the last word');
+  assert.equal(judge(1, 0.3).verdict, 'accept');
+  // A thump smears the pitch: here the looser check stops at a lower note, so the earlier window can't refuse the strum.
+  const thump = heard.seg.map((y, i) => y + 0.3 * Math.sin((2 * Math.PI * 82.4 * i) / plain.fs!)), act = Float64Array.from(heard.act);
+  act[40 - SAL_MIDI_MIN] = act[42 - SAL_MIDI_MIN]! / 4;
+  Object.assign(heard, { seg: thump, act });
+  assert.deepEqual([lowNote(heard, dm, true)?.midi, lowNote(heard, dm, false)?.midi], [42, 40]);
+  assert.equal(judge(0.13, 0.13).verdict, 'accept');
 });
 
 test('partials strong enough to refuse a strum also make it wait', () => {
