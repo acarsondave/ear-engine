@@ -45,16 +45,19 @@ const PARTIALS = [0, 12, 19, 24, 28, 31, 34, 36];
 const SERIES = 9, SHAPE_PARTIALS = 10;
 /** A partial counts as clear when it is this many spectrum lines (1 / window length), and this share of its frequency, from the shape's. */
 const CLEAR_LINES = 2.2, CLEAR_SHARE = 0.03;
-/** Partials of one string are all off pitch by the same amount: within this many cents of each other. Chance peaks are not. */
+/** Partials of one string are all off pitch by the same amount: within this many cents of one of them. Chance peaks are not. */
 const SERIES_CENTS = 12;
 /** To refuse: this many partials at SERIES_LOW, two of them at SERIES_HIGH, as fractions of the strongest peak. To wait: two at SERIES_WAIT.
  * Either way one of them is among the first SERIES_FIRST: a string that shows only high partials is other notes lining up. */
 const SERIES_COUNT = 3, SERIES_LOW = 0.05, SERIES_HIGH = 0.1, SERIES_FIRST = 3, SERIES_WAIT = 0.08;
 
-/** A low note whose own partials fell below this share of their level just before the strike was left ringing by the last chord, not played now. */
-const RANG_ON = 0.5;
-/** Mains buzz: overtones on exact multiples of the mains, within MAINS_HZ, at least MAINS_STEADY as loud before the strike as during it. */
-const MAINS = [50, 60], MAINS_HZ = 1, MAINS_STEADY = 0.7;
+/** A low note was left ringing by the last chord, not played now, when its own partials together fell below this share of their level just
+ * before the strike and none of them grew. The last chord's other strings share some of those partials, so the total can fall even when the note
+ * is played again; a partial that grew shows it was. Partials under RANG_PEAK of the loudest peak are too faint to say. */
+const RANG_ON = 0.5, RANG_PEAK = 0.03;
+/** Mains buzz: overtones on exact multiples of the mains, within MAINS_HZ, at least MAINS_STEADY as loud before the strike as during it,
+ * and more than MAINS_CENTS from where the note itself would be: on some detunings a real low note falls on those multiples too. */
+const MAINS = [50, 60], MAINS_HZ = 1, MAINS_STEADY = 0.7, MAINS_CENTS = 15;
 const onMains = (f: number): boolean => MAINS.some((h) => Math.abs(f - h * Math.round(f / h)) <= MAINS_HZ);
 
 const clearOf = (f: number, sec: number): number => Math.max(CLEAR_LINES / sec, CLEAR_SHARE * f);
@@ -101,7 +104,7 @@ export function lowNote(ev: Pick<StrumEvidence, 'seg' | 'before' | 'fs' | 'tuneC
   const fs = ev.fs, tune = ev.tuneCents ?? 0, sec = ev.seg.length / fs, low = Math.min(...target.voicing);
   const opens = STANDARD_TUNING.map((m) => m + (target.capo ?? 0)), silent = extraCandidates(target);
   const act = (m: number): number => ev.act[m - SAL_MIDI_MIN] ?? 0, ref = Math.max(...target.voicing.map(act));
-  const mag = Float64Array.from(spectrum(ev.seg, fs)), loudest = peakIn(mag, fs, 70, 1200); // a copy: the buffer is shared, and notPlayed reads a second window
+  const mag = spectrum(ev.seg, fs), loudest = peakIn(mag, fs, 70, 1200);
   if (!loudest || ref <= 0) return null;
   const shared = new Set(target.voicing.flatMap((v) => PARTIALS.map((p) => v + p)));
   const lines = (v: number): number[] => Array.from({ length: SHAPE_PARTIALS }, (_, i) => (i + 1) * hz(v, tune));
@@ -129,16 +132,17 @@ export function lowNote(ev: Pick<StrumEvidence, 'seg' | 'before' | 'fs' | 'tuneC
   const notPlayed = (m: number): boolean => {
     if (!ev.before) return false;
     const was = spectrum(ev.before, fs);
-    let now = 0, then = 0, buzz = 0;
+    let now = 0, then = 0, buzz = 0, grew = false;
     for (let k = 1; k <= SERIES; k++) {
       const f = k * hz(m, tune);
       if (shape.some((line) => Math.abs(line - f) < clearOf(f, sec))) continue;
-      const p = peakIn(mag, fs, f * 0.98, f * 1.03), q = peakIn(was, fs, f * 0.98, f * 1.03);
+      const lo = hz(m - 0.45, tune) * k, hi = hz(m + 0.45, tune) * k, p = peakIn(mag, fs, lo, hi), q = peakIn(was, fs, lo, hi);
       now += p?.a ?? 0;
       then += q?.a ?? 0;
-      if (p && q && onMains(p.f) && onMains(q.f) && q.a >= MAINS_STEADY * p.a) buzz += p.a;
+      if (p && p.a >= RANG_PEAK * loudest.a && p.a > (q?.a ?? 0)) grew = true;
+      if (p && q && onMains(p.f) && onMains(q.f) && q.a >= MAINS_STEADY * p.a && Math.abs(1200 * Math.log2(p.f / f)) > MAINS_CENTS) buzz += p.a;
     }
-    return now < RANG_ON * then || buzz > now / 2;
+    return (now < RANG_ON * then && !grew) || buzz > now / 2;
   };
   for (let m = opens[0]!; m < low; m++) {
     let string = 0;

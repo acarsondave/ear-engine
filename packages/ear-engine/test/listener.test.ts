@@ -73,3 +73,21 @@ test('listener: a DC offset is not a jump at the very start', () => {
   assert.ok(strike, 'the strum was not heard');
   assert.ok(strike.rise! > 2, `rise ${strike.rise}`);
 });
+
+test('listener: `before` is the sound just before the strike, and stops short of it', () => {
+  const es = listen(concat(lead(0.6), struck(330, [-12], 0.8, SR, 0.5), struck(440, [-12], 1, SR, 0.5))).filter((e) => !e.sustain && e.onsetTime > 1);
+  assert.ok(es.length > 0);
+  for (const e of es) {
+    const was = { ...e, seg: e.before! };
+    assert.equal(e.before?.length, e.seg!.length);
+    assert.ok(level(was, 330) > level(was, 440) + 30, 'the old string, and none of the new one');
+    assert.ok(level(e, 440) > level(e, 330));
+  }
+});
+
+test('listener: no `before` on a held note, or on a strike too soon after the start', () => {
+  const held = listen(concat(lead(0.6), struck(330, [-12], 4, SR, 4))).filter((e) => e.sustain);
+  assert.ok(held.length > 0 && held.every((e) => !e.before));
+  const early = listen(concat(lead(0.2), struck(330, [-12], 1, SR, 0.5))).filter((e) => !e.sustain);
+  assert.deepEqual(early.map((e) => !!e.before), [true, false, false], 'only the shortest window fits before the strike');
+});

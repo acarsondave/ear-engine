@@ -26,7 +26,7 @@ export interface StrumEvidence {
   tuneCents?: number;
   /** The analysed window itself (decimated audio at `fs`), so a judge can measure a pitch more finely (verify.ts third tie-break). Absent on `weak` evidence. */
   seg?: Float32Array;
-  /** As much audio again, ending just before the strike: what was already ringing. Absent on `sustain` and `weak` evidence, and too soon after the start. */
+  /** As much audio again, ending just before the strike: what was already ringing. Absent on `sustain` evidence, when the window is too short to judge, and too soon after the start. */
   before?: Float32Array;
   /** Sample rate of `seg` and `before` (the listener's internal rate). */
   fs?: number;

@@ -6,7 +6,7 @@ import { SAL_MIDI_MIN } from '../src/chords/salience.js';
 import { chunks, concat, mix, noise, pluck } from './synth.js';
 
 const SR = 44100;
-const hz = (m: number): number => 440 * 2 ** ((m - 69) / 12);
+const hz = (m: number, tune = 0): number => 440 * 2 ** ((m - 69 + tune / 100) / 12);
 function soften(x: Float32Array): Float32Array {
   const y = new Float32Array(x.length);
   let s = 0;
@@ -278,6 +278,7 @@ test('lowNote names a low note with no fundamental when its partials agree on on
   assert.deepEqual(lowNote(weakLow(shape, 41, partials), am, true), { string: 0, open: 40, midi: 41 });
   assert.deepEqual(lowNote(weakLow(shape, 41, partials, () => 20), am, true), { string: 0, open: 40, midi: 41 }, 'fretted 20 cents sharp');
   assert.equal(lowNote(weakLow(shape, 41, partials, (k) => [0, 0, -36, 0, 36, -18, 18, 38][k]!), am, true), null, 'peaks that disagree are not one string');
+  assert.equal(lowNote(weakLow(shape, 41, [[2, 0.5], [4, 0.4], [7, 0.4]], (k) => (k === 2 ? -20 : k === 4 ? 0 : 20)), am, true), null, 'nor are peaks 20 cents apart');
 });
 
 test('lowNote does not name a note whose partials all belong to a chord note', () => {
@@ -306,6 +307,12 @@ test('a low note left ringing by the last chord is not refused, one played again
   assert.equal(lowNote(after(4), d, false)?.midi, 43, 'still a reason to wait');
 });
 
+test('a wrong low note played again under a new chord is refused, though the last chord shared its overtones', () => {
+  const d = targetFromName('D'), again = weakLow(d.voicing!, 43, [[1, 0.15], [2, 0.5], [4, 0.25], [5, 0.2], [7, 0.14], [8, 0.12]]);
+  const g = lowEvidence(voicingFromFrets(GUITAR_SHAPES.G!), null);
+  assert.equal(lowNote({ ...again, before: g.seg.map((y) => y * 0.8) }, d, true)?.midi, 43);
+});
+
 test('steady mains buzz is not a wrong low G', () => {
   const d = targetFromName('D'), ev = lowEvidence(d.voicing!, null), n = ev.seg.length;
   const tone = (f0: number, i: number) => [2, 3, 4, 5, 6, 8].reduce((a, k) => a + 0.4 * Math.sin((2 * Math.PI * f0 * k * i) / ev.fs), 0);
@@ -318,12 +325,28 @@ test('steady mains buzz is not a wrong low G', () => {
   assert.equal(lowNote(add(hz(43) / 2), d, true)?.midi, 43, 'a real low G, played twice');
 });
 
+test('a wrong note on a sharp guitar is not taken for buzz when it lands on the mains multiples', () => {
+  const d = targetFromName('D'), tune = 35, ev = lowEvidence(d.voicing!, null);
+  const seg = ev.seg.map((_, i) => [...d.voicing!, 43].reduce((y, m) => y + [1, 2, 3, 4, 5, 6, 7, 8].reduce((a, k) => a + Math.sin((2 * Math.PI * hz(m, tune) * k * i) / ev.fs) / k, 0), 0));
+  ev.act[43 - SAL_MIDI_MIN] = 0.5;
+  assert.equal(lowNote({ ...ev, seg, tuneCents: tune, before: seg.map((y) => y * 0.9) }, d, true)?.midi, 43);
+});
+
+test('60 Hz buzz is not a wrong B on a flat guitar', () => {
+  const d = targetFromName('D'), ev = { ...lowEvidence(d.voicing!, null), tuneCents: -15 }, n = ev.seg.length;
+  const tone = (i: number) => [2, 4, 8].reduce((a, k) => a + 0.4 * Math.sin((2 * Math.PI * 60 * k * i) / ev.fs), 0);
+  ev.act[47 - SAL_MIDI_MIN] = 0.5;
+  const buzz = { ...ev, seg: ev.seg.map((y, i) => y + tone(i)) };
+  assert.equal(lowNote(buzz, d, true)?.midi, 47, 'it reads as a B');
+  assert.equal(lowNote({ ...buzz, before: Float32Array.from({ length: n }, (_, i) => tone(i)) }, d, true), null);
+});
+
 test('lowNote follows a guitar that is tuned off', () => {
-  const am = targetFromName('Am'), tune = -35, off = (cents: number) => 2 ** (cents / 1200), fs = 11025;
-  const ev = lowEvidence(am.voicing!, null), seg = ev.seg.map((_, i) => [...am.voicing!, 41].reduce((y, m) => y + [1, 2, 3, 4, 5, 6].reduce((a, k) => a + Math.sin((2 * Math.PI * hz(m) * off(tune) * k * i) / fs) / k, 0), 0));
+  const am = targetFromName('Am'), tune = -45, ev = lowEvidence(am.voicing!, null);
+  const seg = ev.seg.map((_, i) => [...am.voicing!, 41].reduce((y, m) => y + [1, 2, 3, 4, 5, 6].reduce((a, k) => a + Math.sin((2 * Math.PI * hz(m, tune) * k * i) / ev.fs) / k, 0), 0));
   ev.act[41 - SAL_MIDI_MIN] = 0.5;
   assert.equal(lowNote({ ...ev, seg, tuneCents: tune }, am, true)?.midi, 41);
-  assert.equal(lowNote({ ...ev, seg: ev.seg, tuneCents: 0 }, am, true), null, 'no wrong note, none named');
+  assert.equal(lowNote({ ...ev, seg, tuneCents: 0 }, am, true), null, 'the same sound against standard pitch is no F');
 });
 
 test('a hum under the chord is a reason to wait, never to refuse', () => {
