@@ -22,7 +22,7 @@ import type { ChordTarget } from './voicings.js';
 import { StringVeto, type SuspectString, type StringModel } from './strings.js';
 import { STRING_MODEL } from './strings-model.js';
 import { VERIFY_MODELS, type VerifyModels } from './verify-model.js';
-import { ringsOpen } from './open-string.js';
+import { lowNote, lowSuspect, ringsOpen } from './open-string.js';
 import { thirdTieBreak, type ThirdTieBreakOptions, type DetunedNote } from './third.js';
 export { thirdTieBreak, parallelStep, DEFAULT_THIRD_TIE_BREAK, type ThirdTieBreakOptions, type DetunedNote } from './third.js';
 
@@ -313,7 +313,7 @@ class VoicingDecider {
     const extras = hard.filter((s) => s.kind === 'extra'), v = this.veto, spec = ev.spec, winLen = ev.specL;
     if (!v || !spec || !winLen || !extras.length || extras.length === hard.length) return hard;
     const cfg = this.o.stringVeto || {}, wAt = cfg.wrongAt ?? DEFAULT_VERIFY.vetoWrongAt, mAt = cfg.movedAt ?? DEFAULT_VERIFY.vetoMovedAt;
-    const t = this.target, all: ChordTarget = { ...t, voicing: [...t.voicing!, ...extras.map((s) => s.midi)], strings: undefined };
+    const t = this.target, all: ChordTarget = { ...t, voicing: [...t.voicing!, ...extras.map((s) => s.altMidi ?? s.midi)], strings: undefined };
     const wrong = new Set((v.analyze(spec, winLen, all)?.strings ?? []).filter((s) => s.wrong >= wAt).map((s) => s.midi));
     if (mAt <= 1) for (const m of v.moved(spec, winLen, all)) if (m.moved >= mAt) wrong.add(m.midi);
     return hard.filter((s) => s.kind === 'extra' || wrong.has(s.midi));
@@ -330,6 +330,8 @@ class VoicingDecider {
   private deferred = false;
   /** The refusal a strum over a ringing open string gets if the longer window it waits for settles nothing. */
   private held: StrumVerdict | null = null;
+  /** The credit a strum gets if the longer window its low string waits for settles nothing. */
+  private waiting: StrumVerdict | null = null;
   /** Third strings the tie-break re-labelled for the evidence being judged (see VerifyOptions.thirdTieBreak). */
   private detuned: DetunedNote[] | null = null;
   /** Accept, unless the string veto objects. Suspicious evidence waits for a longer window, until the strum was heard in full or was cut short: then a little doubt passes. A hard suspect never does: it turns the accept into 'partial' there, or from the second checkpoint on. A strum cut short in its first 0.12 s (the default first checkpoint) is never credited: that little sound can't show whether every string is right. */
@@ -350,6 +352,17 @@ class VoicingDecider {
         return null;
       }
       if (ringing.every((s) => ringsOpen(ev, this.target, s.midi))) vt.hard = [];
+    }
+    if (vt) {
+      if (!last && !vt.hard.length && lowNote(ev, this.target, false)) {
+        this.deferred = true;
+        // Only the low note held this one back: it counts if no longer window finds that note or refuses the strum.
+        if (!vt.soft) this.waiting ??= { ...this.mk(ev, j, 'accept', confidence, 'ok'), ...(dt ? { detuned: dt } : {}) };
+        return null;
+      }
+      const low = last ? lowNote(ev, this.target, true) : null;
+      // The string model names an extra string by its open pitch; the note measured on it replaces that.
+      if (low) vt.hard = [lowSuspect(low), ...vt.hard.filter((s) => s.string !== low.string)];
     }
     if (vt && vt.hard.length && (ev.checkpoint >= 1 || last)) { const r = this.mk(ev, j, 'partial', j.pIdentity, 'wrong-string'); r.suspectStrings = this.withoutOvertones(ev, vt.hard); return (this.result = r); }
     if (vt && (vt.hard.length || vt.soft) && !last) { this.deferred = true; return null; }
@@ -400,11 +413,17 @@ class VoicingDecider {
     return null;
   }
 
-  /** No more evidence is coming for this strum: settle on the refusal held back, else "unclear". */
+  /** No more evidence is coming for this strum: settle on the verdict held back, else "unclear". */
   finish(): StrumVerdict {
     if (this.result) return this.result;
     const l = this.last;
-    if (this.held && l) return (this.result = { ...this.held, time: l.ev.time, latencySec: l.ev.time - l.ev.onsetTime });
+    const kept = this.held ?? this.waiting;
+    if (kept && l) {
+      const low = lowNote(l.ev, this.target, true);
+      if (!low) return (this.result = { ...kept, time: l.ev.time, latencySec: l.ev.time - l.ev.onsetTime });
+      const others = (kept.suspectStrings ?? []).filter((s) => s.string !== low.string);
+      return (this.result = { ...this.mk(l.ev, l.j, 'partial', l.j?.pIdentity ?? 0, 'wrong-string'), suspectStrings: [lowSuspect(low), ...others] });
+    }
     if (!l) throw new Error('finish() before any evidence');
     const reason = l.j === null ? (l.ev.snrDb < DEFAULT_LISTENER.minSnrDb && l.ev.windowSec >= DEFAULT_LISTENER.minWindowSec ? 'too-quiet' : 'too-short') : 'ambiguous';
     return (this.result = this.mk(l.ev, l.j, 'unclear', 0, reason));
@@ -413,7 +432,7 @@ class VoicingDecider {
 
 /**
  * Per-strum decision. A target with `alternatives` (other accepted grips) is judged once per grip: the strum is accepted as soon as any
- * grip accepts it. Otherwise the verdict waits until every grip has decided, then: any 'partial' (the most identity-confident one, so
+ * grip accepts it. Otherwise the verdict waits until every grip has decided, then: an 'accept' one had held back, else any 'partial' (the most identity-confident one, so
  * the hint names the strings of the grip the player is closest to), else 'reject' only if every grip rejects, else 'unclear'.
  */
 export class StrumDecider {
@@ -442,6 +461,8 @@ export class StrumDecider {
   }
   private pick(): StrumVerdict {
     const all = this.variants.map((d) => d.decided!);
+    const acc = all.find((r) => r.verdict === 'accept');
+    if (acc) return acc;
     const partials = all.filter((r) => r.verdict === 'partial').sort((a, b) => b.confidence - a.confidence);
     if (partials.length) return partials[0]!;
     if (all.every((r) => r.verdict === 'reject')) return all.sort((a, b) => b.confidence - a.confidence)[0]!;

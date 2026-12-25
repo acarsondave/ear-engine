@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_SALIENCE, noteAtom, ChordVerifier, GUITAR_SHAPES, StrumDecider, StrumListener, StringVeto, STRING_MODEL, targetFromName, voicingFromFrets, extraCandidates, gradeStrum, type SuspectString, type VerifyEvent } from '../src/index.js';
-import { ringsOpen } from '../src/chords/open-string.js';
+import { lowNote, ringsOpen } from '../src/chords/open-string.js';
+import { SAL_MIDI_MIN } from '../src/chords/salience.js';
 import { chunks, concat, mix, noise, pluck } from './synth.js';
 
 const SR = 44100;
@@ -240,4 +241,116 @@ test('ringsOpen measures the string: the open pitch passes, a fret up or silence
   for (const [m, open] of [[40, true], [41, false]] as const) assert.equal(ringsOpen({ seg: seg([m, ...am.voicing!]), fs, tuneCents: 0 }, am, 40), open, `midi ${m} under Am`);
   assert.equal(opens([45, ...shape].map((m) => m + 0.45), 45), true, 'a guitar 45 cents sharp');
   assert.equal(ringsOpen({ seg: seg([45, ...shape]).subarray(0, 900), fs, tuneCents: 0 }, d, 45), false, 'too short to place the pitch');
+});
+
+/** Evidence with these notes in it, each with its own overtones unless it is only a hum. */
+function lowEvidence(shape: number[], extra: { midi: number; hum?: boolean; act?: number } | null) {
+  const fs = 11025, tone = (m: number, i: number, partials: number) => Array.from({ length: partials }, (_, k) => Math.sin((2 * Math.PI * hz(m) * (k + 1) * i) / fs) / (k + 1)).reduce((a, b) => a + b, 0);
+  const seg = Float32Array.from({ length: 4096 }, (_, i) => shape.reduce((y, m) => y + tone(m, i, 6), 0) + (extra ? tone(extra.midi, i, extra.hum ? 1 : 6) : 0));
+  const act = new Float64Array(60);
+  for (const m of shape) act[m - SAL_MIDI_MIN] = 1;
+  if (extra) act[extra.midi - SAL_MIDI_MIN] = extra.act ?? 0.5;
+  return { seg, fs, tuneCents: 0, act };
+}
+
+test('lowNote measures a wrong note below the shape, on the string it is fretted on', () => {
+  const dm = targetFromName('Dm'), shape = dm.voicing!;
+  assert.deepEqual(lowNote(lowEvidence(shape, { midi: 46 }), dm, true), { string: 1, open: 45, midi: 46 });
+  assert.deepEqual(lowNote(lowEvidence(shape, { midi: 40 }), dm, true), { string: 0, open: 40, midi: 40 });
+  assert.equal(lowNote(lowEvidence(shape, null), dm, false), null, 'nothing under the shape');
+  assert.equal(lowNote(lowEvidence(shape, { midi: 45 }), dm, false), null, 'the open A belongs to Dm');
+  assert.equal(lowNote(lowEvidence(shape, { midi: 46, act: 0.01 }), dm, false), null, 'the fit does not hear it');
+  const g = targetFromName('G');
+  assert.equal(lowNote(lowEvidence(g.voicing!, { midi: 40 }), g, true), null, 'G frets the low E, so its own check names it');
+  const capo = targetFromName('Dm', { capo: 3 });
+  assert.deepEqual(lowNote(lowEvidence(capo.voicing!, { midi: 49 }), capo, true), { string: 1, open: 48, midi: 49 });
+});
+
+test('a hum under the chord is a reason to wait, never to refuse', () => {
+  const dm = targetFromName('Dm'), hum = lowEvidence(dm.voicing!, { midi: 46, hum: true });
+  assert.equal(lowNote(hum, dm, false)?.midi, 46);
+  assert.equal(lowNote(hum, dm, true), null);
+});
+
+/** The windows of one clean strum, and a copy of any of them with a low note mixed into its evidence. */
+function strumWindows(target: ReturnType<typeof targetFromName>) {
+  const l = new StrumListener({ sampleRate: SR });
+  const evs = chunks(concat(lead(0.4), strumNotes(target.voicing!)), 1024).flatMap((c) => l.push(c)).filter((e) => !e.sustain);
+  const withLow = (ev: (typeof evs)[number], midi: number, hum = false) => {
+    const { seg, fs, tuneCents } = lowEvidence(target.voicing!, { midi, hum }), act = ev.act.slice();
+    act[midi - SAL_MIDI_MIN] = Math.max(...act);
+    return { ...ev, seg, fs, tuneCents, act };
+  };
+  const first = evs.findIndex((e) => new StrumDecider(target, {}, new StringVeto(l.fsInt, STRING_MODEL)).add(e)?.verdict === 'accept');
+  assert.ok(first >= 0 && first < evs.length - 1, 'the plain strum counts before its last window');
+  return { evs, first, withLow, fsInt: l.fsInt };
+}
+
+test('a right strum held back by a hum still counts, whether or not a longer window comes', () => {
+  const dm = targetFromName('Dm'), { evs, first, withLow, fsInt } = strumWindows(dm), hum = withLow(evs[first]!, 46, true);
+  const start = () => { const d = new StrumDecider(dm, {}, new StringVeto(fsInt, STRING_MODEL)); assert.equal(d.add(hum), null, 'it waits'); return d; };
+  assert.equal(start().finish().verdict, 'accept');
+  const goesOn = start();
+  assert.equal(evs.slice(first + 1).map((e) => goesOn.add(e)).find(Boolean)?.verdict, 'accept');
+  const measured = start();
+  assert.equal(measured.add({ ...withLow(evs[first]!, 46), weak: true }), null, 'a window too weak to judge');
+  const v = measured.finish();
+  assert.deepEqual([v.verdict, v.suspectStrings?.map((x) => x.altMidi)], ['partial', [46]], 'the note was measured in it');
+});
+
+test('a low note found at the end is added to the ringing string already found', () => {
+  class SaysOpenA extends StringVeto {
+    override analyze(...a: Parameters<StringVeto['analyze']>) {
+      const r = super.analyze(...a);
+      return r && { ...r, score: 0.9, suspects: [{ string: 1, midi: 45, kind: 'extra' as const, confidence: 0.9 }] };
+    }
+    override moved() { return []; }
+  }
+  const dm = targetFromName('Dm'), { evs, first, withLow, fsInt } = strumWindows(dm), d = new StrumDecider(dm, {}, new SaysOpenA(fsInt, STRING_MODEL));
+  assert.equal(d.add({ ...evs[first]!, checkpoint: 1 }), null, 'it waits for a longer window');
+  assert.equal(d.add({ ...withLow(evs[first]!, 42), weak: true }), null);
+  const v = d.finish();
+  assert.deepEqual([v.verdict, v.suspectStrings?.map((x) => [x.string, x.altMidi])], ['partial', [[0, 42], [1, undefined]]]);
+});
+
+test('a hum never hides a wrong string', () => {
+  class SaysWrong extends StringVeto {
+    override analyze(...a: Parameters<StringVeto['analyze']>) {
+      const r = super.analyze(...a);
+      return r && { ...r, score: 0.95, suspects: [{ string: 4, midi: 62, kind: 'wrong-note' as const, altMidi: 63, confidence: 0.95 }] };
+    }
+    override moved() { return []; }
+  }
+  const dm = targetFromName('Dm'), { evs, first, withLow, fsInt } = strumWindows(dm);
+  const v = new StrumDecider(dm, {}, new SaysWrong(fsInt, STRING_MODEL)).add({ ...withLow(evs[first]!, 46, true), checkpoint: 1 });
+  assert.deepEqual([v?.verdict, v?.reason], ['partial', 'wrong-string']);
+});
+
+test('with alternates on, a grip that was only waiting still counts when another grip is unclear', () => {
+  const d = targetFromName('Dm'), { evs, first, withLow, fsInt } = strumWindows(d);
+  const two = { ...d, alternatives: [{ voicing: targetFromName('G').voicing!, strings: targetFromName('G').strings! }] };
+  const decider = new StrumDecider(two, {}, new StringVeto(fsInt, STRING_MODEL));
+  assert.equal(decider.add(withLow(evs[first]!, 46, true)), null);
+  assert.equal(decider.finish().verdict, 'accept');
+});
+
+test('a strum whose every chord note checks out is refused for a wrong note below the shape, named with its fret', () => {
+  for (const [target, note, string, open] of [['Dm', 46, 1, 45], ['Am', 41, 0, 40]] as const) {
+    const t = targetFromName(target), l = new StrumListener({ sampleRate: SR });
+    const evs = chunks(concat(lead(0.4), strumNotes(t.voicing!)), 1024).flatMap((c) => l.push(c)).filter((e) => !e.sustain);
+    const judge = (low: boolean) => {
+      const d = new StrumDecider(t, {}, new StringVeto(l.fsInt, STRING_MODEL)), { seg, fs, tuneCents } = lowEvidence(t.voicing!, { midi: note });
+      for (const ev of evs) {
+        const act = ev.act.slice();
+        act[note - SAL_MIDI_MIN] = Math.max(...act);
+        const v = d.add(low ? { ...ev, seg, fs, tuneCents, act } : ev);
+        if (v) return v;
+      }
+      return d.finish();
+    };
+    assert.equal(judge(false).verdict, 'accept', target);
+    const v = judge(true);
+    assert.deepEqual([v.verdict, v.reason], ['partial', 'wrong-string'], target);
+    assert.deepEqual(v.suspectStrings!.map((x) => [x.string, x.kind, x.midi, x.altMidi]), [[string, 'extra', open, note]], target);
+  }
 });

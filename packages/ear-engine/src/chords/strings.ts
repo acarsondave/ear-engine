@@ -35,7 +35,7 @@ export interface SuspectString {
   /** The pitch the target expects on this string (for 'extra': the open pitch of the string that should be silent). */
   midi: number;
   kind: SuspectKind;
-  /** 'wrong-note' only: the pitch one to three semitones away that fits the spectrum better than `midi`. A caller can tell a note still ringing from the previous chord from a real wrong fret. */
+  /** 'wrong-note' only: the pitch one to three semitones away that fits the spectrum better than `midi`. A caller can tell a note still ringing from the previous chord from a real wrong fret. On an 'extra': the note measured on that string, when it isn't the open one. */
   altMidi?: number;
   /** P(this string is wrong) from the fitted per-string model, 0..1. */
   confidence: number;
