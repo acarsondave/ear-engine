@@ -72,11 +72,10 @@ A chord with one finger a fret off still contains nearly every right note.
 
 ### Two strings that read as a chord
 
-- **Kept: saying when two strings explain the whole chord** (`onlyTwoStrings`). The low E and the open G plucked together are accepted as Em, often clean, because the low E's overtones pass for the open B and high E. A string whose pitch is the 2nd to 6th harmonic of a lower one that sounded isn't counted, and fewer than three left means two strings were enough. The verdict and the grade don't change. This is for an app that names a chord nobody asked for, such as Arpely's ear quiz.
-- **What it does there.** On synthetic pairs of open strings, with 24 seeds not used to work the rule out, the quiz names a chord 4 times in 360 instead of 58. On pairs from 14 open grips, 7 in 261 instead of 42.
-- **Cost.** Half a chord can be two notes and their octaves: the top four strings of Em are E, G, B and E. On synthetic runs of three or four strings of a grip, the quiz names 156 of 216 instead of 161. On a beginner's 80 real strums, one messy Am on the laptop, with only its A and C clear, isn't named any more. Nothing changes on the phone.
-- **Left alone: a strum with only one or two strings clear and little else.** Real strums of D, C and G that were right look like that, so some pairs still pass.
-- **Limit: pairs were only tested on synthetic plucks.**
+- **Not settled: saying when two strings explain the whole chord** (`onlyTwoStrings`). The low E and the open G plucked together are accepted as Em, often clean, because the low E's overtones pass for the open B and high E. The check flags a chord when no more than two strings are left after leaving out the 2nd to 6th harmonics of lower ones, and the strings left out average under 0.6 presence. No verdict or grade changes.
+- **By pitch alone it cost too much.** Em without its A string, or G without its D string, is also two notes and their overtones. In Arpely's ear quiz, right answers on grips with one string muted fell from 163 to 134 of 213.
+- **With the presence limit, on fresh synthetic seeds:** two open strings are named 8 times in 180 instead of 31, two strings of a grip 24 in 261 instead of 38, and right answers with one string muted go from 151 to 144 of 213.
+- **On a beginner's 80 real strums** one messy Am on the laptop is lost, with either version. Nothing changes on the phone. Two strings plucked together have not been recorded on a real guitar.
 
 ### Quiet and slow strums
 
