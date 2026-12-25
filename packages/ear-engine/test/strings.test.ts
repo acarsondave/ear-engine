@@ -266,6 +266,46 @@ test('lowNote measures a wrong note below the shape, on the string it is fretted
   assert.deepEqual(lowNote(lowEvidence(capo.voicing!, { midi: 49 }), capo, true), { string: 1, open: 48, midi: 49 });
 });
 
+/** A low note heard only through these partials ([number, level]), each `cents` off pitch, as a low E string with a weak fundamental sounds. */
+function weakLow(shape: number[], midi: number, partials: [number, number][], cents: (k: number) => number = () => 0) {
+  const ev = lowEvidence(shape, null), seg = ev.seg.map((y, i) => partials.reduce((a, [k, level]) => a + level * Math.sin((2 * Math.PI * hz(midi) * k * 2 ** (cents(k) / 1200) * i) / ev.fs), y));
+  ev.act[midi - SAL_MIDI_MIN] = 0.5;
+  return { ...ev, seg };
+}
+
+test('lowNote names a low note with no fundamental when its partials agree on one pitch', () => {
+  const am = targetFromName('Am'), shape = am.voicing!, partials: [number, number][] = [[2, 0.5], [3, 0.4], [4, 0.3], [5, 0.3], [6, 0.2], [7, 0.2]];
+  assert.deepEqual(lowNote(weakLow(shape, 41, partials), am, true), { string: 0, open: 40, midi: 41 });
+  assert.deepEqual(lowNote(weakLow(shape, 41, partials, () => 20), am, true), { string: 0, open: 40, midi: 41 }, 'fretted 20 cents sharp');
+  assert.equal(lowNote(weakLow(shape, 41, partials, (k) => [0, 0, -36, 0, 36, -18, 18, 38][k]!), am, true), null, 'peaks that disagree are not one string');
+});
+
+test('lowNote does not name a note whose partials all belong to a chord note', () => {
+  const dm = targetFromName('Dm'), ev = weakLow(dm.voicing!, 41, [[3, 0.5], [6, 0.4], [9, 0.3]]);
+  ev.act[48 - SAL_MIDI_MIN] = 0.5;
+  assert.equal(lowNote(ev, dm, true), null, 'the 3rd, 6th and 9th of a low F are the 2nd, 4th and 6th of a C');
+});
+
+test('lowNote does not name a note from high partials alone', () => {
+  const am = targetFromName('Am');
+  assert.equal(lowNote(weakLow(am.voicing!, 41, [[4, 0.4], [7, 0.4], [8, 0.4]]), am, true), null);
+  assert.equal(lowNote(weakLow(am.voicing!, 41, [[2, 0.4], [4, 0.4], [7, 0.4]]), am, true)?.midi, 41, 'the same with its 2nd');
+});
+
+test('a faint open low E is a reason to wait, not to refuse', () => {
+  const dm = targetFromName('Dm'), ev = weakLow(dm.voicing!, 40, [[2, 0.5], [3, 0.4], [4, 0.3], [5, 0.3], [6, 0.2]]);
+  assert.equal(lowNote(ev, dm, true), null);
+  assert.equal(lowNote(ev, dm, false)?.midi, 40);
+});
+
+test('a low note left ringing by the last chord is not refused, one played again is', () => {
+  const d = targetFromName('D'), ev = lowEvidence(d.voicing!, { midi: 43 }), after = (level: number) => ({ ...ev, before: ev.seg.map((y) => y * level) });
+  assert.equal(lowNote(ev, d, true)?.midi, 43, 'nothing known about before');
+  assert.equal(lowNote(after(4), d, true), null, 'fell to a quarter: ringing on');
+  assert.equal(lowNote(after(1), d, true)?.midi, 43, 'as loud as before: played again');
+  assert.equal(lowNote(after(4), d, false)?.midi, 43, 'still a reason to wait');
+});
+
 test('a hum under the chord is a reason to wait, never to refuse', () => {
   const dm = targetFromName('Dm'), hum = lowEvidence(dm.voicing!, { midi: 46, hum: true });
   assert.equal(lowNote(hum, dm, false)?.midi, 46);
