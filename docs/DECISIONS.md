@@ -70,6 +70,13 @@ A chord with one finger a fret off still contains nearly every right note.
 - **Cost: a faint added note is missed a little more often.** On synthetic bigger chords, strummed three times each, the smaller chord is named at least once in 558 of 1,248 takes instead of 529. Half of those takes play the added note at 0.4 times the volume. Most of the extra ones are Am7, which was not among the rivals, and a soft A7. Fmaj7 is named Am in 101 of 384 takes, not 97.
 - **Limits.** The 8% was picked on the same two recordings: one player, one guitar. A low E string has an overtone at D, so E inside E7 is often not helped. D is still blocked by E7, which does not contain it.
 
+### Two strings that read as a chord
+
+- **Not settled: saying when two strings explain the whole chord** (`onlyTwoStrings`). The low E and the open G plucked together are accepted as Em, often clean, because the low E's overtones pass for the open B and high E. The check flags a chord when no more than two strings are left after leaving out the 2nd to 6th harmonics of lower ones, and the strings left out average under 0.6 presence. No verdict or grade changes.
+- **By pitch alone it cost too much.** Em without its A string, or G without its D string, is also two notes and their overtones. In Arpely's ear quiz, right answers on grips with one string muted fell from 163 to 134 of 213.
+- **With the presence limit, on fresh synthetic seeds:** two open strings are named 8 times in 180 instead of 31, two strings of a grip 24 in 261 instead of 38, and right answers with one string muted go from 151 to 144 of 213.
+- **On a beginner's 80 real strums** one messy Am on the laptop is lost, with either version. Nothing changes on the phone. Two strings plucked together have not been recorded on a real guitar.
+
 ### Quiet and slow strums
 
 - **Kept: accepting a clean strum with one very quiet string**, if every other chord is nearly ruled out and at most one string is absent. Takes with a very quiet string that pass: 97 to 104 of 108 (synthetic). The price is 12 more wrong shapes credited in a set of 132 difficult cases, mostly power chords.
