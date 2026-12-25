@@ -2,7 +2,7 @@
 import { FFT } from '../pitch/fft.js';
 import { DfChroma } from './chroma.js';
 import { LowCut } from './low-cut.js';
-import { LevelRise } from './rise.js';
+import { LevelRise, MID_HZ } from './rise.js';
 import { NoteSalience, SAL_NOTES, type SalienceParams } from './salience.js';
 
 // ---------------------------------------------------------------- evidence
@@ -44,6 +44,8 @@ export interface StrumEvidence {
   afterStrike?: boolean;
   /** How far the level jumped at the strike (loudest just after over loudest just before): near 1 for a swell in a ringing chord. Absent on `sustain` evidence and with nothing before the strike. */
   rise?: number;
+  /** The same from 250 Hz up only, where a strum jumps and a thump on the guitar's body hardly does. After dead silence it can be absent when `rise` is not. */
+  midRise?: number;
 }
 
 export interface StrumListenerOptions {
@@ -73,10 +75,12 @@ export interface StrumListenerOptions {
    */
   sustainSec?: number;
   activeRatio?: number;
+  /** Where the cut of drowning lows starts, dB: `lowCutDb` of an earlier listener on the same microphone. 0 to 24, default 0, and it follows the playing from there. */
+  lowCutDb?: number;
 }
 
 export const DEFAULT_LISTENER = {
-  checkpoints: [0.12, 0.19, 0.28], skipSec: 0.012, minWindowSec: 0.07, fluxK: 2.0, fluxFloor: 0.5, onsetShiftSec: 0.02, refractorySec: 0.15, minRise: 1, minSnrDb: 0, sustainSec: 0.5, activeRatio: 3,
+  checkpoints: [0.12, 0.19, 0.28], skipSec: 0.012, minWindowSec: 0.07, fluxK: 2.0, fluxFloor: 0.5, onsetShiftSec: 0.02, refractorySec: 0.15, minRise: 1, minSnrDb: 0, sustainSec: 0.5, activeRatio: 3, lowCutDb: 0,
 };
 
 const ODF_FRAME = 512, ODF_HOP = 128, ODF_GAMMA = 30;
@@ -113,6 +117,7 @@ export class StrumListener {
   private readonly dfc: DfChroma;
   private readonly lowCut: LowCut;
   private readonly rise: LevelRise;
+  private readonly midRise: LevelRise;
   private readonly opts: Required<Omit<StrumListenerOptions, 'salience' | 'sampleRate'>>;
   private readonly fft = new FFT(ODF_FRAME);
   private readonly re = new Float64Array(ODF_FRAME);
@@ -162,8 +167,9 @@ export class StrumListener {
     this.ringMask = this.ring.length - 1;
     this.sal = new NoteSalience(this.fsInt, o.salience);
     this.dfc = new DfChroma(this.fsInt);
-    this.lowCut = new LowCut(this.fsInt);
+    this.lowCut = new LowCut(this.fsInt, this.opts.lowCutDb);
     this.rise = new LevelRise(o.sampleRate);
+    this.midRise = new LevelRise(o.sampleRate, MID_HZ);
     for (let i = 0; i < ODF_FRAME; i++) this.win[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * (i + 0.5)) / ODF_FRAME);
     this.kLo = Math.max(1, Math.round((70 * ODF_FRAME) / this.fsInt));
     this.kHi = Math.min(ODF_FRAME / 2 - 1, Math.round((3500 * ODF_FRAME) / this.fsInt));
@@ -179,6 +185,8 @@ export class StrumListener {
   get now(): number { return this.n / this.fsInt; }
   /** Running estimate of the noise floor RMS. */
   get noiseFloor(): number { return this.noise; }
+  /** How far the lows are turned down now, dB. It takes seconds of playing to learn: hand it to the next listener on the same microphone. */
+  get lowCutDb(): number { return this.lowCut.db; }
   /**
    * The onset detector on the newest frame: its spectral flux and the threshold a strike there must beat (fluxFloor + fluxK x the
    * median flux of the ~1 s before). For diagnostics traces, where a missed strum shows as flux under its threshold. Worked out on
@@ -214,6 +222,7 @@ export class StrumListener {
       const v = Number.isFinite(x[i]!) ? x[i]! : 0; // a NaN would stay in the running levels for good
       this.firBuf[this.firPos] = v;
       this.rise.sample(v);
+      this.midRise.sample(v);
       this.firPos = (this.firPos + 1) % taps;
       if (++this.phase === this.factor) {
         this.phase = 0;
@@ -342,8 +351,8 @@ export class StrumListener {
     const start = p.onsetIdx + Math.round(o.skipSec * this.fsInt);
     let L = Math.min(4096, end - start);
     L = Math.floor(L / 128) * 128;
-    const onsetTime = p.onsetIdx / this.fsInt, rise = p.sustain ? undefined : this.rise.at(onsetTime);
-    const base = { onsetTime, time: end / this.fsInt, checkpoint: cp, cut, ...(p.sustain ? { sustain: true, ...(p.afterStrike ? { afterStrike: true } : {}) } : {}), ...(rise !== undefined ? { rise } : {}) };
+    const onsetTime = p.onsetIdx / this.fsInt, rise = p.sustain ? undefined : this.rise.at(onsetTime), midRise = p.sustain ? undefined : this.midRise.at(onsetTime);
+    const base = { onsetTime, time: end / this.fsInt, checkpoint: cp, cut, ...(p.sustain ? { sustain: true, ...(p.afterStrike ? { afterStrike: true } : {}) } : {}), ...(rise !== undefined ? { rise } : {}), ...(midRise !== undefined ? { midRise } : {}) };
     if (L < Math.round(o.minWindowSec * this.fsInt) || L < 512) {
       return { ...base, windowSec: Math.max(0, L) / this.fsInt, act: new Float64Array(SAL_NOTES), chroma: new Float64Array(12), residual: 1, noiseShare: 1, snrDb: -99, weak: true };
     }

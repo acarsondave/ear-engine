@@ -7,8 +7,7 @@ import { chunks, concat, mix, noise, struck } from './synth.js';
 const SR = 44100;
 const lead = (sec: number): Float32Array => noise(sec, SR, 0.002, 5);
 
-function listen(x: Float32Array): StrumEvidence[] {
-  const l = new StrumListener({ sampleRate: SR });
+function listen(x: Float32Array, l = new StrumListener({ sampleRate: SR })): StrumEvidence[] {
   return chunks(x, 512).flatMap((c) => l.push(c));
 }
 
@@ -22,10 +21,10 @@ function level(e: StrumEvidence, f: number): number {
   return 20 * Math.log10(Math.hypot(re, im));
 }
 
-/** Ten strikes of a 100 Hz and a 400 Hz string, the low one `lows` dB louder: how much louder it still is in the last one judged. */
-function lowsLeft(lows: number): number {
+/** `strikes` of a 100 Hz and a 400 Hz string, the low one `lows` dB louder: how much louder it still is in the last one judged. */
+function lowsLeft(lows: number, strikes = 10, l = new StrumListener({ sampleRate: SR })): number {
   const strike = mix(struck(100, [lows - 12], 1, SR, 0.5), struck(400, [-12], 1, SR, 0.5));
-  const last = listen(concat(...Array.from({ length: 10 }, () => [lead(0.2), strike]).flat())).filter((e) => !e.sustain && !e.weak).at(-1)!;
+  const last = listen(concat(...Array.from({ length: strikes }, () => [lead(0.2), strike]).flat()), l).filter((e) => !e.sustain && !e.weak).at(-1)!;
   return level(last, 100) - level(last, 400);
 }
 
@@ -37,6 +36,21 @@ test('listener: lows that drown the rest are turned down before the chord is jud
 test('listener: ordinary lows are judged as they came', () => {
   const left = lowsLeft(-6);
   assert.ok(Math.abs(left + 6) < 1, `lows 6 dB under the middle came out at ${left.toFixed(1)} dB`);
+});
+
+test('listener: one that starts from the cut the last one reached has it on the first strum', () => {
+  const first = new StrumListener({ sampleRate: SR });
+  lowsLeft(20, 10, first);
+  assert.ok(first.lowCutDb > 5 && first.lowCutDb < 24, `it learned ${first.lowCutDb.toFixed(1)} dB`);
+  const next = new StrumListener({ sampleRate: SR, lowCutDb: first.lowCutDb });
+  assert.equal(next.lowCutDb, first.lowCutDb);
+  const anew = lowsLeft(20, 1), kept = lowsLeft(20, 1, next);
+  assert.ok(anew > 15, `without it the lows are only ${anew.toFixed(1)} dB over the middle`);
+  assert.ok(kept < 8, `with it they are still ${kept.toFixed(1)} dB over it`);
+});
+
+test('low cut: a start out of range is brought into it', () => {
+  assert.deepEqual([-3, NaN, 12, 90].map((start) => new LowCut(11025, start).db), [0, 0, 12, 24]);
 });
 
 test('low cut: a sound whose lows are not too loud goes through untouched', () => {
@@ -61,10 +75,24 @@ test('listener: a strum over a ringing chord rises, and a DC offset does not hid
   assert.ok(Math.abs(offset - clean) < 0.05, `rise ${offset.toFixed(3)} against ${clean.toFixed(3)} without`);
 });
 
+test('listener: a thump over a ringing chord hardly rises in the middle, a strum does', () => {
+  const strum = mix(...[110, 164.8, 220, 277.2, 329.6].map((f) => struck(f, [-6, -12, -18], 2, SR, 1)));
+  const thump = Float32Array.from({ length: Math.round(0.15 * SR) }, (_, i) => Math.sin((2 * Math.PI * 95 * i) / SR) * Math.exp(-i / (0.03 * SR)));
+  const second = (x: Float32Array): StrumEvidence => {
+    const e = listen(mix(concat(lead(0.5), strum), concat(lead(1.5), x))).find((v) => !v.sustain && Math.abs(v.onsetTime - 1.5) < 0.07);
+    assert.ok(e, 'the second strike was not heard');
+    return e;
+  };
+  const thumped = second(thump), strummed = second(strum);
+  assert.ok(thumped.rise! > 2, `the thump rises ${thumped.rise!.toFixed(2)}`);
+  assert.ok(thumped.midRise! < 2, `${thumped.midRise!.toFixed(2)} in the middle`);
+  assert.ok(strummed.midRise! > 2, `the strum ${strummed.midRise!.toFixed(2)}`);
+});
+
 test('listener: only a strike has a rise', () => {
   const heard = listen(concat(lead(0.5), struck(220, [0, -6], 2.5, SR, 3)));
   assert.ok(heard.some((e) => e.sustain) && heard.some((e) => !e.sustain));
-  for (const e of heard) assert.equal(e.rise === undefined, !!e.sustain);
+  for (const e of heard) assert.deepEqual([e.rise === undefined, e.midRise === undefined], [!!e.sustain, !!e.sustain]);
 });
 
 test('listener: only the first look at a strum\'s ring is marked as following a strike', () => {

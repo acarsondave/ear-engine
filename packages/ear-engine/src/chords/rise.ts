@@ -9,8 +9,10 @@
 const LEVEL_SEC = 0.023;
 /** Levels kept, about 1.5 s: past the last window a strum is judged on. */
 const LEVELS = 64;
-/** The band measured. Under the low E there is only hum and a microphone's DC offset, which hid soft strums; from 6 kHz up there are metronome clicks, often louder than the strum they lead. */
+/** The band measured, unless told to start higher. Under the low E there is only hum and a microphone's DC offset, which hid soft strums; from 6 kHz up there are metronome clicks, often louder than the strum they lead. */
 const LOW_HZ = 70, HIGH_HZ = 1500;
+/** Where the middle starts: a thump on the body is mostly under it, and nearly every strum has plenty over it. */
+export const MID_HZ = 250;
 /** The strike is read until `AFTER_SEC` after the onset, about when the first evidence is due (which can miss the newest unfinished step), and compared with the `BEFORE_SEC` up to `EDGE_SEC` before it: an onset can sit a little late on its own attack. */
 const AFTER_SEC = 0.12, BEFORE_SEC = 0.19, EDGE_SEC = 0.04;
 
@@ -30,11 +32,11 @@ export class LevelRise {
   private summed = 0;
   private started = false;
 
-  constructor(sampleRate: number) {
+  constructor(sampleRate: number, lowHz = LOW_HZ) {
     this.size = Math.max(1, Math.round(LEVEL_SEC * sampleRate));
     this.step = this.size / sampleRate;
     this.smooth = 1 - Math.exp((-2 * Math.PI * HIGH_HZ) / sampleRate);
-    const w = Math.tan((Math.PI * LOW_HZ) / sampleRate);
+    const w = Math.tan((Math.PI * lowHz) / sampleRate);
     this.gain = 1 / (1 + Math.SQRT2 * w + w * w);
     this.a1 = 2 * this.gain * (w * w - 1);
     this.a2 = this.gain * (1 - Math.SQRT2 * w + w * w);

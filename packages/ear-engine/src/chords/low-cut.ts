@@ -1,7 +1,8 @@
 /**
  * Turns the lows down ahead of the chord check when they drown the rest. A phone heard 80-110 Hz 26 dB louder against the middle than a
- * laptop did from the same guitar, and right chords were refused for it. The cut starts at none, follows the playing slowly and stops once
+ * laptop did from the same guitar, and right chords were refused for it. The cut starts at none unless told otherwise, follows the playing slowly and stops once
  * the lows are `CEILING_DB` from the middle. That is common: it passed 6 dB in 8 of 36 GuitarSet recordings.
+ * Learning it takes seconds of playing, so a listener that opens for one strum should start from the cut the last one reached (`start`).
  */
 const CEILING_DB = -3, MOST_CUT_DB = 24, CORNER_HZ = 170, EASE_SEC = 3;
 /** The two bands compared: from the first bin given up to `SPLIT_HZ`, and from there to `TOP_HZ`. */
@@ -17,7 +18,13 @@ export class LowCut {
 
   private readonly fs: number;
 
-  constructor(fs: number) { this.fs = fs; }
+  constructor(fs: number, start = 0) {
+    this.fs = fs;
+    if (start > 0) this.set(Math.min(MOST_CUT_DB, start));
+  }
+
+  /** The cut in use, dB. */
+  get db(): number { return this.cut; }
 
   sample(x: number): number {
     const y = this.b0 * x + this.b1 * this.x1 + this.b2 * this.x2 - this.a1 * this.y1 - this.a2 * this.y2;
