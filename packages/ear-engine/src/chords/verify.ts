@@ -432,7 +432,7 @@ class VoicingDecider {
           const r = this.mk(ev, j, 'partial', j.pIdentity, 'strings-missing');
           // Never checked on the way here: an accept meets both the string veto and the rivals, this verdict neither.
           const vt = this.vetoed(ev);
-          if (vt?.hard.length || vt?.soft || j.pIdentity < d.poolRatio * rival) r.contested = true;
+          if (vt?.hard.length || vt?.soft || j.pIdentity < d.poolRatio * rival || (vt && this.lowAtEnd(ev))) r.contested = true;
           return (this.result = r);
         }
         if (j.pIdentity <= d.rejectBelow) return (this.result = this.mk(ev, j, 'reject', 1 - j.pIdentity, 'wrong-chord'));
