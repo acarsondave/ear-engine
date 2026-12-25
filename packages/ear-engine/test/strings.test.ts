@@ -284,13 +284,13 @@ test('when the string model takes a fretted A string for the open one, the measu
   }
 });
 
-/** Dm strummed over the open A, its high e `cents` off, judged by a string model that hears what `says` returns: for the shape alone, or with the ringing A counted in. */
-function judgeOverOpenA(says: (withA: boolean) => { extra: boolean; wrongG?: number; wrongE?: number }, cents = 0) {
+/** Dm strummed over the open A, its high e `cents` off, judged by a string model that hears what `says` returns: for the shape alone, or with the ringing A counted in. A wrong high e is a fret up, or `sideE` frets. */
+function judgeOverOpenA(says: (withA: boolean) => { extra: boolean; wrongG?: number; wrongE?: number; sideE?: number }, cents = 0) {
   class Says extends StringVeto {
     override analyze(...a: Parameters<StringVeto['analyze']>) {
-      const r = super.analyze(...a), { extra, wrongG = 0, wrongE = 0 } = says(a[2].voicing!.includes(45));
+      const r = super.analyze(...a), { extra, wrongG = 0, wrongE = 0, sideE = 1 } = says(a[2].voicing!.includes(45));
       return r && {
-        ...r, score: extra ? 0.95 : 0, strings: r.strings.map((s) => (s.midi === 57 ? { ...s, wrong: wrongG, side: -1 } : { ...s, wrong: s.midi === 65 ? wrongE : 0 })),
+        ...r, score: extra ? 0.95 : 0, strings: r.strings.map((s) => (s.midi === 57 ? { ...s, wrong: wrongG, side: -1 } : s.midi === 65 ? { ...s, wrong: wrongE, side: sideE } : { ...s, wrong: 0 })),
         suspects: extra ? [{ string: 1, midi: 45, kind: 'extra' as const, confidence: 0.95 }] : [],
       };
     }
@@ -307,6 +307,14 @@ test('a wrong note that shows only once the ringing string is counted in still r
   const v = judgeOverOpenA((withA) => ({ extra: !withA, wrongG: withA ? 0.85 : 0 }));
   assert.deepEqual([v.verdict, v.reason, v.ringing], ['partial', 'wrong-string', undefined]);
   assert.deepEqual(v.suspectStrings?.map((s) => [s.string, s.kind, s.midi, s.altMidi]), [[3, 'wrong-note', 57, 56]]);
+});
+
+test("a ringing string's own overtone is not a wrong note: the open A sounds the E a fret under Dm's high F", () => {
+  const over = (sideE: number) => judgeOverOpenA((withA) => ({ extra: !withA, wrongE: withA ? 0.85 : 0, sideE }));
+  const v = over(-1);
+  assert.deepEqual([v.verdict, v.ringing?.map((s) => s.string)], ['accept', [1]]);
+  assert.equal(over(1).verdict, 'partial', 'an F# there is a wrong finger');
+  assert.equal(over(4).verdict, 'partial', 'the high A is an overtone too, but too far from the F to be mistaken for it');
 });
 
 test('a string measured out of tune is not a wrong note over a ringing string either', () => {
