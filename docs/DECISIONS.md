@@ -64,6 +64,12 @@ A chord with one finger a fret off still contains nearly every right note.
 - **Limit: the low E string is better, not solved.** 160 of 600 wrong low notes still pass above, and nobody has recorded these grips on a real guitar. A strum cut off before about 0.17 s is too short to measure a low E, unless an earlier window ran longer.
 - **Limit: other grips skip it.** With `alternates`, A and Am also accept a grip that uses the low E string, so a wrong fret there is left to the check per string. `102220` counted as A 16 times in 20 before `lowNote` (synthetic), and has not been measured again with `alternates` on.
 
+### Chords inside bigger chords
+
+- **Kept: a bigger chord is no rival when its added note is silent** (`ownNoteSilent`). Fmaj7 is Am with an F added. With Fmaj7 among the rivals, a plain Am could not out-score it: of a beginner's 17 Am strums, 2 were named on a phone and 10 on a laptop, against all 17 on both without Fmaj7. The rival is now dropped when its added note stays under 8% of the strum's strongest peak everywhere from C2 to E5, in a window of at least 0.15 s. With Arpely's 14 setup chords as the pool, counting only strums graded clean, Am goes from 0 to 7 of 17 on the phone and from 6 to 14 on the laptop. The other five chords in those recordings keep their counts. A pool of only the nine open chords holds no bigger chord, so nothing changes there.
+- **Cost: a faint added note is missed a little more often.** On synthetic bigger chords, strummed three times each, the smaller chord is named at least once in 558 of 1,248 takes instead of 529. Half of those takes play the added note at 0.4 times the volume. Most of the extra ones are Am7, which was not among the rivals, and a soft A7. Fmaj7 is named Am in 101 of 384 takes, not 97.
+- **Limits.** The 8% was picked on the same two recordings: one player, one guitar. A low E string has an overtone at D, so E inside E7 is often not helped. D is still blocked by E7, which does not contain it.
+
 ### Quiet and slow strums
 
 - **Kept: accepting a clean strum with one very quiet string**, if every other chord is nearly ruled out and at most one string is absent. Takes with a very quiet string that pass: 97 to 104 of 108 (synthetic). The price is 12 more wrong shapes credited in a set of 132 difficult cases, mostly power chords.
