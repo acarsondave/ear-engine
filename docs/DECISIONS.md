@@ -64,6 +64,12 @@ A chord with one finger a fret off still contains nearly every right note.
 - **Limit: the low E string is better, not solved.** 160 of 600 wrong low notes still pass above, and nobody has recorded these grips on a real guitar. A strum cut off before about 0.17 s is too short to measure a low E, unless an earlier window ran longer.
 - **Limit: other grips skip it.** With `alternates`, A and Am also accept a grip that uses the low E string, so a wrong fret there is left to the check per string. `102220` counted as A 16 times in 20 before `lowNote` (synthetic), and has not been measured again with `alternates` on.
 
+### Chords inside bigger chords
+
+- **Kept: a bigger chord is no rival when its added note is silent** (`ownNoteSilent`). Fmaj7 is Am with an F added. With Fmaj7 among the rivals, a plain Am could not out-score it: of a beginner's 17 Am strums, 2 were named on a phone and 10 on a laptop, against all 17 on both without Fmaj7. The rival is now dropped when its added note stays under 8% of the strum's strongest peak in every octave, in a window of at least 0.15 s. Counting only strums graded clean, Am goes from 0 to 7 of 17 on the phone and from 6 to 14 on the laptop. With only the nine open chords as rivals nothing changes: the 80 strums on each device, 1,344 synthetic near misses and 1,540 other synthetic grips give the same counts.
+- **Cost: a faint added note is missed a little more often.** On synthetic bigger chords, strummed three times each, the smaller chord is named at least once in 558 of 1,248 takes instead of 529 (half of them play the added note at 0.4 times the volume). Most of the extra ones are Am7 with a G on the high E string, which was not among the rivals. A soft A7 makes up most of the rest. Fmaj7 counts as Am 101 times in 384, not 97.
+- **Limit: E inside E7 is not helped.** A low E string has an overtone at D, so the D never looks silent.
+
 ### Quiet and slow strums
 
 - **Kept: accepting a clean strum with one very quiet string**, if every other chord is nearly ruled out and at most one string is absent. Takes with a very quiet string that pass: 97 to 104 of 108 (synthetic). The price is 12 more wrong shapes credited in a set of 132 difficult cases, mostly power chords.
