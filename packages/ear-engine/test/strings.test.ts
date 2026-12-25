@@ -238,7 +238,7 @@ test('the first look at a strum\'s own ring lets the open low E ring too, a late
   assert.equal(own.verdict, 'accept', own.reason);
   assert.deepEqual(own.ringing?.map((s) => s.midi), [40]);
   assert.notEqual(later.verdict, 'accept');
-  for (const [target, frets] of [['Dm', [-1, 0, 0, 2, 3, 2]], ['Dm', [0, 0, 0, 2, 3, 2]], ['D', [0, 0, 0, 2, 3, 0]], ['A', [0, 0, 2, 2, 1, 0]], ['Am', [1, 0, 2, 2, 1, 0]]] as const) {
+  for (const [target, frets] of [['Dm', [0, 1, 0, 2, 3, 1]], ['Dm', [-1, 0, 0, 2, 3, 2]], ['Dm', [0, 0, 0, 2, 3, 2]], ['D', [0, 0, 0, 2, 3, 0]], ['A', [0, 0, 2, 2, 1, 0]], ['Am', [1, 0, 2, 2, 1, 0]]] as const) {
     assert.notEqual(ring(target, [...frets])[0].verdict, 'accept', `${frets.join(' ')} asked as ${target}`);
   }
 });
