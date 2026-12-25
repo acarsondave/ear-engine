@@ -1,6 +1,6 @@
 /**
  * Turns the lows down ahead of the chord check when they drown the rest. A phone heard 80-110 Hz 26 dB louder against the middle than a
- * laptop did from the same guitar, and right chords were refused for it. The cut starts at none, follows the playing slowly and stops once
+ * laptop did from the same guitar, and right chords were refused for it. The cut starts at none unless told otherwise, follows the playing slowly and stops once
  * the lows are `CEILING_DB` from the middle. That is common: it passed 6 dB in 8 of 36 GuitarSet recordings.
  * Learning it takes seconds of playing, so a listener that opens for one strum should start from the cut the last one reached (`start`).
  */

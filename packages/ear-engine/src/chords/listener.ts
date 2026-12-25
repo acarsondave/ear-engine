@@ -44,7 +44,7 @@ export interface StrumEvidence {
   afterStrike?: boolean;
   /** How far the level jumped at the strike (loudest just after over loudest just before): near 1 for a swell in a ringing chord. Absent on `sustain` evidence and with nothing before the strike. */
   rise?: number;
-  /** The same from 250 Hz up only, where a strum jumps and a thump on the guitar's body hardly does. */
+  /** The same from 250 Hz up only, where a strum jumps and a thump on the guitar's body hardly does. After dead silence it can be absent when `rise` is not. */
   midRise?: number;
 }
 
@@ -75,7 +75,7 @@ export interface StrumListenerOptions {
    */
   sustainSec?: number;
   activeRatio?: number;
-  /** Where the cut of drowning lows starts, dB: `lowCutDb` of an earlier listener on the same microphone. Default 0, and it follows the playing from there. */
+  /** Where the cut of drowning lows starts, dB: `lowCutDb` of an earlier listener on the same microphone. 0 to 24, default 0, and it follows the playing from there. */
   lowCutDb?: number;
 }
 

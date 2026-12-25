@@ -11,7 +11,7 @@ const LEVEL_SEC = 0.023;
 const LEVELS = 64;
 /** The band measured, unless told to start higher. Under the low E there is only hum and a microphone's DC offset, which hid soft strums; from 6 kHz up there are metronome clicks, often louder than the strum they lead. */
 const LOW_HZ = 70, HIGH_HZ = 1500;
-/** Where the middle starts: a thump on the body is mostly under it, and every strum has plenty over it. */
+/** Where the middle starts: a thump on the body is mostly under it, and nearly every strum has plenty over it. */
 export const MID_HZ = 250;
 /** The strike is read until `AFTER_SEC` after the onset, about when the first evidence is due (which can miss the newest unfinished step), and compared with the `BEFORE_SEC` up to `EDGE_SEC` before it: an onset can sit a little late on its own attack. */
 const AFTER_SEC = 0.12, BEFORE_SEC = 0.19, EDGE_SEC = 0.04;

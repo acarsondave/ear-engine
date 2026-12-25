@@ -41,9 +41,16 @@ test('listener: ordinary lows are judged as they came', () => {
 test('listener: one that starts from the cut the last one reached has it on the first strum', () => {
   const first = new StrumListener({ sampleRate: SR });
   lowsLeft(20, 10, first);
-  const anew = lowsLeft(20, 1), kept = lowsLeft(20, 1, new StrumListener({ sampleRate: SR, lowCutDb: first.lowCutDb }));
+  assert.ok(first.lowCutDb > 5 && first.lowCutDb < 24, `it learned ${first.lowCutDb.toFixed(1)} dB`);
+  const next = new StrumListener({ sampleRate: SR, lowCutDb: first.lowCutDb });
+  assert.equal(next.lowCutDb, first.lowCutDb);
+  const anew = lowsLeft(20, 1), kept = lowsLeft(20, 1, next);
   assert.ok(anew > 15, `without it the lows are only ${anew.toFixed(1)} dB over the middle`);
   assert.ok(kept < 8, `with it they are still ${kept.toFixed(1)} dB over it`);
+});
+
+test('low cut: a start out of range is brought into it', () => {
+  assert.deepEqual([-3, NaN, 12, 90].map((start) => new LowCut(11025, start).db), [0, 0, 12, 24]);
 });
 
 test('low cut: a sound whose lows are not too loud goes through untouched', () => {
