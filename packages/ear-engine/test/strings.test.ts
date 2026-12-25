@@ -423,15 +423,16 @@ test('a low note is measured in a longer window when the next strum cuts the las
   const dm = targetFromName('Dm'), { evs, first, withLow, fsInt } = strumWindows(dm), plain = evs[first]!;
   const longer = (midi: number) => ({ ...withLow(plain, midi), windowSec: 0.19, checkpoint: 1, cut: false });
   const short = (ev: typeof plain) => ({ ...ev, seg: ev.seg!.subarray(0, Math.round(0.13 * ev.fs!)), windowSec: 0.13, checkpoint: 2, cut: true });
-  const judge = (one: typeof plain, last: typeof plain) => {
+  const judge = (one: typeof plain, last: typeof plain, ...before: (typeof plain)[]) => {
     const d = new StrumDecider(dm, {}, new StringVeto(fsInt, STRING_MODEL));
-    assert.equal(d.add(one), null, 'it waits');
+    for (const w of [...before, one]) assert.equal(d.add(w), null, 'it waits');
     const v = d.add(last) ?? d.finish();
     return [v.verdict, ...(v.suspectStrings ?? []).map((x) => x.altMidi)];
   };
   const wrong = longer(42);
   assert.equal(lowNote(short(wrong), dm, true), null, 'too short to be sure');
   assert.deepEqual(judge(wrong, short(wrong)), ['partial', 42]);
+  assert.deepEqual(judge(wrong, short(wrong), { ...short(wrong), checkpoint: 0, cut: false }), ['partial', 42], 'the longest window, not the first');
   assert.deepEqual(judge(wrong, { ...short(wrong), weak: true }), ['partial', 42], 'and when the last window is too weak to judge');
   assert.deepEqual(judge(wrong, short(plain)), ['accept'], 'no hint of it before the cut: it is the next strum');
   const openE = longer(40);
