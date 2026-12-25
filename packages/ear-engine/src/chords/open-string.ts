@@ -97,12 +97,13 @@ function oneSeries(own: readonly OwnPartial[], count: number, low: number, high:
  * A wrong note sounding on a string the shape leaves silent: the A# that makes Dm a Bbmaj7, the F that makes Am an Fmaj7. The chord's
  * own notes are all there, so the whole-strum check passes. `sure` false: a sign of one, worth waiting for a longer window. `sure` true: its
  * pitch and its own overtones are both measured, or, where the fundamental is weak, enough partials that agree on one pitch. A note
- * already ringing before the strum and not played again, steady mains buzz, and a faint open low E are never sure.
+ * already ringing before the strum and not played again, steady mains buzz, and a faint open low E are never sure. `open`: strings already
+ * measured to ring open, which must not hide a fretted note above them.
  */
-export function lowNote(ev: Pick<StrumEvidence, 'seg' | 'before' | 'fs' | 'tuneCents' | 'act'>, target: ChordTarget, sure: boolean): LowNote | null {
+export function lowNote(ev: Pick<StrumEvidence, 'seg' | 'before' | 'fs' | 'tuneCents' | 'act'>, target: ChordTarget, sure: boolean, open: readonly SuspectString[] = []): LowNote | null {
   if (!ev.seg || !ev.fs || !target.voicing?.length) return null;
   const fs = ev.fs, tune = ev.tuneCents ?? 0, sec = ev.seg.length / fs, low = Math.min(...target.voicing);
-  const opens = STANDARD_TUNING.map((m) => m + (target.capo ?? 0)), silent = extraCandidates(target);
+  const opens = STANDARD_TUNING.map((m) => m + (target.capo ?? 0)), silent = extraCandidates(target).filter((s) => !open.some((o) => o.string === s.string));
   const act = (m: number): number => ev.act[m - SAL_MIDI_MIN] ?? 0, ref = Math.max(...target.voicing.map(act));
   const mag = spectrum(ev.seg, fs), loudest = peakIn(mag, fs, 70, 1200);
   if (!loudest || ref <= 0) return null;

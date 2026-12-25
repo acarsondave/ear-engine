@@ -10,6 +10,7 @@ Credit the chord the player meant whenever the notes that define it are present.
 
 - The target chord with all of its chord tones, in any normal open voicing.
 - The target with an **extra open string that is a chord tone**. Examples: D with the open A ringing (x00232), Dm with the open A (x00231), C with the open low E (032010). The tip reads "Got it · next time mute the A string". It is credited on the first strum, graded partial, once the string's own pitch has been measured and is the open one (`chords/open-string.ts`). The string model alone can't say that: it reports an extra string by its open pitch, so a fretted A# reads as the open A, and a first version built on that report put Fmaj7 down as Am and Bbmaj7 as Dm. When the pitch can't be measured, the strum stays `partial wrong-string`, and an app may still credit it on a repeat.
+- The target over a **ringing open string that is not in the chord**, on the same terms: D or Dm strummed from the low E (000232), B7 with the open low E (021202). A beginner does this all the time, the shape under the fingers is right, and the tip says which string to mute. It is credited, graded partial, once the string is measured and is the open one. One thing more is asked of it: the strum must be mostly notes. A chord cut off dead is an attack too, and its thud can pass for a low string.
 - The target with **one string out of tune**, provided the note is still nearer the right semitone than the neighbouring one (within about 48 cents). The chord is credited and the tip reads "Got it · tune the high e string". Strumming from the wrong string is treated the same way when the extra note is a chord tone, with the same caveat as above.
 - A quiet strum, a hot or clipped input, or a strum on a different mic route (44.1 or 48 kHz) is credited when the chord tones are present. Level is never a reason to fail a chord.
 
@@ -21,7 +22,7 @@ Credit the chord the player meant whenever the notes that define it are present.
 
 - **The wrong chord.** That includes the parallel major or minor: Dm played for D, D for Dm, Am for A, Em for E. This holds even when the third is a little out of tune, as long as it is nearer the other chord's third. These strums never count. They are the whole point of the drill.
 - A missing third, such as D played as xx023x (a D5 power chord). With no third, the quality cannot be judged, so the strum is not credited.
-- A non-chord-tone extra (for example a low E under a D chord) or a wrong fret that adds a foreign note. On a silent string below the shape the note is measured (`lowNote`). The verdict names the string, with the note in `altMidi` when it isn't the open one.
+- A wrong fret that adds a foreign note, or an extra open string whose pitch could not be measured. On a silent string below the shape the note is measured (`lowNote`). The verdict names the string, with the note in `altMidi` when it isn't the open one.
 
 ## Grades: clean, partial, close
 
@@ -95,4 +96,4 @@ Fix shipped in chords-5: `chords/third.ts` (third tie-break, nearest semitone de
 ## Known gaps
 
 - Am played with its B-string C 35 to 45 cents sharp can be credited as A, and Em with its G string sharp as E. The tie-break skips B- and G-string thirds at the 0.17 s checkpoint where those accepts happen, because there are too few cycles there to place the pitch. Next step: a longer-window measurement for those strings.
-- An extra open string is often too quiet on a phone for its pitch to be measured, so many of those strums still wait for a repeat: in one player's recording the phone credited 5 of 18 D and Dm strums, the laptop 18 of 18. C over the open low E is the weakest case: on synthetic strums the measurement credited 2 of 24.
+- An extra open string is often too quiet on a phone for its pitch to be measured, so some of those strums still wait for a repeat. C over the open low E is the weakest case: on synthetic strums the measurement credited 2 of 24.
