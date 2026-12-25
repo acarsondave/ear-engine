@@ -19,7 +19,7 @@ import { SAL_MIDI_MIN, SAL_NOTES } from './salience.js';
 import { StrumListener, DEFAULT_LISTENER, type StrumEvidence, type StrumListenerOptions } from './listener.js';
 export { StrumListener, DEFAULT_LISTENER, type StrumEvidence, type StrumListenerOptions } from './listener.js';
 import type { ChordTarget } from './voicings.js';
-import { StringVeto, type SuspectString, type StringModel } from './strings.js';
+import { StringVeto, extraCandidates, type SuspectString, type StringModel } from './strings.js';
 import { STRING_MODEL } from './strings-model.js';
 import { VERIFY_MODELS, type VerifyModels } from './verify-model.js';
 import { lowNote, lowSuspect, ringsOpen, type LowNote } from './open-string.js';
@@ -333,17 +333,21 @@ class VoicingDecider {
     return left.every(adds) ? left : null;
   }
 
-  /** The longest window of this strum so far. The next strum can cut the last one shorter than the one before, too short to measure a low string. */
+  /**
+   * The longest window of this strum so far. The next strum can cut the last one shorter, too short to measure a low string.
+   * A window longer than the last one has run into the start of that next strum.
+   */
   private longest: StrumEvidence | null = null;
   /**
-   * The wrong low note of a strum heard to its end. When the last window has none, a longer one before it may refuse the strum
-   * (never credit it), if both rules read the same note there: a thumped string's pitch can settle on neither.
+   * The wrong low note of a strum heard to its end. When the last window is too short to be sure of one, a longer one before it may
+   * refuse the strum, never credit it. The last window must hint at the same note, or it could belong to the next strum.
    */
   private lowAtEnd(ev: StrumEvidence, open: readonly SuspectString[] = []): LowNote | null {
     const low = lowNote(ev, this.target, true, open), before = this.longest;
     if (low || !before || before === ev) return low;
-    const heard = lowNote(before, this.target, true, open);
-    return heard && lowNote(before, this.target, false, open)?.midi === heard.midi ? heard : null;
+    const known = [...open, ...extraCandidates(this.target).filter((s) => ringsOpen(before, this.target, s.midi))];
+    const heard = lowNote(before, this.target, true, known);
+    return heard && [before, ev].every((w) => lowNote(w, this.target, false, known)?.midi === heard.midi) ? heard : null;
   }
   private deferred = false;
   /** The refusal a strum over a ringing open string gets if the longer window it waits for settles nothing. */
