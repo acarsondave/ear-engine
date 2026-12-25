@@ -70,6 +70,12 @@ A chord with one finger a fret off still contains nearly every right note.
 - **Cost: a faint added note is missed a little more often.** On synthetic bigger chords, strummed three times each, the smaller chord is named at least once in 558 of 1,248 takes instead of 529. Half of those takes play the added note at 0.4 times the volume. Most of the extra ones are Am7, which was not among the rivals, and a soft A7. Fmaj7 is named Am in 101 of 384 takes, not 97.
 - **Limits.** The 8% was picked on the same two recordings: one player, one guitar. A low E string has an overtone at D, so E inside E7 is often not helped. D is still blocked by E7, which does not contain it.
 
+### Two strings that read as a chord
+
+- **Kept: counting the strings a strum needed** (`stringsPlayed`). The low E and the open G plucked together are accepted as Em, often clean, because the low E's overtones pass for the open B and high E. The verdict is unchanged: a drill that asked for Em may still want it. The count is for an app that names a chord nobody asked for, such as Arpely's ear quiz. A string whose pitch is an overtone (2nd to 6th) of a lower one that sounded isn't counted.
+- **What it buys there.** Arpely refuses a strum when three strings seem to ring and fewer than three were needed. On synthetic pairs of open strings with new seeds, its quiz answers 10 of 360 instead of 63. On a beginner's 80 real strums, no wrong answer is added; one messy Am on the laptop, with only its A and C clear, no longer counts, and nothing changes on the phone.
+- **Limits.** A weak string may be an echo an octave under a real one, or a real string. The higher count wins, so some pairs still pass. Half a chord can take only two strings by this count: the top four strings of Em are E, G, B and E, and with a faint low string they are refused now and then. Pairs were only tested on synthetic plucks.
+
 ### Quiet and slow strums
 
 - **Kept: accepting a clean strum with one very quiet string**, if every other chord is nearly ruled out and at most one string is absent. Takes with a very quiet string that pass: 97 to 104 of 108 (synthetic). The price is 12 more wrong shapes credited in a set of 132 difficult cases, mostly power chords.
