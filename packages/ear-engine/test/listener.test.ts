@@ -7,8 +7,7 @@ import { chunks, concat, mix, noise, struck } from './synth.js';
 const SR = 44100;
 const lead = (sec: number): Float32Array => noise(sec, SR, 0.002, 5);
 
-function listen(x: Float32Array): StrumEvidence[] {
-  const l = new StrumListener({ sampleRate: SR });
+function listen(x: Float32Array, l = new StrumListener({ sampleRate: SR })): StrumEvidence[] {
   return chunks(x, 512).flatMap((c) => l.push(c));
 }
 
@@ -22,10 +21,10 @@ function level(e: StrumEvidence, f: number): number {
   return 20 * Math.log10(Math.hypot(re, im));
 }
 
-/** Ten strikes of a 100 Hz and a 400 Hz string, the low one `lows` dB louder: how much louder it still is in the last one judged. */
-function lowsLeft(lows: number): number {
+/** `strikes` of a 100 Hz and a 400 Hz string, the low one `lows` dB louder: how much louder it still is in the last one judged. */
+function lowsLeft(lows: number, strikes = 10, l = new StrumListener({ sampleRate: SR })): number {
   const strike = mix(struck(100, [lows - 12], 1, SR, 0.5), struck(400, [-12], 1, SR, 0.5));
-  const last = listen(concat(...Array.from({ length: 10 }, () => [lead(0.2), strike]).flat())).filter((e) => !e.sustain && !e.weak).at(-1)!;
+  const last = listen(concat(...Array.from({ length: strikes }, () => [lead(0.2), strike]).flat()), l).filter((e) => !e.sustain && !e.weak).at(-1)!;
   return level(last, 100) - level(last, 400);
 }
 
@@ -37,6 +36,14 @@ test('listener: lows that drown the rest are turned down before the chord is jud
 test('listener: ordinary lows are judged as they came', () => {
   const left = lowsLeft(-6);
   assert.ok(Math.abs(left + 6) < 1, `lows 6 dB under the middle came out at ${left.toFixed(1)} dB`);
+});
+
+test('listener: one that starts from the cut the last one reached has it on the first strum', () => {
+  const first = new StrumListener({ sampleRate: SR });
+  lowsLeft(20, 10, first);
+  const anew = lowsLeft(20, 1), kept = lowsLeft(20, 1, new StrumListener({ sampleRate: SR, lowCutDb: first.lowCutDb }));
+  assert.ok(anew > 15, `without it the lows are only ${anew.toFixed(1)} dB over the middle`);
+  assert.ok(kept < 8, `with it they are still ${kept.toFixed(1)} dB over it`);
 });
 
 test('low cut: a sound whose lows are not too loud goes through untouched', () => {

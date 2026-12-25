@@ -73,10 +73,12 @@ export interface StrumListenerOptions {
    */
   sustainSec?: number;
   activeRatio?: number;
+  /** Where the cut of drowning lows starts, dB: `lowCutDb` of an earlier listener on the same microphone. Default 0, and it follows the playing from there. */
+  lowCutDb?: number;
 }
 
 export const DEFAULT_LISTENER = {
-  checkpoints: [0.12, 0.19, 0.28], skipSec: 0.012, minWindowSec: 0.07, fluxK: 2.0, fluxFloor: 0.5, onsetShiftSec: 0.02, refractorySec: 0.15, minRise: 1, minSnrDb: 0, sustainSec: 0.5, activeRatio: 3,
+  checkpoints: [0.12, 0.19, 0.28], skipSec: 0.012, minWindowSec: 0.07, fluxK: 2.0, fluxFloor: 0.5, onsetShiftSec: 0.02, refractorySec: 0.15, minRise: 1, minSnrDb: 0, sustainSec: 0.5, activeRatio: 3, lowCutDb: 0,
 };
 
 const ODF_FRAME = 512, ODF_HOP = 128, ODF_GAMMA = 30;
@@ -162,7 +164,7 @@ export class StrumListener {
     this.ringMask = this.ring.length - 1;
     this.sal = new NoteSalience(this.fsInt, o.salience);
     this.dfc = new DfChroma(this.fsInt);
-    this.lowCut = new LowCut(this.fsInt);
+    this.lowCut = new LowCut(this.fsInt, this.opts.lowCutDb);
     this.rise = new LevelRise(o.sampleRate);
     for (let i = 0; i < ODF_FRAME; i++) this.win[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * (i + 0.5)) / ODF_FRAME);
     this.kLo = Math.max(1, Math.round((70 * ODF_FRAME) / this.fsInt));
@@ -179,6 +181,8 @@ export class StrumListener {
   get now(): number { return this.n / this.fsInt; }
   /** Running estimate of the noise floor RMS. */
   get noiseFloor(): number { return this.noise; }
+  /** How far the lows are turned down now, dB. It takes seconds of playing to learn: hand it to the next listener on the same microphone. */
+  get lowCutDb(): number { return this.lowCut.db; }
   /**
    * The onset detector on the newest frame: its spectral flux and the threshold a strike there must beat (fluxFloor + fluxK x the
    * median flux of the ~1 s before). For diagnostics traces, where a missed strum shows as flux under its threshold. Worked out on
