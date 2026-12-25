@@ -18,7 +18,11 @@ function heard(frets: readonly number[], seed: number): StrumEvidence[] {
 }
 const any = (n: string) => targetFromName(n, { anyVoicing: true });
 /** The windows long enough for the rule to act on. */
-const long = (evs: StrumEvidence[]) => evs.filter((e) => e.windowSec >= 0.15);
+const long = (evs: StrumEvidence[]) => {
+  const windows = evs.filter((e) => e.windowSec >= 0.15);
+  assert.ok(windows.length, 'no window long enough');
+  return windows;
+};
 const open = ['A', 'Am', 'C', 'D', 'Dm', 'E', 'Em', 'F', 'G'].map(any);
 function decide(name: string, pool: ReturnType<typeof any>[], evs: StrumEvidence[]) {
   const d = new StrumDecider(targetFromName(name), { pool });
