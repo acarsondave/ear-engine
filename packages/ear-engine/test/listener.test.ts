@@ -45,3 +45,31 @@ test('low cut: a sound whose lows are not too loud goes through untouched', () =
   for (let i = 0; i < 500; i++) cut.follow(mag, 3, 21.5, 0.0116);
   for (const v of [0.3, -0.7, 0.01, 0]) assert.equal(cut.sample(v), v);
 });
+
+/** A chord struck at 0.5 s and again, softer, at 1.2 s over its own ring, with `offset` added to every sample. */
+function softSecond(offset: number): number {
+  const chord = (gain: number): Float32Array => mix(...[110, 164.8, 220, 277.2].map((f) => struck(f, [gain, gain - 6, gain - 12], 1.5, SR, 1)));
+  const x = mix(concat(lead(0.5), chord(0)), concat(lead(1.2), chord(-7))).map((v) => v + offset);
+  const second = listen(x).filter((e) => !e.sustain && Math.abs(e.onsetTime - 1.2) < 0.07).at(-1);
+  assert.ok(second, 'the second strum was not heard');
+  return second.rise!;
+}
+
+test('listener: a strum over a ringing chord rises, and a DC offset does not hide that', () => {
+  const clean = softSecond(0), offset = softSecond(0.3);
+  assert.ok(clean > 1.15, `clean rise ${clean.toFixed(3)}`);
+  assert.ok(Math.abs(offset - clean) < 0.05, `rise ${offset.toFixed(3)} against ${clean.toFixed(3)} without`);
+});
+
+test('listener: only a strike has a rise', () => {
+  const heard = listen(concat(lead(0.5), struck(220, [0, -6], 2.5, SR, 3)));
+  assert.ok(heard.some((e) => e.sustain) && heard.some((e) => !e.sustain));
+  for (const e of heard) assert.equal(e.rise === undefined, !!e.sustain);
+});
+
+test('listener: a DC offset is not a jump at the very start', () => {
+  const x = mix(concat(lead(0.15), struck(220, [-20, -26], 1, SR, 3))).map((v) => v + 0.3);
+  const strike = listen(x).find((e) => !e.sustain && Math.abs(e.onsetTime - 0.15) < 0.07);
+  assert.ok(strike, 'the strum was not heard');
+  assert.ok(strike.rise! > 2, `rise ${strike.rise}`);
+});
