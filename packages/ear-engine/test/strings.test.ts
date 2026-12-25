@@ -306,6 +306,26 @@ test('a low note left ringing by the last chord is not refused, one played again
   assert.equal(lowNote(after(4), d, false)?.midi, 43, 'still a reason to wait');
 });
 
+test('steady mains buzz is not a wrong low G', () => {
+  const d = targetFromName('D'), ev = lowEvidence(d.voicing!, null), n = ev.seg.length;
+  const tone = (f0: number, i: number) => [2, 3, 4, 5, 6, 8].reduce((a, k) => a + 0.4 * Math.sin((2 * Math.PI * f0 * k * i) / ev.fs), 0);
+  const add = (f0: number) => { ev.act[43 - SAL_MIDI_MIN] = 0.5; return { ...ev, seg: ev.seg.map((y, i) => y + tone(f0, i)), before: Float32Array.from({ length: n }, (_, i) => tone(f0, i)) }; };
+  const buzz = add(50);
+  assert.equal(lowNote({ ...buzz, before: undefined }, d, true)?.midi, 43, 'it reads as a low G');
+  assert.equal(lowNote(buzz, d, true), null, 'the same before the strike, on multiples of 50 Hz');
+  assert.equal(lowNote({ ...buzz, before: new Float32Array(n) }, d, true)?.midi, 43, 'it started with the strike');
+  assert.equal(lowNote({ ...buzz, before: buzz.before.map((y) => y / 4) }, d, true)?.midi, 43, 'it grew with the strike');
+  assert.equal(lowNote(add(hz(43) / 2), d, true)?.midi, 43, 'a real low G, played twice');
+});
+
+test('lowNote follows a guitar that is tuned off', () => {
+  const am = targetFromName('Am'), tune = -35, off = (cents: number) => 2 ** (cents / 1200), fs = 11025;
+  const ev = lowEvidence(am.voicing!, null), seg = ev.seg.map((_, i) => [...am.voicing!, 41].reduce((y, m) => y + [1, 2, 3, 4, 5, 6].reduce((a, k) => a + Math.sin((2 * Math.PI * hz(m) * off(tune) * k * i) / fs) / k, 0), 0));
+  ev.act[41 - SAL_MIDI_MIN] = 0.5;
+  assert.equal(lowNote({ ...ev, seg, tuneCents: tune }, am, true)?.midi, 41);
+  assert.equal(lowNote({ ...ev, seg: ev.seg, tuneCents: 0 }, am, true), null, 'no wrong note, none named');
+});
+
 test('a hum under the chord is a reason to wait, never to refuse', () => {
   const dm = targetFromName('Dm'), hum = lowEvidence(dm.voicing!, { midi: 46, hum: true });
   assert.equal(lowNote(hum, dm, false)?.midi, 46);

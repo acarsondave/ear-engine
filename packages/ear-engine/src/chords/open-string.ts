@@ -53,6 +53,9 @@ const SERIES_COUNT = 3, SERIES_LOW = 0.05, SERIES_HIGH = 0.1, SERIES_FIRST = 3, 
 
 /** A low note whose own partials fell below this share of their level just before the strike was left ringing by the last chord, not played now. */
 const RANG_ON = 0.5;
+/** Mains buzz: overtones on exact multiples of the mains, within MAINS_HZ, at least MAINS_STEADY as loud before the strike as during it. */
+const MAINS = [50, 60], MAINS_HZ = 1, MAINS_STEADY = 0.7;
+const onMains = (f: number): boolean => MAINS.some((h) => Math.abs(f - h * Math.round(f / h)) <= MAINS_HZ);
 
 const clearOf = (f: number, sec: number): number => Math.max(CLEAR_LINES / sec, CLEAR_SHARE * f);
 
@@ -98,7 +101,7 @@ export function lowNote(ev: Pick<StrumEvidence, 'seg' | 'before' | 'fs' | 'tuneC
   const fs = ev.fs, tune = ev.tuneCents ?? 0, sec = ev.seg.length / fs, low = Math.min(...target.voicing);
   const opens = STANDARD_TUNING.map((m) => m + (target.capo ?? 0)), silent = extraCandidates(target);
   const act = (m: number): number => ev.act[m - SAL_MIDI_MIN] ?? 0, ref = Math.max(...target.voicing.map(act));
-  const mag = Float64Array.from(spectrum(ev.seg, fs)), loudest = peakIn(mag, fs, 70, 1200); // a copy: the buffer is shared, and rangOn reads a second window
+  const mag = Float64Array.from(spectrum(ev.seg, fs)), loudest = peakIn(mag, fs, 70, 1200); // a copy: the buffer is shared, and notPlayed reads a second window
   if (!loudest || ref <= 0) return null;
   const shared = new Set(target.voicing.flatMap((v) => PARTIALS.map((p) => v + p)));
   const lines = (v: number): number[] => Array.from({ length: SHAPE_PARTIALS }, (_, i) => (i + 1) * hz(v, tune));
@@ -123,17 +126,19 @@ export function lowNote(ev: Pick<StrumEvidence, 'seg' | 'before' | 'fs' | 'tuneC
     const own = ownPeaks(mag, fs, sec, tune, m, shape, loudest.a);
     return sure ? oneSeries(own, SERIES_COUNT, SERIES_LOW, SERIES_HIGH, sec, chordTones) : oneSeries(own, 2, SERIES_WAIT, SERIES_WAIT, sec, chordTones);
   };
-  const rangOn = (m: number): boolean => {
+  const notPlayed = (m: number): boolean => {
     if (!ev.before) return false;
     const was = spectrum(ev.before, fs);
-    let now = 0, then = 0;
+    let now = 0, then = 0, buzz = 0;
     for (let k = 1; k <= SERIES; k++) {
       const f = k * hz(m, tune);
       if (shape.some((line) => Math.abs(line - f) < clearOf(f, sec))) continue;
-      now += peakIn(mag, fs, f * 0.98, f * 1.02)?.a ?? 0;
-      then += peakIn(was, fs, f * 0.98, f * 1.02)?.a ?? 0;
+      const p = peakIn(mag, fs, f * 0.98, f * 1.03), q = peakIn(was, fs, f * 0.98, f * 1.03);
+      now += p?.a ?? 0;
+      then += q?.a ?? 0;
+      if (p && q && onMains(p.f) && onMains(q.f) && q.a >= MAINS_STEADY * p.a) buzz += p.a;
     }
-    return now < RANG_ON * then;
+    return now < RANG_ON * then || buzz > now / 2;
   };
   for (let m = opens[0]!; m < low; m++) {
     let string = 0;
@@ -144,7 +149,7 @@ export function lowNote(ev: Pick<StrumEvidence, 'seg' | 'before' | 'fs' | 'tuneC
     // The low E string left open under a chord is loose strumming, not a wrong shape: heard this faintly it can only be a reason to wait.
     const faintOpen = sure && m === opens[0];
     if (!byFundamental(m) && (faintOpen || !bySeries(m))) continue;
-    if (sure && rangOn(m)) continue;
+    if (sure && notPlayed(m)) continue;
     return { string, open: opens[string]!, midi: m };
   }
   return null;
