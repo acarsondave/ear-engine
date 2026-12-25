@@ -284,6 +284,38 @@ test('when the string model takes a fretted A string for the open one, the measu
   }
 });
 
+/** Dm strummed over the open A, its high e `cents` off, judged by a string model that hears what `says` returns: for the shape alone, or with the ringing A counted in. */
+function judgeOverOpenA(says: (withA: boolean) => { extra: boolean; wrongG?: number; wrongE?: number }, cents = 0) {
+  class Says extends StringVeto {
+    override analyze(...a: Parameters<StringVeto['analyze']>) {
+      const r = super.analyze(...a), { extra, wrongG = 0, wrongE = 0 } = says(a[2].voicing!.includes(45));
+      return r && {
+        ...r, score: extra ? 0.95 : 0, strings: r.strings.map((s) => (s.midi === 57 ? { ...s, wrong: wrongG, side: -1 } : { ...s, wrong: s.midi === 65 ? wrongE : 0 })),
+        suspects: extra ? [{ string: 1, midi: 45, kind: 'extra' as const, confidence: 0.95 }] : [],
+      };
+    }
+    override moved() { return []; }
+  }
+  const l = new StrumListener({ sampleRate: SR }), pool = ['A', 'Am', 'C', 'D', 'Dm', 'E', 'Em', 'F', 'G'].map((n) => targetFromName(n, { anyVoicing: true }));
+  const d = new StrumDecider(targetFromName('Dm'), { pool }, new Says(l.fsInt, STRING_MODEL));
+  for (const ev of chunks(concat(lead(0.4), strumNotes(voicingFromFrets([-1, 0, 0, 2, 3, 1]).map((m) => (m === 65 ? m + cents / 100 : m)))), 1024).flatMap((c) => l.push(c))) if (!ev.sustain) { const v = d.add(ev); if (v) return v; }
+  return d.finish();
+}
+
+test('a wrong note that shows only once the ringing string is counted in still refuses the strum', () => {
+  assert.equal(judgeOverOpenA((withA) => ({ extra: !withA, wrongG: withA ? 0.75 : 0 })).verdict, 'accept');
+  const v = judgeOverOpenA((withA) => ({ extra: !withA, wrongG: withA ? 0.85 : 0 }));
+  assert.deepEqual([v.verdict, v.reason, v.ringing], ['partial', 'wrong-string', undefined]);
+  assert.deepEqual(v.suspectStrings?.map((s) => [s.string, s.kind, s.midi, s.altMidi]), [[3, 'wrong-note', 57, 56]]);
+});
+
+test('a string measured out of tune is not a wrong note over a ringing string either', () => {
+  const says = (withA: boolean) => ({ extra: !withA, wrongE: withA ? 0.95 : 0 });
+  assert.equal(judgeOverOpenA(says).verdict, 'partial');
+  const v = judgeOverOpenA(says, 15);
+  assert.deepEqual([v.verdict, v.ringing?.map((s) => s.string), v.detuned?.map((d) => d.midi)], ['accept', [1], [65]]);
+});
+
 test('ringsOpen measures the string: the open pitch passes, a fret up or silence does not', () => {
   const fs = 11025, d = targetFromName('D'), shape = voicingFromFrets(GUITAR_SHAPES.D!);
   const seg = (notes: number[]) => Float32Array.from({ length: 4096 }, (_, i) => notes.reduce((y, m) => y + Math.sin((2 * Math.PI * hz(m) * i) / fs), 0));
