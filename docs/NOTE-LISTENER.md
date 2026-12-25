@@ -33,14 +33,14 @@ GuitarSet, players 03 to 05, 18 solos, 1369 notes. Players 00 to 02 were used to
 
 | | steady pitch: heard | wrong | NoteListener: heard | wrong |
 |---|---|---|---|---|
-| as recorded | 72.5% | 3.3 | **82.4%** | 4.4 |
+| as recorded | 72.5% | 3.3 | **82.5%** | 4.4 |
 | quiet microphone | 21.3% | 0.8 | **81.2%** | 3.2 |
 | fan, 10 dB under the guitar | 61.8% | 1.1 | **67.7%** | 1.5 |
-| TV, 10 dB under the guitar | 55.7% | 4.5 | **59.7%** | 2.3 |
+| TV, 10 dB under the guitar | 55.7% | 4.5 | **60.2%** | 2.3 |
 
 A note that repeats the one before it: 61.4% heard with steady pitch, 85.4% with `NoteListener`. Delay, as recorded: median 154 ms and 108 ms; one in ten takes longer than 202 ms and 152 ms. Counting only reports that arrive within 0.25 s of the pluck: 70.6% and 82.9% heard.†
 
-**Most of the gain on a quiet microphone comes from `followRoom`**, which steady pitch can use too. On players 00 to 02 it hears 4.0% of the notes, 45.3% with `followRoom: true`, and `NoteListener` 54.5% (wrong per 100: 0.2, 2.9 and 2.2).
+**Most of the gain on a quiet microphone comes from `followRoom`**, which steady pitch can use too. On players 00 to 02 it hears 4.0% of the notes, 45.3% with `followRoom: true`, and `NoteListener` 55.4% (wrong per 100: 0.2, 2.9 and 2.3).
 
 **As a drill would use it.**† The solos replayed as riffs: each step waits for its note, is marked wrong if another note comes first, and is given up on 0.1 s after the next note starts. Right steps go from 964 to 1,088 of 1,369, marked wrong from 52 to 84, missed from 353 to 197. Don't wait longer than that: at 0.2 s the next note is taken for a wrong answer to the last step, and only 28% and 26% of the steps come out right.
 
@@ -97,7 +97,7 @@ The figures here are † too, except for the click on every note, the palm mutes
 
 - **One note at a time.** A note plucked under a louder string that keeps ringing is not heard.
 - **Strings an octave, a twelfth or two octaves apart** that ring together can still be reported as one low note nobody played.
-- **Strummed chords** are reported as single notes, 60 a minute on GuitarSet's strummed takes, and in 34% of those no string was sounding that note (steady pitch: 76 and 43%). Use `ChordVerifier` for chords, and don't read `NoteListener` while a chord is due.
+- **Strummed chords** are reported as single notes, 61 to 65 a minute on GuitarSet's strummed takes, and in 32 to 37% of those no string was sounding that note (steady pitch: 76 and 43%). Use `ChordVerifier` for chords, and don't read `NoteListener` while a chord is due.
 - **Speech** is reported as notes, 9 a minute. Don't count notes while the player is talking or a voice is playing from the speaker.
 - **Beeps and knocks.** A beep of 0.1 s or more can be a note: all of 48 at 880 Hz for 0.1 s (steady pitch: none), all of 48 at 440 Hz for 0.2 s (steady pitch: all). Ticks of 30 to 50 ms at 1000 and 1500 Hz were not. Of 36 knocks on the guitar's body 26 were (steady pitch: 24). All synthetic.
 - **A click close to a note.** 15 to 40 ms before the pluck, the note can be stamped at the click, up to 45 ms early (synthetic). The same note played again is the one that gets lost. With a loud click on every note of the solos of players 00 to 02, 214 of 317 such repeats are heard when it falls on the pluck and 169 when it comes 40 ms after, against 233 without a click. In a room that echoes for 0.4 s it is 154 and 120. Naming the click hardly changes this.
