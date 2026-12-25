@@ -327,6 +327,8 @@ class VoicingDecider {
     return left.every(adds) ? left : null;
   }
 
+  /** The longest window of this strum so far. The next strum can cut the last one shorter than the one before, too short to measure a low string. */
+  private longest: StrumEvidence | null = null;
   private deferred = false;
   /** The refusal a strum over a ringing open string gets if the longer window it waits for settles nothing. */
   private held: StrumVerdict | null = null;
@@ -351,7 +353,7 @@ class VoicingDecider {
         if (ev.checkpoint >= 1) this.held = { ...this.mk(ev, j, 'partial', j.pIdentity, 'wrong-string'), suspectStrings: ringing };
         return null;
       }
-      if (ringing.every((s) => ringsOpen(ev, this.target, s.midi))) vt.hard = [];
+      if (ringing.every((s) => ringsOpen(this.longest ?? ev, this.target, s.midi))) vt.hard = [];
     }
     if (vt) {
       if (!last && !vt.hard.length && lowNote(ev, this.target, false)) {
@@ -360,7 +362,7 @@ class VoicingDecider {
         if (!vt.soft) this.waiting ??= { ...this.mk(ev, j, 'accept', confidence, 'ok'), ...(dt ? { detuned: dt } : {}) };
         return null;
       }
-      const low = last ? lowNote(ev, this.target, true) : null;
+      const low = last ? lowNote(this.longest ?? ev, this.target, true) : null;
       // The string model names an extra string by its open pitch; the note measured on it replaces that.
       if (low) vt.hard = [lowSuspect(low), ...vt.hard.filter((s) => s.string !== low.string)];
     }
@@ -382,6 +384,7 @@ class VoicingDecider {
       if (tb) { ev = tb.ev; this.detuned = tb.detuned.length ? tb.detuned : null; }
     }
     const d = { ...DEFAULT_VERIFY, ...Object.fromEntries(Object.entries(this.o).filter(([, v]) => v !== undefined)) } as typeof DEFAULT_VERIFY;
+    if (ev.windowSec >= (this.longest?.windowSec ?? 0)) this.longest = ev;
     const j = ev.weak ? null : judge(ev, this.target, this.o.models);
     this.last = { ev, j };
     if (j) {
@@ -419,7 +422,7 @@ class VoicingDecider {
     const l = this.last;
     const kept = this.held ?? this.waiting;
     if (kept && l) {
-      const low = lowNote(l.ev, this.target, true);
+      const low = lowNote(this.longest ?? l.ev, this.target, true);
       if (!low) return (this.result = { ...kept, time: l.ev.time, latencySec: l.ev.time - l.ev.onsetTime });
       const others = (kept.suspectStrings ?? []).filter((s) => s.string !== low.string);
       return (this.result = { ...this.mk(l.ev, l.j, 'partial', l.j?.pIdentity ?? 0, 'wrong-string'), suspectStrings: [lowSuspect(low), ...others] });

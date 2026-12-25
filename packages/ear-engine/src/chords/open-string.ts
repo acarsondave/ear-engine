@@ -127,7 +127,8 @@ export function lowNote(ev: Pick<StrumEvidence, 'seg' | 'before' | 'fs' | 'tuneC
   const bySeries = (m: number): boolean => {
     if (sure && sec * hz(m, tune) < MIN_CYCLES) return false;
     const own = ownPeaks(mag, fs, sec, tune, m, shape, loudest.a);
-    return sure ? oneSeries(own, SERIES_COUNT, SERIES_LOW, SERIES_HIGH, sec, chordTones) : oneSeries(own, 2, SERIES_WAIT, SERIES_WAIT, sec, chordTones);
+    // Partials good enough to refuse on are always worth waiting for.
+    return oneSeries(own, SERIES_COUNT, SERIES_LOW, SERIES_HIGH, sec, chordTones) || (!sure && oneSeries(own, 2, SERIES_WAIT, SERIES_WAIT, sec, chordTones));
   };
   const notPlayed = (m: number): boolean => {
     if (!ev.before) return false;
