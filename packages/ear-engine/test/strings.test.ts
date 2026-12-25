@@ -323,6 +323,7 @@ test('steady mains buzz is not a wrong low G', () => {
   assert.equal(lowNote({ ...buzz, before: new Float32Array(n) }, d, true)?.midi, 43, 'it started with the strike');
   assert.equal(lowNote({ ...buzz, before: buzz.before.map((y) => y / 4) }, d, true)?.midi, 43, 'it grew with the strike');
   assert.equal(lowNote(add(hz(43) / 2), d, true)?.midi, 43, 'a real low G, played twice');
+  assert.equal(lowNote(add(hz(43, 25) / 2), d, true)?.midi, 43, 'and one fretted sharp, off the multiples');
 });
 
 test('a wrong note on a sharp guitar is not taken for buzz when it lands on the mains multiples', () => {
