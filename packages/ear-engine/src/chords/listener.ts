@@ -40,6 +40,8 @@ export interface StrumEvidence {
   weak: boolean;
   /** Not triggered by a detected strike: a chord is sounding but no onset was found (sustain fallback). `onsetTime` is then when the analysed window began. */
   sustain?: boolean;
+  /** On `sustain` evidence: the first look after a detected strike, taken on time, so it holds that strum's own ring. */
+  afterStrike?: boolean;
   /** How far the level jumped at the strike (loudest just after over loudest just before): near 1 for a swell in a ringing chord. Absent on `sustain` evidence and with nothing before the strike. */
   rise?: number;
 }
@@ -92,7 +94,10 @@ function median(v: number[]): number {
   return s.length ? s[s.length >> 1]! : 0;
 }
 
-interface PendingStrum { onsetIdx: number; done: number; cut?: number; sustain?: boolean }
+/** How long after it is due the first look at a strum's ring still counts as that strum's own. */
+const SUSTAIN_LATE_SEC = 0.1;
+
+interface PendingStrum { onsetIdx: number; done: number; cut?: number; sustain?: boolean; afterStrike?: boolean }
 
 export class StrumListener {
   readonly fsInt: number;
@@ -127,6 +132,7 @@ export class StrumListener {
   private nextFrameAt = ODF_FRAME;
   private lastOnsetIdx = -1e9;
   private lastTrigIdx = 0;
+  private lastStrikeIdx = -1;
   private pending: PendingStrum[] = [];
   private noise = 1e-3;
   /** Slow noise floor for the sustain fallback: drops at once, rises over ~25 s, so a steadily ringing chord stays 'active'. */
@@ -275,7 +281,7 @@ export class StrumListener {
           while (tb > 1 && tb - 1 >= oldest && odf(tb - 1) > 0.4 * v && odf(tb - 1) <= odf(tb)) tb--;
           const onsetIdx = this.odfStartBuf[tb & ODF_MASK]! + Math.round(this.opts.onsetShiftSec * this.fsInt);
           this.lastOnsetIdx = idx;
-          this.lastTrigIdx = onsetIdx;
+          this.lastTrigIdx = this.lastStrikeIdx = onsetIdx;
           // the new strum cuts any open one
           for (const p of this.pending) if (p.cut === undefined) p.cut = onsetIdx;
           this.pending.push({ onsetIdx, done: 0 });
@@ -295,8 +301,11 @@ export class StrumListener {
     if (rms < o.activeRatio * this.floorSlow || rms < 5e-4) return;
     const span = Math.round(0.3 * this.fsInt);
     const onsetIdx = Math.max(0, this.n - span);
+    // A late check was held back by quiet, and the attack of a strum not yet detected may be what woke it.
+    const onTime = this.n - this.lastStrikeIdx < (o.sustainSec + SUSTAIN_LATE_SEC) * this.fsInt;
+    const afterStrike = onTime && this.lastTrigIdx === this.lastStrikeIdx && onsetIdx >= this.lastStrikeIdx;
     this.lastTrigIdx = this.n;
-    this.pending.push({ onsetIdx, done: o.checkpoints.length - 1, sustain: true });
+    this.pending.push({ onsetIdx, done: o.checkpoints.length - 1, sustain: true, afterStrike });
     this.service(out, false);
   }
 
@@ -334,7 +343,7 @@ export class StrumListener {
     let L = Math.min(4096, end - start);
     L = Math.floor(L / 128) * 128;
     const onsetTime = p.onsetIdx / this.fsInt, rise = p.sustain ? undefined : this.rise.at(onsetTime);
-    const base = { onsetTime, time: end / this.fsInt, checkpoint: cp, cut, ...(p.sustain ? { sustain: true } : {}), ...(rise !== undefined ? { rise } : {}) };
+    const base = { onsetTime, time: end / this.fsInt, checkpoint: cp, cut, ...(p.sustain ? { sustain: true, ...(p.afterStrike ? { afterStrike: true } : {}) } : {}), ...(rise !== undefined ? { rise } : {}) };
     if (L < Math.round(o.minWindowSec * this.fsInt) || L < 512) {
       return { ...base, windowSec: Math.max(0, L) / this.fsInt, act: new Float64Array(SAL_NOTES), chroma: new Float64Array(12), residual: 1, noiseShare: 1, snrDb: -99, weak: true };
     }

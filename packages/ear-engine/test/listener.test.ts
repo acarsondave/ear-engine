@@ -67,6 +67,23 @@ test('listener: only a strike has a rise', () => {
   for (const e of heard) assert.equal(e.rise === undefined, !!e.sustain);
 });
 
+test('listener: only the first look at a strum\'s ring is marked as following a strike', () => {
+  const x = concat(lead(0.6), struck(220, [0, -6], 2.5, SR, 3)), checks = listen(x).filter((e) => e.sustain);
+  const before = checks.filter((e) => e.onsetTime < 0.55).length;
+  assert.ok(before > 0 && checks.length > before + 1);
+  assert.deepEqual(checks.map((e) => !!e.afterStrike), checks.map((_, i) => i === before));
+  // listening starts mid-ring: no strike was seen
+  const held = listen(struck(220, [0, -6], 2.5, SR, 3).subarray(Math.round(0.5 * SR))).filter((e) => e.sustain);
+  assert.ok(held.length > 0 && held.every((e) => !e.afterStrike));
+});
+
+test('listener: a look the next strum woke is not marked as the last strum\'s ring', () => {
+  const quiet = struck(220, [0, -6], 0.9, SR, 3).map((v, i) => (i > 0.15 * SR ? v * 0.004 : v));
+  const late = listen(concat(lead(0.6), quiet, struck(330, [0, -6], 1.2, SR, 4))).filter((e) => e.sustain && e.onsetTime > 0.9 && e.onsetTime < 1.5);
+  assert.equal(late.length, 1, 'the next strum wakes one look');
+  assert.ok(!late[0]!.afterStrike);
+});
+
 test('listener: a DC offset is not a jump at the very start', () => {
   const x = mix(concat(lead(0.15), struck(220, [-20, -26], 1, SR, 3))).map((v) => v + 0.3);
   const strike = listen(x).find((e) => !e.sustain && Math.abs(e.onsetTime - 0.15) < 0.07);
