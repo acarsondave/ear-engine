@@ -275,6 +275,9 @@ const RINGING_NOISE = 0.5;
 /** How sure a wrong note must be to refuse a strum whose ringing open strings would otherwise be let through. Lower than the usual limit, because those strings' overtones hide it. */
 const RINGING_WRONG = 0.8;
 
+/** Semitones from a string up to its second to sixth partial. */
+const PARTIALS = [12, 19, 24, 28, 31];
+
 /** Per-strum decision for ONE voicing over successive checkpoints; stops at the first confident one. */
 class VoicingDecider {
   private last: { ev: StrumEvidence; j: Judgement | null } | null = null;
@@ -392,8 +395,10 @@ class VoicingDecider {
         return null;
       }
       if (ringing.every((s) => ringsOpen(ev, this.target, s.midi))) {
-        // A wrong note can show only once the ringing strings are accounted for. A string measured out of tune is not one.
-        vt.hard = this.wrongBeside(ev, ringing, RINGING_WRONG).filter((s) => !dt?.some((d) => d.string === s.string && d.midi === s.midi));
+        // A wrong note can show only once the ringing strings are accounted for. A string measured out of tune is not one, and neither is a
+        // ringing string's overtone beside the string's own note. Further off it may be a finger let go: a low E's overtone is also the open B string.
+        const overtone = (s: SuspectString): boolean => Math.abs(s.altMidi! - s.midi) <= 2 && ringing.some((r) => PARTIALS.includes(s.altMidi! - r.midi));
+        vt.hard = this.wrongBeside(ev, ringing, RINGING_WRONG).filter((s) => !overtone(s) && !dt?.some((d) => d.string === s.string && d.midi === s.midi));
         open = ringing;
       }
     }

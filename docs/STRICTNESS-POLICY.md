@@ -80,12 +80,14 @@ When an extra open string is flagged too, the wrong notes are asked about again 
 
 The same question is asked when only the open string was flagged, because its overtones can also hide a wrong note: the open A's octave is the very A the G string should play under D, so a G string let go or pressed at the wrong fret went unnoticed. There the wrong note needs to be only 0.8 sure. On synthetic D and Dm strums over the open A, alone or with the low E:
 
-| | Before | Now |
-|---|---|---|
-| Wrong G string, credited | 307 of 2,880 | 135 of 2,880 |
-| Right chord, credited | 425 of 576 | 410 of 576 |
+| | Not asked | Asked | Asked, overtones excused |
+|---|---|---|---|
+| Wrong G string, credited | 307 of 2,880 | 135 of 2,880 | 150 of 2,880 |
+| Right chord, credited | 425 of 576 | 410 of 576 | 423 of 576 |
 
-The limit was picked on five of the six sets of takes behind this table. On the sixth, wrong ones went from 51 to 32 of 480 and right ones from 58 to 55 of 96. One player's 80 real strums and the GuitarSet rows are unchanged.
+The last column is the rule in use. The right chords lost in the middle one were a false alarm: a ringing string's own overtone, such as the open A's E beside Dm's high F, was taken for a finger one fret off. An overtone is excused only within two semitones of the string's own note. Without that limit, a B string left open over a ringing low E counted more often again, because B is an overtone of E.
+
+The 0.8 was picked on five of the six sets of takes behind this table, before overtones were excused. One player's 80 real strums and the GuitarSet rows are the same in all three columns.
 
 Still credited at times, worst first: E with F# on top (Eadd9) as E, G with the high e at the fifth fret as G, Fadd9 as F, Am7 as Am, Am6 as Am, A6 as A, Em9 as Em. Also G6 as G, Cadd9 as C, Am7 as C, Dm7 as F, Em7 as Em. Regenerate with `scripts/moved-note`.
 
