@@ -72,9 +72,11 @@ A chord with one finger a fret off still contains nearly every right note.
 
 ### Two strings that read as a chord
 
-- **Kept: counting the strings a strum needed** (`stringsPlayed`). The low E and the open G plucked together are accepted as Em, often clean, because the low E's overtones pass for the open B and high E. The verdict is unchanged: a drill that asked for Em may still want it. The count is for an app that names a chord nobody asked for, such as Arpely's ear quiz. A string whose pitch is an overtone (2nd to 6th) of a lower one that sounded isn't counted.
-- **What it buys there.** Arpely refuses a strum when three strings seem to ring and fewer than three were needed. On synthetic pairs of open strings with new seeds, its quiz answers 10 of 360 instead of 63. On a beginner's 80 real strums, no wrong answer is added; one messy Am on the laptop, with only its A and C clear, no longer counts, and nothing changes on the phone.
-- **Limits.** A weak string may be an echo an octave under a real one, or a real string. The higher count wins, so some pairs still pass. Half a chord can take only two strings by this count: the top four strings of Em are E, G, B and E, and with a faint low string they are refused now and then. Pairs were only tested on synthetic plucks.
+- **Kept: saying when two strings explain the whole chord** (`onlyTwoStrings`). The low E and the open G plucked together are accepted as Em, often clean, because the low E's overtones pass for the open B and high E. A string whose pitch is the 2nd to 6th harmonic of a lower one that sounded isn't counted, and fewer than three left means two strings were enough. The verdict and the grade don't change. This is for an app that names a chord nobody asked for, such as Arpely's ear quiz.
+- **What it does there.** On synthetic pairs of open strings (24 seeds the rule wasn't worked out on), the quiz names a chord 6 times in 360 instead of 63. On pairs from 14 open grips, 7 in 261 instead of 42.
+- **Cost.** Half a chord can be two notes and their octaves: the top four strings of Em are E, G, B and E. On synthetic runs of three or four strings of a grip, the quiz names 156 of 216 instead of 161. On a beginner's 80 real strums, one messy Am on the laptop, with only its A and C clear, isn't named any more. Nothing changes on the phone.
+- **Left alone: a strum with only one or two strings clear and little else.** Real strums of D, C and G that were right look like that, so some pairs still pass.
+- **Limit: pairs were only tested on synthetic plucks.**
 
 ### Quiet and slow strums
 
