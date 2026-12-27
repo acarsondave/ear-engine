@@ -61,3 +61,15 @@ export function chunks(x: Float32Array, size: number): Float32Array[] {
   for (let i = 0; i < x.length; i += size) out.push(x.subarray(i, Math.min(x.length, i + size)));
   return out;
 }
+
+/** A plucked string by the level of each of its partials, dB: there in 2 ms, then fading to 1/e every `tau` seconds. */
+export function struck(hz: number, levels: readonly number[], sec: number, sr: number, tau: number): Float32Array {
+  const x = new Float32Array(Math.round(sec * sr));
+  levels.forEach((level, k) => {
+    for (let i = 0; i < x.length; i++) {
+      const t = i / sr;
+      x[i]! += 0.2 * 10 ** (level / 20) * Math.min(1, t / 0.002) * Math.exp(-t / tau) * Math.sin(2 * Math.PI * hz * (k + 1) * t + k);
+    }
+  });
+  return x;
+}
