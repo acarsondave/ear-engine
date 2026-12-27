@@ -42,6 +42,12 @@ The shipped numbers are fitted on all of them. Run as a stream, half a second in
 
 These recordings were part of the fit, so read the second table as a comparison of microphones, not as a score on new players.
 
+## A string on the note being sung
+
+Somebody who hums a note while reaching for it plays the same pitch again with no gap, and the two run together as one voice. Set `expectString` while a string is what is waited for: a rise of 7 dB then starts a new note. On synthetic pairs with less than 0.05 s between them, the string was heard in all 60 tries, against 19 to 27 without it. It needs a rise: with the string struck 0.1 s before the voice ends it was heard in 24 of 60, and a voice cut off by a string no louder than itself still reads as one note.
+
+Leave it off while listening for singing. There it would cut sung notes at their accents.
+
 ## What it can't do
 
 - One note at a time. A voice over a ringing string reads as the louder of the two, or as nothing.

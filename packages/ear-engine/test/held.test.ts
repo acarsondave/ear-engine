@@ -55,6 +55,16 @@ test('the same string picked twice is two notes', () => {
   assert.equal(hold(concat(quiet(0.2), string(57, 0.9), string(57, 0.9))).length, 2);
 });
 
+test('a string struck on the pitch just sung is its own note, when a string is waited for', () => {
+  const x = concat(quiet(0.2), sung(50, 0.9), quiet(0.05), string(50, 0.9)), heard = (expectString: boolean) => {
+    const h = new HeldNotes({ sampleRate: SR }), seen = new Set<unknown>();
+    h.expectString = expectString;
+    for (const c of chunks(x, 1024)) h.push(c, (s) => { if (s.note) seen.add(s.note); });
+    return seen.size;
+  };
+  assert.deepEqual([heard(true), heard(false)], [2, 1]);
+});
+
 test('silence and noise hold nothing', () => {
   const r = lcg(9);
   assert.deepEqual(hold(quiet(1)), []);
