@@ -60,6 +60,7 @@ for (const e of chords.push(block)) {
 | Which single notes were played, and when | `NoteListener` | browser, Node |
 | When a chord was strummed | `StrumDetector` | browser, Node |
 | Whether a strum was the chord you asked for | `ChordVerifier` | browser, Node |
+| Which note is being held, and whether it is sung or played | `HeldNotes` | browser, Node |
 | Which pitch is sounding now | `PitchTracker` | browser, Node |
 | How far a plucked string is out of tune, for as long as it can be heard | `StringTracker` | browser, Node |
 | Every note in a recording | `transcribe` | Node, with `onnxruntime-node` |
@@ -83,10 +84,10 @@ The note, strum and `transcribe` rows are scored on players the settings were no
 
 ## What it can't do yet
 
-- Nearly all the evidence is six people playing acoustic guitar. The note listener was also checked on one electric guitarist. Bass, voice and other instruments have not been measured properly.
+- Nearly all the evidence is six people playing acoustic guitar. The note listener was also checked on one electric guitarist. Bass and other instruments have not been measured properly. Singing has only been measured for [HeldNotes](docs/HELD-NOTES.md).
 - Naming a chord with no hint is weak: right in 54% of frames on players it had not heard. Checking a chord you already know works far better.
 - A string that is silent or slightly wrong is often missed. Treat the per-string report as a hint.
-- `NoteListener`, `PitchTracker` and `StringTracker` follow one note at a time.
+- `NoteListener`, `HeldNotes`, `PitchTracker` and `StringTracker` follow one note at a time.
 - `StringTracker` can take music in the room for a string, above all once the real one has nearly died away.
 - `transcribe` reads WAV files and runs only in Node.
 - Confidence values are not probabilities. `confidenceKind` on each event says what its number means.
