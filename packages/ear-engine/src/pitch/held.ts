@@ -41,6 +41,8 @@ const SAME_NOTE = 0.8;
 const GAP_SEC = 0.12;
 /** A string struck again jumps by this much, dB, inside `STRUCK_SEC`. */
 const STRUCK_DB = 5, STRUCK_SEC = 0.05;
+/** The same, for a string struck on the pitch just sung. It takes more, because a voice has accents of its own. */
+const OVER_VOICE_DB = 7;
 /** The attack is skipped, then up to this much of the note is read to say who made it. */
 const ATTACK_SEC = 0.05, READ_SEC = 0.35, LEAST_FRAMES = 14;
 /**
@@ -80,6 +82,11 @@ export function voiceLogit(frames: readonly Pick<PitchFrame, 'time' | 'midiFloat
  * - Any block size; the result does not depend on it.
  */
 export class HeldNotes {
+  /**
+   * Set it while a string is what is waited for: a string struck on the very pitch just sung is then a note of its own, as long as the level
+   * rises. Leave it off while listening for singing, where the same rule would cut one sung note in two at an accent.
+   */
+  expectString = false;
   private readonly tracker: PitchTracker;
   private readonly steady = new StableNoteDetector({ windowSec, maxSpreadCents, minVoicedFraction, minConfidence });
   /** Pitched frames of the note, or of what may become one. */
@@ -116,7 +123,8 @@ export class HeldNotes {
     const frame = { ...reused };
     this.levels.push({ time: frame.time, rms: frame.rms });
     while (this.levels[0]!.time < frame.time - STRUCK_SEC) this.levels.shift();
-    if (this.note?.by === 'string' && frame.rms > Math.min(...this.levels.map((l) => l.rms)) * 10 ** (STRUCK_DB / 20)) {
+    const rise = this.note?.by === 'string' ? STRUCK_DB : this.expectString ? OVER_VOICE_DB : Infinity;
+    if (this.note && frame.rms > Math.min(...this.levels.map((l) => l.rms)) * 10 ** (rise / 20)) {
       this.note = null;
       this.frames = [];
       this.steady.reset();
