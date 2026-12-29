@@ -72,6 +72,13 @@ A chord with one finger a fret off still contains nearly every right note.
 - **Kept: a chord that only a ringing string's overtone suggests is no rival** (`thirdIsOvertone`). E7 does not contain D, yet it blocked it: strum D from the open low E, and that string's fifth harmonic is the G# of E7. A rival is now dropped when its root is an open string the target's shape leaves out and its major third is silent everywhere below that string's fifth harmonic, in a window of at least 0.15 s. The target's own third must sound there. On the same two recordings, with Arpely's setup chords as the pool, D is named on 10 of 10 strums on the laptop instead of 7, and on 8 of 10 on the phone instead of 5. The other chords' counts don't change. On synthetic Ds over the low E, 88 of 120 are accepted instead of 67, and none is lost. Running playing scores the same as before. One cost: a D with its B string lifted (000202) counted as D on 3 of 24 synthetic strums instead of 2.
 - **Not kept: dropping any rival rooted outside the target.** An Em in running playing then counted as E, whose G# was the low E's overtone too.
 
+### Two strings that read as a chord
+
+- **Not settled: saying when two strings explain the whole chord** (`onlyTwoStrings`). The low E and the open G plucked together are accepted as Em, often clean, because the low E's overtones pass for the open B and high E. The check flags a chord when no more than two strings are left after leaving out the 2nd to 6th harmonics of lower ones, and the strings left out average under 0.6 presence. No verdict or grade changes.
+- **By pitch alone it cost too much.** Em without its A string, or G without its D string, is also two notes and their overtones. In Arpely's ear quiz, right answers on grips with one string muted fell from 163 to 134 of 213.
+- **With the presence limit, on fresh synthetic seeds:** two open strings are named 8 times in 180 instead of 31, two strings of a grip 24 in 261 instead of 38, and right answers with one string muted go from 151 to 144 of 213.
+- **On a beginner's 80 real strums** one messy Am on the laptop is lost, with either version. Nothing changes on the phone. Two strings plucked together have not been recorded on a real guitar.
+
 ### Quiet and slow strums
 
 - **Kept: accepting a clean strum with one very quiet string**, if every other chord is nearly ruled out and at most one string is absent. Takes with a very quiet string that pass: 97 to 104 of 108 (synthetic). The price is 12 more wrong shapes credited in a set of 132 difficult cases, mostly power chords.
