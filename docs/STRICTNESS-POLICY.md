@@ -91,6 +91,12 @@ The 0.8 was picked on five of the six sets of takes behind this table, before ov
 
 Still credited at times, worst first: E with F# on top (Eadd9) as E, G with the high e at the fifth fret as G, Fadd9 as F, Am7 as Am, Am6 as Am, A6 as A, Em9 as Em. Also G6 as G, Cadd9 as C, Am7 as C, Dm7 as F, Em7 as Em. Regenerate with `scripts/moved-note`.
 
+## A strum's thump
+
+A hard strum thumps the guitar's body at pitches of its own, whatever the chord. On one laptop recording they were about 101, 175 and 275 Hz. Every window the verifier judges starts at the attack, so the thump can read as a wrong finger. In that recording it lost 15 to 35 dB in a fifth of a second, and the chord's strings lost 0 to 8.
+
+`onlyThumped` compares a strum with its ring. It says yes only when every note outside the chord has lost at least 10 dB. A note named as a wrong finger has to fade however quiet it is, even where another string has an overtone. The verdict on the strum itself doesn't change: the app decides whether the ring may answer.
+
 ## Why this line
 
 Yousician, Fender Play and Simply Guitar all grade a chord on whether the chord sounds, not on how clean each string is. Partial and messy strums pass, and string hygiene becomes coaching rather than a fail. Simply Guitar and Yousician still fail the wrong chord. The aim is to be fun and not rigid, but never to credit the wrong chord.
