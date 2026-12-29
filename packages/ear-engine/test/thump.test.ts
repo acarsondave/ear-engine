@@ -31,6 +31,10 @@ for (const capo of [0, 2]) {
     for (const note of [53, 58, 47, 66]) assert.equal(verdict(note, 0, 2, capo), false, `${note}`);
   });
 
+  test(`a high note that dies was a string stopped early, capo ${capo}`, () => {
+    for (const note of [66, 70, 75]) assert.equal(verdict(note, -6, 20, capo), false, `${note}`);
+  });
+
   test(`a named wrong finger is never put down to another string's overtone, capo ${capo}`, () => {
     // The high E is also the third overtone of the A on the G string.
     assert.equal(verdict(76, 0, 2, capo), true);

@@ -95,7 +95,7 @@ Still credited at times, worst first: E with F# on top (Eadd9) as E, G with the 
 
 A hard strum thumps the guitar's body at pitches of its own, whatever the chord. On one laptop recording they were about 101, 175 and 275 Hz. Every window the verifier judges starts at the attack, so the thump can read as a wrong finger. In that recording it lost 15 to 35 dB in a fifth of a second, and the chord's strings lost 0 to 8.
 
-`onlyThumped` compares a strum with its ring. It says yes only when every note outside the chord has lost at least 10 dB. A note named as a wrong finger has to fade however quiet it is, even where another string has an overtone. The verdict on the strum itself doesn't change: the app decides whether the ring may answer.
+`onlyThumped` compares a strum with its ring. It says yes only when every note outside the chord lies below 360 Hz and has lost at least 10 dB. A wrong string that was stopped early fades just as fast, but its overtones lie higher than any thump. A note named as a wrong finger has to fade however quiet it is, even where another string has an overtone. The verdict on the strum itself doesn't change: the app decides whether the ring may answer.
 
 ## Why this line
 
