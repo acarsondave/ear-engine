@@ -28,7 +28,7 @@ Credit the chord the player meant whenever the notes that define it are present.
 
 Two plucked strings can pass for a chord: open D and B as a G without its G, or low E and G as an Em whose B is only an overtone of the low E. `onlyTwoStrings` (`chords/two-strings.ts`) reads the judged sound and says so. It refuses a chord when one of its notes is missing and fewer than four of its strings sound, or, on a strike, when two strings and their overtones make everything heard. An app asks it where nobody expects a particular chord, such as an ear quiz.
 
-Measured on 29 Dec 2026. Two players' real single notes, four microphones each, were laid together into two-string plucks and into chords with up to two strings muted. The rule was fitted on the first row only; the last two were looked at once, afterwards.
+Measured on 29 Dec 2026. Two players' real single notes, four microphones each, were laid together into two-string plucks and into chords with up to two strings muted. The rule was fitted on the first row, the second was seen while tuning, and the last two were looked at once, afterwards.
 
 | Set | Two strings taken for a chord | Right chords |
 |---|---|---|
