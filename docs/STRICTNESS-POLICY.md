@@ -39,7 +39,7 @@ Measured on 29 Dec 2026 with those five chords. Two players' real single notes, 
 | Capo 1 and 3 | 80, now 30 of 1,588 | 897, now 893 |
 | Other takes, from the players' scales | 37, now 26 of 1,472 | 287, now 287 |
 
-GuitarSet strums and a phone and a laptop recording of open chords keep every answer. Most of the chords lost had only two of their notes left, as when Am is played without its C. What still passes is mostly two strings that do hold every note of a chord once their overtones count. A bright low E with the open G is one: computer-made plucks of that pair, all answered as Em before, still are. In the sixth of a second a strike is judged on, that looks like a chord with strings muted.
+GuitarSet strums and a phone and a laptop recording of open chords keep every answer. Most of the chords lost had only two of their notes left, as when Am is played without its C. What still passes is mostly two strings that do hold every note of a chord once their overtones count. A bright low E with the open G is one: computer-made plucks of that pair answered as Em before still are. In the sixth of a second a strike is judged on, that looks like a chord with strings muted.
 
 ## Grades: clean, partial, close
 
