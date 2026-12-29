@@ -55,8 +55,8 @@ export function onlyThumped(struck: Sound, ring: Sound, { voicing }: Pick<ChordT
     const level = hit[k] ?? 0;
     if (level < top - NAMED_QUIET || level <= (hit[k - 1] ?? 0) || level < (hit[k + 1] ?? 0)) continue;
     const note = 69 + 12 * Math.log2((k * fs) / SIZE / 440) - (tuneCents ?? 0) / 100;
-    if (holds(voicing, OVERTONES, note)) continue;
-    if (level < top - QUIET && !holds(named, OVERTONES.slice(0, 3), note)) continue;
+    // A named note is never put down to another string's overtone: an F sharp on the high e of an E is where the B string's third one lies.
+    if (!holds(named, [0], note) && (holds(voicing, OVERTONES, note) || (level < top - QUIET && !holds(named, OVERTONES.slice(1, 3), note)))) continue;
     if (level - Math.max(...after.subarray(k - SLACK, k + SLACK + 1)) < FADED) return false;
   }
   return true;
