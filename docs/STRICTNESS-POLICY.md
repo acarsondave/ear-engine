@@ -37,7 +37,7 @@ Measured on 29 Dec 2026. Two players' real single notes, four microphones each, 
 | Capo 1 and 3 | 80, now 30 of 1,588 | 897, now 893 |
 | Other takes, from the players' scales | 69, now 42 of 2,208 | 535, now 535 |
 
-GuitarSet strums and a phone and a laptop recording of open chords keep every answer. Some of the chords lost had only two of their notes left, as when Am is played without its C. What still passes is mostly two strings that do hold every note of a chord once their overtones count. In the sixth of a second a strike is judged on, that looks like a chord with strings muted.
+GuitarSet strums and a phone and a laptop recording of open chords keep every answer. Some of the chords lost had only two of their notes left, as when Am is played without its C. What still passes is mostly two strings that do hold every note of a chord once their overtones count. A bright low E with the open G is one: computer-made plucks of that pair, all answered as Em before, still are. In the sixth of a second a strike is judged on, that looks like a chord with strings muted.
 
 ## Grades: clean, partial, close
 
