@@ -32,5 +32,6 @@ export * from './chords/verify.js';
 export * from './chords/grade.js';
 export { DfChroma, dfTemplate, chromaCosine, cosineVsVocab } from './chords/chroma.js';
 export { StringVeto, extraCandidates, STRING_FEATURE_NAMES, EXTRA_FEATURE_NAMES, TUNE_GRID_CENTS, type StringModel, type StringAnalysis, type StringScore, type ExtraScore, type SuspectString, type SuspectKind } from './chords/strings.js';
+export { onlyTwoStrings } from './chords/two-strings.js';
 export { STRING_MODEL } from './chords/strings-model.js';
 export { VERIFY_MODELS, type VerifyModels, type LogisticPair } from './chords/verify-model.js';

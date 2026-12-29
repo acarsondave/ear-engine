@@ -24,6 +24,23 @@ Credit the chord the player meant whenever the notes that define it are present.
 - A missing third, such as D played as xx023x (a D5 power chord). With no third, the quality cannot be judged, so the strum is not credited.
 - A wrong fret that adds a foreign note, or an extra open string whose pitch could not be measured. On a silent string below the shape the note is measured (`lowNote`). The verdict names the string, with the note in `altMidi` when it isn't the open one.
 
+## Two strings are not a chord
+
+Two plucked strings can pass for a chord: open D and B as a G without its G, or low E and G as an Em whose B is only an overtone of the low E. `onlyTwoStrings` (`chords/two-strings.ts`) reads the judged sound and says so. It refuses a chord when one of its notes is missing and fewer than four of its strings sound, or, on a strike, when two strings and their overtones make everything heard. It is for an ear quiz that listens for F, G, Am, Em and Dm.
+
+**Don't use it where D7 or Fmaj7 can be asked for.** With one string muted these often leave two strings' worth of notes: on real notes it refused 66 of 108 right D7s and 48 of 89 right Fmaj7s.
+
+Measured on 29 Dec 2026 with those five chords. Two players' real single notes, four microphones each, were laid together into two-string plucks and into chords with up to two strings muted. The rule was fitted on the first row, the second was seen while tuning, and the last two were looked at once, afterwards.
+
+| Set | Two strings taken for a chord | Right chords |
+|---|---|---|
+| Open position | 73, now 28 of 1,376 | 584, now 582 |
+| Capo 2 and 4 | 55, now 23 of 1,584 | 880, now 877 |
+| Capo 1 and 3 | 80, now 30 of 1,588 | 897, now 893 |
+| Other takes, from the players' scales | 37, now 26 of 1,472 | 287, now 287 |
+
+GuitarSet strums and a phone and a laptop recording of open chords keep every answer. Most of the chords lost had only two of their notes left, as when Am is played without its C. What still passes is mostly two strings that do hold every note of a chord once their overtones count. A bright low E with the open G is one: computer-made plucks of that pair answered as Em before still are. In the sixth of a second a strike is judged on, that looks like a chord with strings muted.
+
 ## Grades: clean, partial, close
 
 `gradeStrum(verdict)` (`chords/grade.ts`) says how well a strum of the target was played. Every app uses it, so a clean strum means the same thing everywhere.
